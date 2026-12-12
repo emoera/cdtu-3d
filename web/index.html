@@ -1,17 +1,18 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-pages="yibin">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; connect-src 'self' data: blob:; img-src 'self' data: blob:; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#123d39">
   <title>宜宾校区漫游 · 成都工业学院</title>
-  <link rel="icon" href="../pages/mark.svg" type="image/svg+xml">
+  <link rel="icon" href="./mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./viewer.css?v=cdtu">
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+        "three": "./vendor/three/build/three.module.min.js",
+        "three/addons/": "./vendor/three/examples/jsm/"
       }
     }
   </script>
@@ -20,7 +21,7 @@
   <main>
     <canvas id="campus" tabindex="0" aria-label="三维校园。拖动转向，使用 WASD 键移动"></canvas>
     <header>
-      <div class="title"><img src="../pages/mark.svg" alt="" width="28" height="28"><strong>成都工业学院</strong><span>宜宾校区</span></div>
+      <div class="title"><img src="./mark.svg" alt="" width="28" height="28"><strong>成都工业学院</strong><span>宜宾校区</span></div>
       <div class="actions">
         <button id="open" type="button">打开 GLB</button>
         <input type="file" accept=".glb,model/gltf-binary" id="file" hidden>
@@ -98,8 +99,8 @@
         return;
       }
       document.querySelector('#message').textContent = location.protocol === 'file:'
-        ? '请用本地 HTTP 服务打开 web/ 目录，步骤见 README。'
-        : '三维引擎加载失败，请检查网络和浏览器的 WebGL 2 支持。';
+        ? '请用解压目录中的 start.py 打开离线查看器。'
+        : '三维引擎加载失败，请确认已完整解压并检查浏览器的 WebGL 2 支持。';
     });
   </script>
 </body>
