@@ -453,33 +453,63 @@ def _stadium(b):
 
 
 def _tent(b):
-    """Five roof ridges visible on the separate smaller sports shelter."""
+    """S02, seen across the open tennis courts in Y31 at 00:17.5."""
     _base(b,34.86,39.88,'concrete')
-    for j in range(6):
-        x=-17.25+j*6.9
-        b.box((x,0,7.82),(.212,39.8,.349),'steel')
-        for y in (-19.57,0,19.57):
-            b.box((x,y,3.89),(.201,.201,7.78),'steel')
-            b.box((x,y,.372),(.451,.451,.744),'concrete')
-            for s in (-1,1):
-                if abs(y+s*1.7)<20:
-                    b.rod((x,y,6.147),(x,y+s*1.7,7.815),.089,'silver')
-    for j in range(5):
-        x0=-17.25+6.9*j
-        for side in [-1,1]:
-            for end in [-1,1]:
-                v=[]
-                for x,y in [(0,0),(1,0),(1,1),(0,1)]:
-                    v.append((x0+3.45+side*x*3.45,end*y*19.88,9.983-1.721*x-.44*y))
-                if side*end<0:v.reverse()
-                b.mesh(v+[(x,y,z-.056) for x,y,z in v],
-                       [(0,1,2,3),(7,6,5,4),(0,4,5,1),(1,5,6,2),(2,6,7,3),(3,7,4,0)],
-                       'ys_membrane')
-            for y in [-19.85,0,19.85]:
-                z=9.983-.44*abs(y)/19.88
-                b.rod((x0+3.45,y,z-.081),(x0+3.45+side*3.45,y,z-1.8),.087,'silver')
-        b.rod((x0+3.45,-19.88,9.463),(x0+3.45,0,9.903),.079,'silver')
-        b.rod((x0+3.45,19.88,9.463),(x0+3.45,0,9.903),.079,'silver')
+    # Five bays parallel to the open courts, two broad arches at each end.
+    # The eaves curve inwards between the forked supports. All dimensions
+    # beyond the survey envelope are estimates (docs/yibin/tennis.md).
+    bays=5
+    pitch=6.9
+    across,along=((10,18),(8,12),(4,8))[b.lod]
+    nx,ny=bays*across,2*along
+
+    def roof(i,j):
+        x=(i/across-bays/2)*pitch
+        u=2*(i%across)/across-1
+        crest=1-u*u
+        v=j/along-1
+        y=v*(19.03+.73*crest)
+        arch=1-(2*abs(v)-1)**2
+        return x,y,7.06+1.01*crest+1.91*arch
+
+    # One continuous double-sided shell with a closed perimeter.
+    stride=nx+1
+    top=[roof(i,j) for j in range(ny+1) for i in range(stride)]
+    offset=len(top)
+    faces=[]
+    for j in range(ny):
+        for i in range(nx):
+            a=j*stride+i
+            quad=(a,a+1,a+stride+1,a+stride)
+            faces.append(quad)
+            faces.append(tuple(k+offset for k in reversed(quad)))
+    edge=(list(range(nx))+[j*stride+nx for j in range(ny)]
+          +list(range(offset-1,offset-stride,-1))+[j*stride for j in range(ny,0,-1)])
+    for a,c in zip(edge,edge[1:]+edge[:1]):
+        faces.append((a,a+offset,c+offset,c))
+    b.mesh(top+[(x,y,z-.055) for x,y,z in top],faces,'ys_membrane')
+
+    # The central row follows the trough between arches. Keep the hard
+    # surface free of game markings until the space below is documented.
+    def rib(i,j):
+        x,y,z=roof(i,j)
+        return x,y,z-.105
+
+    for bay in range(bays):
+        i=bay*across+across//2
+        for j in (0,along,ny):
+            x,y,z=rib(i,j)
+            column_top=z+.075
+            b.cylinder((x,y,(GROUND+column_top)/2),.145,column_top-GROUND,'white',n=10)
+            for side in (-1,1):
+                end=rib(i+side*across//2,j)
+                b.rod((x,y,z-1.56),end,.079,'white',n=6)
+        if b.lod<2:
+            for j in range(ny):
+                b.rod(rib(i,j),rib(i,j+1),.091,'white',n=6)
+    for i in (0,nx):
+        for j in range(ny):
+            b.rod(rib(i,j),rib(i,j+1),.086,'white',n=6)
 
 
 # Y03, plan 005, gives the design height of the three-storey training centre.
