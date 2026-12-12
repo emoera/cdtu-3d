@@ -17,7 +17,8 @@ def _mineral(source):
     if p.inputs['Base Color'].is_linked:
         return m
     g = Graph(m.node_tree)
-    xyz = g.node('NewGeometry', -1880, 150, '世界坐标').outputs['Position']
+    geometry = g.node('NewGeometry', -1880, 150, '世界坐标').outputs
+    xyz = geometry['Position']
     separate = g.node('SeparateXYZ', -1630, 630)
     g.set(separate.inputs[0], xyz)
     vein = g.vec('MULTIPLY', xyz, (1., 1., 2.85), -1640, 175)
@@ -26,9 +27,16 @@ def _mineral(source):
     pits = g.noise(xyz, 132., 2.3, -1400, -530, '岩面微孔')
     variation = g.mix(band, grain, .38, -1130, 200)
     stain = g.remap(variation, .27, .70, -.075, .08, -900, 660)
+    base = tuple(.053+.86*x for x in source.diffuse_color[:3])+(1.,)
+    if source.name == 'sandstone':
+        # Each primary stone is a separate mesh island. Darker, more
+        # porous pieces retain moisture higher above the same lake level.
+        island = geometry['Random Per Island']
+        base = g.mix((.10,.11,.09,1.), base, island, -1120, 470, label='岸石矿色')
+        offset = g.remap(island, 0., 1., -.10, .045, -1110, 900, '吸水高度')
+        stain = g.op('ADD', stain, offset, -885, 900)
     level = g.op('ADD', separate.outputs['Z'], stain, -660, 670)
     wet = g.remap(level, -1.566, -1.423, .92, 0., -437, 650, '水位与苔痕')
-    base = tuple(.053+.86*x for x in source.diffuse_color[:3])+(1.,)
     tint = g.remap(variation, .24, .71, .34, 1.38, -890, 270, '矿物浓淡')
     mineral = g.mix(base, tint, 1., -664, 287, 'MULTIPLY')
     soaked = g.mix(mineral, (.19,.25,.17,1.), wet, -430, 283, 'MULTIPLY')

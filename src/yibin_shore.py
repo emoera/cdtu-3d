@@ -94,6 +94,31 @@ class Bank:
                     b.face([prev[j],prev[j+1],row[j+1],row[j]], 'soil')
 
 
+def _north_riprap(x, y, radius, height, rng):
+    """Low stones at the planted edge north of the activity-centre stair."""
+    # In Y03-027 most of this reach disappears into the planting. Keep
+    # isolated outcrops near the end of the straight and around the bend.
+    # Their extent and the submerged rubble between them are inferred.
+    prominence = max(0., 1.-hypot(x+87., y-145.6)/3.2,
+                     1.-hypot(x+84., y-160.)/2.6)
+    size = rng.uniform(.19,.41) + .47*prominence
+    # The old radius remains reserved for planting. The water is 20 cm
+    # above the buried pole, so only some of the smaller crowns surface.
+    height = .14 + radius*rng.uniform(.01,.16) + height*prominence*rng.uniform(.32,.58)
+    if y > 161:
+        # The outer bend carries reeds right through the old boulder
+        # line. Keep this gravel below the water among their roots.
+        size *= .70
+        height = min(.18, .10+.45*(height-.10))
+    # One oblique bed and two steeper broken faces, in local stone axes.
+    angle = rng.random()*tau
+    planes = []
+    for run, rise in ((rng.uniform(.65,1.1), .94), (1.43,.36), (1.21,-.29)):
+        planes.append((run*cos(angle),run*sin(angle),rise))
+        angle += rng.uniform(1.15,2.57)
+    return radius*size, height, planes
+
+
 def boulder(b, x, y, radius, height, material):
     """Closed, water-worn stone. Correlated relief retains bedding and chips."""
     rng = Random(round(x*31091+y*9888))
@@ -109,6 +134,9 @@ def boulder(b, x, y, radius, height, material):
     faces = []
     n = (18,14,8)[b.lod] if radius > .43 else (12,10,7)[b.lod]
     layers = (8,6,4)[b.lod] if radius > .43 else (6,5,4)[b.lod]
+    planes = ()
+    if material == 'sandstone' and -90 < x < -58 and 124 < y < 167:
+        radius,height,planes = _north_riprap(x,y,radius,height,rng)
     close = b.lod < 2 and activity_bank(x,y)
     if close:
         if material in ('life_lichen','life_wet','life_river'):
@@ -139,6 +167,14 @@ def boulder(b, x, y, radius, height, material):
                 dx *= scale
                 dy *= scale
                 h += w*(1.-w)*(.092*sin(7*a+3*v+t)-chip)
+            if planes:
+                # Clip rays from the centre to the fracture planes. The
+                # two poles on the skew axis stay put, including the foot.
+                rx,ry,z = dx-skew*h,dy/width,2.*h-1.
+                limit = max(nx*rx+ny*ry+nz*z for nx,ny,nz in planes)
+                scale = 1./max(1.,limit)
+                h = .5*(1.+scale*z)
+                dx,dy = scale*rx+skew*h,scale*dy
             vertices.append((x+radius*(ux*dx-uy*dy),y+radius*(uy*dx+ux*dy),base+height*h))
             k,m = ring+i,ring+(i+1)%n
             faces.append((0,m,k) if j==1 else (k-n,m-n,m,k))
