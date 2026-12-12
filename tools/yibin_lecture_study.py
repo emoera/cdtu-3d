@@ -6,6 +6,7 @@ blender -b --factory-startup --python-exit-code 1 -P tools/yibin_lecture_study.p
 import argparse
 from math import cos, pi, sin
 from pathlib import Path
+from random import Random
 import sys
 
 import bpy
@@ -31,14 +32,15 @@ def assemble(scene):
     scene['comparison'] = '校方近景 https://yb.cdtu.edu.cn/info/1226/7092.htm · 侧窗和后区 https://www.bilibili.com/video/BV1zT421U72g/'
     scene['scope'] = '未落位。彭炳楼 1A001 与 1A002 有近似陈设，不能唯一认定。不拼入 1A101、图书馆报告厅或 Y03。'
     scene['estimate'] = '以座椅横距 0.56 m 假设拟合。13 排、后区、开窗、坡度及设备为示意，不表示实际容量、实测尺寸或指定型号。'
-    scene['media'] = '空厅建模。无人物、活动内容或原始影像。'
+    scene['media'] = '空厅，侧屏关闭，主幕受室内光照。无人物、活动内容或原始影像。'
+    scene['seats'] = '座椅形制据近景补全。绒面、木壳、座牌装配和压痕差异为示意。'
     room = bpy.data.collections.new('Y56 · 报告厅')
     scene.collection.children.link(room)
     hall.finishes(Kit())
 
-    def part(name, build, collection, radius=0.):
+    def part(name, build, collection, radius=0., args=()):
         b = Kit(name, collection)
-        build(b)
+        build(b, *args)
         obj = b.flush()
         assert not obj.data.validate(), name
         obj.data.polygons.foreach_set('use_smooth', [True]*len(obj.data.polygons))
@@ -57,16 +59,21 @@ def assemble(scene):
     ):
         part(name, build, room, radius)
     shared = {}
+    rng = Random(5600)
     for row in range(hall.ROWS):
         group = bpy.data.collections.new(f'Y56 · 第 {row+1:02d} 排')
         room.children.link(group)
         for key, center, count, angle in hall.blocks(row):
+            variants = rng.sample(range(hall.VARIANTS), count)
             for kind, builder, n in (('座椅', hall.seat, count), ('扶手', hall.arm, count+1)):
                 for i in range(n):
-                    if kind not in shared:
-                        obj = shared[kind] = part(kind, builder, group)
+                    args = (variants[i],) if builder == hall.seat else ()
+                    slot = (kind, args)
+                    if slot not in shared:
+                        obj = shared[slot] = part(kind, builder, group, args=args)
+                        obj.data['part'] = kind
                     else:
-                        obj = bpy.data.objects.new(kind, shared[kind].data)
+                        obj = bpy.data.objects.new(kind, shared[slot].data)
                         group.objects.link(obj)
                     obj.name = f'{row+1:02d} · {key} · {kind} {i+1:02d}'
                     local = (i-(n-1)*.5)*hall.WIDTH

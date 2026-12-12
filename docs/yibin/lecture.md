@@ -39,3 +39,11 @@
 blender -b --factory-startup --python-exit-code 1 -P tools/yibin_lecture_study.py -- build/lecture --render all --width 1200 --samples 24 --threads 1
 blender -b --factory-startup --python-exit-code 1 -P tools/verify_yibin_lecture.py
 ```
+
+## 前排座椅复审
+
+![上为 R43，下为修正后的同机位局部](realism/front-45.jpg)
+
+R43 正视图的独立审片结果偏渲染，主观置信度 98%。最前方红绒靠背的斑纹和下边压痕在相邻座椅重复。R45 把软包拆成 11 组独立轮廓，调整曲木外壳及座牌贴合，给螺钉和金属表面不同的加工痕迹。第 12 排中区第 5、6、7 席去掉位置差后，轮廓之间的差异约 2.60–6.60 mm。这个数值是模型比较，实物压痕深度没有测量资料。
+
+两侧显示器改为关机状态，主幕使用不发光的白布。左窗、盆底接触和环境反射也在相同机位检查。改过的座椅和屏幕不改变原有两机位的标记位置。仍需复核亮度、重复性和镜头近处的真实感。

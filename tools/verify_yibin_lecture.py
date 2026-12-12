@@ -75,7 +75,8 @@ def inspect(room, shots):
                 bm.free()
     for obj in room.all_objects:
         mesh = obj.data
-        if mesh.name in ('座椅', '扶手', '首排条桌'):
+        kind = mesh.get('part', mesh.name)
+        if kind in ('座椅', '扶手', '首排条桌'):
             # Check the clear lanes between the front tables as well as the
             # tilted banks. Test individual planks for the batched tables.
             if mesh.name == '首排条桌':
@@ -88,7 +89,7 @@ def inspect(room, shots):
                 for sign in (-1, 1):
                     xs = [sign*x for x in extent]
                     assert max(xs) < 3.23 or min(xs) > 4.45, obj.name
-        if mesh.name == '座椅':
+        if kind == '座椅':
             seats += 1
         if mesh.name == '扶手':
             arms += 1
@@ -99,6 +100,32 @@ def inspect(room, shots):
         for cam in shots.values():
             local = obj.matrix_world.inverted() @ cam.location
             assert (obj.closest_point_on_mesh(local)[1]-local).length > .048, (cam.name, obj.name)
+    # Measure both pot feet against the finished deck, including the edge
+    # of each foot, and verify that the inactive displays are not luminous.
+    dais = room.objects['主席台与投影']
+    pots = room.objects['白盆绿植']
+    bottom = min(v.co.z for v in pots.data.vertices)
+    bases = [p for p in pots.data.polygons if p.normal.z < -.999 and abs(p.center.z-bottom) < 1.e-5]
+    assert len(bases) == 2
+    for base in bases:
+        for idx in base.vertices:
+            q = dais.matrix_world.inverted() @ (pots.matrix_world @ pots.data.vertices[idx].co)
+            hit, p, _, _ = dais.ray_cast(q+Vector((0., 0., .04)), (0., 0., -1))
+            assert hit and abs(q.z-p.z) < .0001
+    for name in (hall.TV, hall.SCREEN, hall.LED):
+        nodes = bpy.data.materials[name].node_tree.nodes
+        shader = next(n for n in nodes if n.type == 'BSDF_PRINCIPLED')
+        emission = shader.inputs['Emission Strength']
+        assert not emission.is_linked and emission.default_value == 0.
+    variants = {m for m in meshes if m.get('part') == '座椅'}
+    assert len(variants) == hall.VARIANTS
+    # Actual geometry differs around the crest, not just names or transforms.
+    crests = {tuple(round(v.co.z, 5) for v in m.vertices if v.co.z > 1.) for m in variants}
+    assert len(crests) == len(variants)
+    for row in room.children:
+        for key in ('中', '左', '右'):
+            bank = [o.data for o in row.objects if f' · {key} · 座椅 ' in o.name]
+            assert len(set(bank)) == len(bank), row.name
     for x in (-4.45, -3.23, 3.23, 4.45):
         steps = []
         for i in range(321):
@@ -109,6 +136,8 @@ def inspect(room, shots):
         assert len(steps) == 13 and all(.12 < b-a < .125 for a, b in zip(steps, steps[1:])), steps
     blocks = [n for i in range(hall.ROWS) for _, _, n, _ in hall.blocks(i)]
     assert seats == sum(blocks) and arms == seats+len(blocks)
+    tris = sum(len(o.data.loop_triangles) for o in room.all_objects)
+    print(f'Y56 · {tris:,} instanced triangles · {len(variants)} profiles · 2 pots · 3 inactive display materials')
     print(f'Y56 · {seats} linked seats · {arms} shared/end arms · '
           f'{arms*4} floor contacts · 2 stepped aisles · {len(meshes)} unique meshes · 4 camera clearances')
 

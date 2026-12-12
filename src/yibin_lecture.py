@@ -4,7 +4,7 @@ November 2020 photographs, with later school images for the lectern,
 perforated panels and first tables. Dimensions, pitch, rake, hidden rows and
 seating blocks are working estimates. No campus coordinates. No event media.
 """
-from math import cos, pi, sin, tau
+from math import cos, exp, pi, sin, sqrt, tau
 from random import Random
 
 from lookdev import Graph
@@ -15,6 +15,7 @@ WIDTH = .56
 FIRST = 6.12
 PITCH = .89
 ROWS = 13
+VARIANTS = 11
 STAGE = .19
 RED = 'Y56 · 深红绒面'
 BEECH = 'Y56 · 曲木背板'
@@ -28,6 +29,7 @@ GOLD = 'Y56 · 黄铜'
 PANEL = 'Y56 · 白色吊顶'
 SHADE = 'Y56 · 浅灰卷帘'
 WINDOW = 'Y56 · 窗外散射光'
+SASH = 'Y56 · 上悬窗玻璃'
 SPOT = 'Y56 · 筒灯'
 STRIP = 'Y56 · 灯槽'
 SCREEN = 'Y56 · 主幕'
@@ -36,39 +38,111 @@ LED = 'Y56 · 横屏'
 FLOOR = 'Y56 · 灰色地面'
 
 
+def _surfaces(mat, p, name):
+    g = Graph(mat.node_tree)
+    pos = g.node('TexCoord', -1610, 220).outputs['Object']
+    if name == SASH:
+        output = next(n for n in mat.node_tree.nodes if n.type == 'OUTPUT_MATERIAL')
+        pane = g.node('BsdfTransparent', -425, 260, '上悬扇透光')
+        pane.inputs[0].default_value = (.966, .985, 1., 1.)
+        mix = g.node('MixShader', 337, 212)
+        mix.inputs[0].default_value = .055
+        g.set(mix.inputs[1], pane.outputs[0])
+        g.set(mix.inputs[2], p.outputs[0])
+        g.set(output.inputs[0], mix.outputs[0])
+    if name in (WINDOW, SHADE):
+        # Only overcast sky glow, modulated vertically and through the cloth.
+        split = g.node('SeparateXYZ', -1240, 444)
+        g.set(split.inputs[0], pos)
+        if name == WINDOW:
+            top = g.remap(split.outputs['Z'], .64, 2.72, .06, 1., -995, 452)
+            sky = g.mix((.27, .52, .78, 1.), (.88, .94, 1., 1.), top, -668, 503)
+            g.set(p.inputs['Emission Color'], sky)
+            p.inputs['Coat Weight'].default_value = .58
+            p.inputs['Coat Roughness'].default_value = .095
+        else:
+            fold = g.vec('MULTIPLY', pos, (.7, 6., .29), -1290, 92)
+            weave = g.noise(fold, 1.96, 2.2, -982, 90, '帘布起伏')
+            gain = g.remap(weave, .25, .75, .90, 1.04, -650, 126)
+            g.set(p.inputs['Base Color'], g.mix(mat.diffuse_color, gain, 1., -361, 413, 'MULTIPLY'))
+            g.set(p.inputs['Normal'], g.bump(weave, .21, .0013, -375, -84))
+    if name in (TV, SCREEN, LED):
+        # Screens are powered down. Only actual room light and reflections
+        # reach the viewer. The matte projection cloth is not a luminous panel.
+        if name == TV:
+            p.inputs['Coat Weight'].default_value = .61
+            p.inputs['Coat Roughness'].default_value = .083
+            p.inputs['IOR'].default_value = 1.54
+            polish = g.noise(pos, 2.2, 3., -1180, 263, '玻璃反光')
+            g.set(p.inputs['Roughness'], g.remap(polish, .22, .81, .095, .26, -736, 360))
+            g.set(p.inputs['Normal'], g.bump(polish, .24, .0015, -544, -64))
+        elif name == SCREEN:
+            vec = g.vec('MULTIPLY', pos, (8., 1., .49), -1380, 266)
+            cloth = g.noise(vec, 1.22, 2.1, -1070, 199, '幕布张力')
+            value = g.remap(cloth, .21, .80, .95, 1.04, -682, 295)
+            g.set(p.inputs['Base Color'], g.mix(mat.diffuse_color, value, 1., -386, 446, 'MULTIPLY'))
+            g.set(p.inputs['Normal'], g.bump(cloth, .36, .0024, -451, -57))
+        else:
+            p.inputs['Coat Weight'].default_value = .12
+    if name in (SPOT, STRIP):
+        light = g.noise(pos, .61, 1., -951, 350, '灯槽漫射')
+        high = 17. if name == SPOT else 4.1
+        g.set(p.inputs['Emission Strength'], g.remap(light, .25, .78, high*.79, high*1.14, -584, 398))
+
+
 def finishes(b):
     for name, tint, rough, metallic, glow in (
         (RED, '#b90836', .79, 0, 0), (BEECH, '#873c23', .46, 0, 0),
-        (ARM, '#d88641', .38, 0, 0), (EDGE, '#ce884f', .46, 0, 0),
+        (ARM, '#d88641', .38, 0, 0), (EDGE, '#b37045', .46, 0, 0),
         (TABLE, '#532924', .38, 0, 0), (DECK, '#c99359', .49, 0, 0),
         (WALL, '#d5ab60', .68, 0, 0), (METAL, '#25242a', .37, .38, 0),
         (GOLD, '#dfad66', .3, .7, 0), (PANEL, '#d2dde9', .77, 0, 0),
         (FLOOR, '#aca8a5', .52, 0, 0), (SHADE, '#c3c4c5', .84, 0, .21),
-        (WINDOW, '#c9e5ff', .34, 0, 3.5), (SPOT, '#fff7ea', .34, 0, 19.),
-        (STRIP, '#fff5e7', .55, 0, 3.8), (SCREEN, '#a2b2f1', .81, 0, 1.10),
-        (TV, '#568df6', .31, .14, 1.48), (LED, '#201f26', .47, 0, 0),
+        (SASH, '#7a98ae', .136, .18, 0),
+        (WINDOW, '#4d7899', .14, .28, 2.18), (SPOT, '#fff7ea', .34, 0, 19.),
+        (STRIP, '#fff5e7', .55, 0, 3.8), (SCREEN, '#c7cbd4', .81, 0, 0),
+        (TV, '#101821', .184, .21, 0), (LED, '#201f26', .47, 0, 0),
     ):
         mat = b.define(name, tint, rough, metallic)
         p = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        p.inputs['Emission Strength'].default_value = glow
         if glow:
             p.inputs['Emission Color'].default_value = mat.diffuse_color
-            p.inputs['Emission Strength'].default_value = glow
             if hasattr(mat.cycles, 'emission_sampling'):
                 mat.cycles.emission_sampling = 'NONE'
-        if name not in (WALL, BEECH, ARM, DECK, TABLE, RED) or p.inputs['Base Color'].is_linked:
+        if name in (TV, LED, SCREEN, SHADE, WINDOW, SASH, SPOT, STRIP):
+            _surfaces(mat, p, name)
+        if name not in (WALL, BEECH, ARM, DECK, TABLE, RED, GOLD) or p.inputs['Base Color'].is_linked:
             continue
         g = Graph(mat.node_tree)
-        pos = g.node('TexCoord', -1880, 200).outputs['Object']
-        seed = g.node('ObjectInfo', -1860, -160).outputs['Random']
-        xyz = g.vec('ADD', pos, seed, -1580, 200)
+        pos = g.node('TexCoord', -2530, 200).outputs['Object']
+        seed = g.node('ObjectInfo', -2530, -165).outputs['Random']
+        offset = g.vec('SCALE', (4.49, 1.08, 2.37), seed, -2310, 52)
+        xyz = g.vec('ADD', pos, offset, -2090, 230)
         if name == RED:
-            p.inputs['Sheen Weight'].default_value = .13
-            p.inputs['Sheen Tint'].default_value = (.8, .17, .24, 1.)
-            p.inputs['Specular IOR Level'].default_value = .11
-            nap = g.noise(xyz, 51., 3., -1320, 258, '短绒')
-            fibre = g.noise(xyz, 470., 2., -1320, -96)
-            value = g.remap(nap, .23, .72, .77, 1.19, -942, 214)
-            g.set(p.inputs['Normal'], g.bump(fibre, .28, .0006, -404, -80))
+            p.inputs['Sheen Tint'].default_value = (.86, .245, .279, 1.)
+            p.inputs['Specular IOR Level'].default_value = .12
+            # The pressure on the pile is broader than the fibre bump.
+            direction = g.vec('MULTIPLY', xyz, (1., .75, 2.7), -1820, 305)
+            brushed = g.noise(direction, 6.8, 3., -1570, 371, '受压的绒面')
+            nap = g.noise(xyz, 65., 2.6, -1550, 49, '短绒')
+            fibre = g.noise(xyz, 530., 1.8, -1540, -260)
+            dye = g.remap(seed, 0., 1., .90, 1.10, -1270, 778)
+            marks = g.remap(brushed, .20, .79, .77, 1.16, -1270, 437)
+            lint = g.remap(nap, .23, .72, .88, 1.1, -1220, 16)
+            base = g.op('MULTIPLY', marks, dye, -1000, 526)
+            value = g.op('MULTIPLY', base, lint, -774, 137)
+            g.set(p.inputs['Sheen Weight'], g.remap(brushed, .2, .76, .07, .23, -601, 701))
+            g.set(p.inputs['Roughness'], g.remap(brushed, .23, .76, .87, .63, -671, 392))
+            g.set(p.inputs['Normal'], g.bump(fibre, .24, .00055, -408, -92))
+        elif name == GOLD:
+            cut = g.vec('MULTIPLY', xyz, (.43, 1.3, 26.), -1770, 315)
+            scuffs = g.noise(cut, 33., 2., -1520, 358, '横向拉丝')
+            patina = g.noise(xyz, 15., 3., -1510, -45, '表面氧化')
+            reflection = g.remap(scuffs, .24, .75, .24, .55, -1140, 443)
+            g.set(p.inputs['Roughness'], reflection)
+            g.set(p.inputs['Normal'], g.bump(scuffs, .18, .00012, -600, -80))
+            value = g.remap(patina, .26, .74, .5, 1.12, -884, 172)
         else:
             axis = (1., 17., 12.) if name in (DECK, TABLE) else (12., 10., 1.)
             vec = g.vec('MULTIPLY', xyz, axis, -1360, 400)
@@ -91,6 +165,13 @@ def finishes(b):
             else:
                 p.inputs['Coat Weight'].default_value = .11
                 g.set(p.inputs['Normal'], g.bump(grain, .16, .0004, -524, -58))
+        if name == DECK:
+            # Short-range occlusion for narrow contacts under the plinths.
+            ao = g.node('AmbientOcclusion', -988, -457, '台面触地遮蔽')
+            ao.samples = 4
+            ao.inputs['Distance'].default_value = .32
+            contact = g.remap(ao.outputs['AO'], .24, 1., .25, 1., -723, -348)
+            value = g.op('MULTIPLY', value, contact, -461, 263)
         g.set(p.inputs['Base Color'], g.mix(mat.diffuse_color, value, 1., -262, 236, 'MULTIPLY'))
 
 
@@ -122,29 +203,95 @@ def _rear(x, z):
     return .162*(1.035-z)+.031*(x/.235)**2
 
 
-def seat(b):
+def _corner(x, half_width, radius):
+    t = max(0., (abs(x)-half_width+radius)/radius)
+    return radius*(1.-sqrt(max(0., 1.-t*t)))
+
+
+def _cushion(b, rng):
+    """Across the crown, vary foam set and tension independently of the shell."""
+    # Front panel, crown, welt and rear panel. Keep the seam above the
+    # plywood lip. Offsets and compressed foam are estimates, in metres.
+    profile = (
+        (.022, .313), (.077, .317), (.108, .341), (.113, .524),
+        (.122, .744), (.115, .908), (.107, .973), (.098, 1.006),
+        (.083, 1.024), (.057, 1.033), (.032, 1.033), (.016, 1.027),
+        (.006, 1.017), (.004, 1.012), (.005, 1.009), (.003, 1.006),
+        (.001, .981), (.001, .907), (.001, .408), (.004, .33))
+    crown = rng.uniform(.004, .016)
+    lean = rng.uniform(-.004, .004)
+    pinch = rng.uniform(-.14, .14)
+    depth = rng.uniform(.002, .009)
+    radius = rng.uniform(.04, .057)
+    width = rng.uniform(.243, .246)
+    roll = rng.uniform(-.0018, .0018)
+    rings = []
+    for t in (-1., -.997, -.986, -.961, -.92, -.85, -.75, -.6, -.45, -.3, -.15, 0.,
+              .15, .3, .45, .6, .75, .85, .92, .961, .986, .997, 1.):
+        x = width*t
+        edge = _corner(x, width, radius)
+        set_in = depth*exp(-((x-pinch)/.058)**2)
+        lift = crown*(1.-t*t)+lean*t-set_in
+        ring = []
+        for dy, z in profile:
+            high = min(1., max(0., (z-.91)/.1))
+            h = z + high*(lift-edge) + max(0., (.40-z)/.09)*edge
+            takeup = high*(roll*t-.34*set_in)
+            y = .057+(dy-.057)*(1.-.68*abs(t)**20)+takeup
+            ring.append((x, _rear(x, h)+y, h))
+        rings.append(ring)
+    _loft(b, rings, RED)
+
+
+def _ply(b):
+    """Continuous curved laminate with a small exposed, lighter edge."""
+    profile = ((-.013, .405), (.002, .405), (.005, .410),
+               (.005, .966), (.001, .973), (-.01, .973),
+               (-.017, .969), (-.019, .965), (-.019, .411))
+    rings = []
+    for x in (-.226, -.224, -.22, -.209, -.183, -.131, -.064, 0.,
+              .064, .131, .183, .209, .22, .224, .226):
+        corner = _corner(x, .226, .043)
+        ring = []
+        for dy, z in profile:
+            h = z+corner if z < .65 else z-corner
+            y = -.007+(dy+.007)*(1.-.35*(x/.226)**64)
+            ring.append((x, _rear(x, h)+y, h))
+        rings.append(ring)
+    start = len(b.indices)
+    _loft(b, rings, BEECH)
+    edge = b.slots.setdefault(EDGE, len(b.slots))
+    for i in range(len(rings)-1):
+        b.indices[start+2+i*len(profile)+4] = edge
+
+
+def _plate(b, rng):
+    """Unlettered brushed-metal plate set flush against the sloping ply."""
+    shift = rng.uniform(-.004, .004)
+    height = rng.uniform(.934, .942)
+    angle = rng.uniform(-.028, .028)
+
+    def place(u, v, depth):
+        x = shift+u*cos(angle)-v*sin(angle)
+        z = height+v*cos(angle)+u*sin(angle)
+        return x, _rear(x, z)-.019-depth, z
+
+    _loft(b, [[place(x, z, dy) for x, z in _round(w, h, .002)]
+              for dy, w, h in ((-.0015, .059, .022), (.0021, .059, .022),
+                               (.003, .057, .02))], GOLD)
+    for u in (-.023, .023):
+        b.rod(place(u, 0., .0029), place(u, 0., .0042), .0022, METAL, 8, .0016)
+        v = rng.uniform(-pi, pi)
+        du, dv = .0014*cos(v), .0014*sin(v)
+        b.rod(place(u-du, -dv, .0042), place(u+du, dv, .0042), .00026, GOLD, 4)
+
+
+def seat(b, variant):
     """Padded seat with raked back, plywood shell, tag and diamond mesh pocket."""
-    for mat, width, height, mid, radius, profile in (
-        (RED, .494, .722, .674, .054,
-         ((.118, .045), (.109, .023), (.086, .006), (.063, 0.), (.02, 0.), (0., .017))),
-        (EDGE, .453, .57, .689, .046, ((.007, .004), (-.002, 0.), (-.009, 0.))),
-        (BEECH, .45, .566, .688, .043, ((-.009, 0.), (-.015, .003), (-.019, .008))),
-    ):
-        # Cross sections face -Y. Subdivide the broad edges for the curved ply.
-        rings = []
-        for dy, trim in profile:
-            w, h, r = width-2*trim, height-2*trim, radius-trim
-            path = list(_round(w, h, r))
-            ring = []
-            for i, (x, v) in enumerate(path):
-                nx, nv = path[(i+1) % len(path)]
-                n = 9 if abs(nx-x) > .09 else 1
-                for j in range(n):
-                    u = x+(nx-x)*j/n
-                    z = mid+v+(nv-v)*j/n
-                    ring.append((u, _rear(u, z)+dy, z))
-            rings.append(ring)
-        _loft(b, rings, mat)
+    rng = Random(5610+variant)
+    _cushion(b, rng)
+    _ply(b)
+    _plate(b, rng)
     # A lower cross member connects each shell to its two shared pedestals.
     b.box((0., .214, .352), (.547, .062, .032), METAL)
     for side in (-1, 1):
@@ -152,9 +299,6 @@ def seat(b):
         b.box((x, .167, .37), (.035, .151, .04), METAL)
     _pad(b, 0, .325, .389, .455, .422, .054, .055, BEECH)
     _pad(b, 0, .33, .451, .458, .428, .094, .061, RED)
-    b.box((0., _rear(0., .936)-.025, .936), (.061, .011, .023), GOLD)
-    for x in (-.024, .024):
-        b.rod((x, -.016, .936), (x, -.012, .936), .0021, METAL)
     # The bag stands slightly proud of the curved shell between two rails.
     def pocket(x, z):
         return (x, _rear(x, z)-.029-.009*(1-(x/.154)**2), z)
@@ -163,9 +307,9 @@ def seat(b):
         for z in (.45, .598):
             b.rod(pocket(x, z), (x, _rear(x, z)-.011, z), .007, METAL)
     for z in (.45, .598):
-        for j in range(8):
-            x = -.151+.302*j/8
-            b.rod(pocket(x, z), pocket(x+.302/8, z), .004, METAL)
+        for j in range(4):
+            x = -.151+.302*j/4
+            b.rod(pocket(x, z), pocket(x+.302/4, z), .004, METAL, 6)
     for sign in (-1, 1):
         for i in range(-6, 12):
             x = -.151+i*.025
@@ -186,13 +330,14 @@ def arm(b):
     b.rod((-.034, .391, .56), (.034, .391, .56), .013, GOLD, 16)
     b.box((0, .066, .458), (.049, .121, .11), METAL)
     b.cylinder((0, .007, .407), .044, .012, METAL, 20)
-    for i in range(20):
-        a, c = i*tau/20, (i+1)*tau/20
-        b.rod((.044*cos(a), .007+.044*sin(a), .51),
-              (.044*cos(c), .007+.044*sin(c), .51), .004, METAL, 6)
-        if not i % 2:
-            b.rod((.044*cos(a), .007+.044*sin(a), .41),
-                  (.044*cos(a), .007+.044*sin(a), .51), .0028, METAL, 6)
+    # Roll a single closed lip instead of capping a rod at every segment.
+    rim = [(r*cos(i*tau/20), .007+r*sin(i*tau/20), z)
+           for i in range(20) for r, z in ((.048, .51), (.044, .514), (.04, .51), (.044, .506))]
+    b.mesh(rim, [(4*i+j, 4*((i+1) % 20)+j, 4*((i+1) % 20)+(j+1) % 4,
+                  4*i+(j+1) % 4) for i in range(20) for j in range(4)], METAL)
+    for i in range(10):
+        x, y = .044*cos(i*tau/10), .007+.044*sin(i*tau/10)
+        b.rod((x, y, .41), (x, y, .51), .0028, METAL, 6)
 
 
 def level(row):
@@ -243,8 +388,21 @@ def _glazing(b, side, y0, y1, top, count):
         v = y0+(i+.5)*pitch
         b.box((x+side*.06, -v, top/2), (.025, pitch, top), WINDOW)
         b.box((x, -v+pitch/2, top/2), (.077, .06, top), METAL)
-        for z in (1.06, 2.14):
+        for z in ((1.26, 2.39) if side < 0 else (1.06, 2.14)):
             b.box((x, -v, z), (.062, pitch, .06), METAL)
+        # One top-hung sash seen at the low windows in both photographs.
+        if side < 0 and i == 2:
+            for sign in (-1, 1):
+                y = -v+sign*(pitch/2-.047)
+                b.rod((x, y, 2.35), (x+.21, y, 1.295), .029, METAL, 8)
+                b.rod((x+.08, y, 1.948), (x+.18, y, 1.457), .008, '#888b8b')
+                b.box((x+.051, y, 2.34), (.071, .128, .043), METAL)
+            span = pitch/2-.055
+            _loft(b, [[(x+dx+u, -v+w, z) for u, w in
+                      ((-.003, -span), (.003, -span), (.003, span), (-.003, span))]
+                      for dx, z in ((.21, 1.295), (0., 2.35))], SASH)
+            b.box((x+.207, -v, 1.297), (.048, pitch-.056, .058), METAL)
+            b.box((x+.19, -v, 1.296), (.107, .109, .023), METAL)
         # Visible opening stays below the head panel on the left.
         bottom = .56 if side > 0 else top-.065
         if y0 > 9:
@@ -325,8 +483,8 @@ def ceiling(b):
         for j in range(10):
             x = (j-4.5)*1.37
             h = z-.215*(x/6.72)**2
-            b.cylinder((x, y-1.9, h-.013), .081, .023, '#ac9f91')
-            b.cylinder((x, y-1.9, h-.029), .079, .012, SPOT)
+            b.cylinder((x, y-1.9, h-.003), .086, .038, '#ac9f91', 16)
+            b.cylinder((x, y-1.9, h-.024), .07, .011, SPOT, 16)
 
 
 def _monitor(b, x, y, z):
@@ -387,14 +545,20 @@ def pots(b):
     rng = Random(56)
     for sign in (-1, 1):
         x, y = sign*4.81, -1.37
-        b.cylinder((x, y, .43), .166, .48, PANEL, 24, .229)
-        b.cylinder((x, y, .68), .242, .052, PANEL, 24)
-        b.cylinder((x, y, .707), .212, .012, '#413225', 24)
+        # Real base contact and a foot recessed under the flared pot.
+        b.cylinder((x, y, STAGE+.003), .132, .006, '#4b4035', 32)
+        profile = ((.196, .141), (.208, .144), (.212, .16), (.218, .165),
+                   (.238, .168), (.593, .218), (.643, .222), (.653, .239),
+                   (.665, .243), (.69, .243), (.696, .236), (.696, .218),
+                   (.686, .211), (.656, .209))
+        _loft(b, [[(x+r*cos(i*tau/32), y+r*sin(i*tau/32), z) for i in range(32)]
+                  for z, r in profile], PANEL)
+        b.cylinder((x, y, .661), .209, .011, '#413225', 32)
         for i in range(16):
             a = i*2.4
             reach = rng.uniform(.13, .31)
             tip = (x+reach*cos(a), y+reach*sin(a), rng.uniform(1.08, 1.66))
-            b.rod((x, y, .70), tip, .016, '#645334', 6, .007)
+            b.rod((x, y, .66), tip, .016, '#645334', 6, .007)
             for j in range(16):
                 angle = rng.uniform(a-1.69, a+1.69)
                 u, v = cos(angle), sin(angle)
