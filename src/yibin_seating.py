@@ -38,7 +38,7 @@ def _velour(b, variant):
     cloth = _cut(g, coords, -2360, 100)
     pile = g.vec('MULTIPLY', cloth, (1., 1.3, .67), -1690, 510)
     nap = g.noise(pile, 19., 3., -1440, 585, '绒面倒顺毛')
-    shade = g.remap(nap, .26, .75, .84, 1.15, -1130, 636)
+    shade = g.remap(nap, .26, .75, .78, 1.18, -1130, 636)
     g.set(p.inputs['Sheen Weight'], g.remap(nap, .28, .71, .42, .21, -790, 806))
     dye = g.mix(mat.diffuse_color, shade, 1., -818, 546, 'MULTIPLY')
     # Close up, the pile breaks up the regular diagonal ribs of the ground
@@ -48,7 +48,13 @@ def _velour(b, variant):
     fibre = g.noise(cloth, 615., 1.7, -1440, 114, '短绒纤维')
     relief = g.op('ADD', fibre, g.op('MULTIPLY', rib, .095, -1180, -225), -913, 67)
     lint = g.remap(relief, .20, .80, .65, 1.35, -665, 143)
-    g.set(p.inputs['Base Color'], g.mix(dye, lint, .86, -437, 435, 'MULTIPLY'))
+    # The woven rib alone averages out at three metres. Model broader
+    # pressure marks where the pile has been brushed in another direction.
+    pressure = g.vec('MULTIPLY', cloth, (18., 12., 48.), -1675, -676)
+    brushed = g.noise(pressure, 1.45, 3.6, -1390, -628, '压绒')
+    nap_colour = g.remap(brushed, .28, .69, .87, 1.125, -1150, -582)
+    dye = g.mix(dye, nap_colour, .82, -628, 642, 'MULTIPLY')
+    g.set(p.inputs['Base Color'], g.mix(dye, lint, .86, -403, 435, 'MULTIPLY'))
     g.set(p.inputs['Normal'], g.bump(relief, .38, .00065, -472, -86))
     g.set(p.inputs['Sheen Roughness'], .72)
     g.set(p.inputs['Sheen Tint'], tuple(c**.33 for c in mat.diffuse_color))
@@ -311,6 +317,20 @@ def _end_cap(b):
     cap = b.define(CAP, '#bdcad4', .31, .68)
     if getattr(cap, 'node_tree', None):
         cap['soft_fabric'] = True  # Kit.flush smooths this material only.
+        p = next(n for n in cap.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        if not p.inputs['Roughness'].is_linked:
+            from lookdev import Graph
+            g = Graph(cap.node_tree)
+            local = g.node('TexCoord', -2470, 642).outputs['Object']
+            xyz = _cut(g, local, -2420, 72)
+            abrasion = g.vec('MULTIPLY', xyz, (1.9, 14., 9.), -1660, 190)
+            hairline = g.noise(abrasion, 83., 2., -1210, -250, '拉丝')
+            tarnish = g.noise(xyz, 28., 4.6, -1600, 508, '手部接触')
+            wear = g.mix(tarnish, hairline, .22, -925, 152)
+            g.set(p.inputs['Roughness'], g.remap(wear, .25, .74, .17, .53, -597, 69))
+            tint = g.remap(tarnish, .23, .76, .63, 1.08, -971, 519)
+            g.set(p.inputs['Base Color'], g.mix(cap.diffuse_color, tint, 1., -504, 478, 'MULTIPLY'))
+            g.set(p.inputs['Normal'], g.bump(hairline, .12, .000082, -583, -260))
     rings = []
     # The upper bearing radius continues down to a short flat underside.
     # Leave flats either side of the bevel for a narrow reflected strip.
