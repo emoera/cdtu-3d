@@ -590,18 +590,20 @@ def _terrace(b, west, back, x0, y0, h):
         b.box((x, (back+y0)*.5, h+.08), (.28, back-y0, .30), 'yb_lime')
     for y in (y0+.14, back-.14):
         b.box(((west+x0)*.5,y,h+.08), (x0-west,.28,.30), 'yb_lime')
-    rail = [(x0-.4,y0+.22),(west+.22,y0+.22),(west+.22,y0+26.5),
-            (west+.22,y0+32.),(west+.22,back-.22),(x0-.4,back-.22)]
-    for j,(p1,p2) in enumerate(zip(rail,rail[1:])):
-        if j == 2:
-            continue
-        for z in (.58,1.05):
-            b.rod((*p1,h+z),(*p2,h+z),.031,'steel',6)
-        if b.lod == 0:
-            n = int(hypot(p2[0]-p1[0],p2[1]-p1[1])/1.48)
-            for i in range(n+1):
+    # Both runs stop at the stair opening. Keep the posts at every LOD,
+    # sharing one at each corner and using square sections on the web.
+    for rail in (((x0-.4,y0+.22),(west+.22,y0+.22),(west+.22,y0+26.5)),
+                 ((west+.22,y0+32.),(west+.22,back-.22),(x0-.4,back-.22))):
+        for j,(p1,p2) in enumerate(zip(rail,rail[1:])):
+            for z in (.58,1.05):
+                b.rod((*p1,h+z),(*p2,h+z),.031,'steel',6)
+            n = max(1,int(hypot(p2[0]-p1[0],p2[1]-p1[1])/1.48))
+            for i in range(1 if j else 0,n+1):
                 x,y = [v+(w-v)*i/n for v,w in zip(p1,p2)]
-                b.cylinder((x,y,h+.61),.03,.91,'steel',6)
+                if b.lod < 2:
+                    b.cylinder((x,y,h+.61),.03,.91,'steel',6)
+                else:
+                    b.box((x,y,h+.61),(.06,.06,.91),'steel')
     # The open exterior stair runs from the front up the outside of the terrace.
     y1, y2 = y0+1.35, y0+27
     x = west-2.15

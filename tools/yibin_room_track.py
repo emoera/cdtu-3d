@@ -133,7 +133,9 @@ def landmarks(wing, item, start, aim, level):
         from yibin_atrium import PITCH, RADIUS, levels
         floors = levels(item['size'][2])
         # Aim into the faces, away from shared edges at the radial divisions.
-        a, b = 69.5 * PITCH, 25.5 * PITCH
+        # Both halves and whole multiples of PITCH are now panel edges
+        # in the denser mesh. Keep the probe inside the same physical panel.
+        a, b = 69.375 * PITCH, 25.375 * PITCH
         r = RADIUS - .04
         near = Vector((r*cos(a), r*sin(a), floors[2]-.55))
         far = Vector((r*cos(b), r*sin(b), floors[3]-.55))
