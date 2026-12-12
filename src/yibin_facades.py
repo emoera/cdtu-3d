@@ -1005,6 +1005,22 @@ def _lake_entrances(f, w, h):
     _lake_cladding(f,w,west,east)
 
 
+def _auditorium_envelope(b,w,d,back,roof):
+    # Preserve the outside faces and lobby wall. Leave a continuous void
+    # behind the lobby for the curved seating, full stage and fly space.
+    left,right,front,rear=-19.56,25.96,-10.17,19.23
+    inside=.68,16.51
+    def slab(x0,x1,y0,y1,z0,z1):
+        b.box(((x0+x1)/2,(y0+y1)/2,(z0+z1)/2),
+              (x1-x0,y1-y0,z1-z0),'cdtuf_panel')
+    slab(-w/2,w/2,back-d/2,front,0.,roof)
+    slab(-w/2,w/2,rear,d/2,0.,roof)
+    slab(-w/2,left,front,rear,0.,roof)
+    slab(right,w/2,front,rear,0.,roof)
+    slab(left,right,front,rear,0.,inside[0])
+    slab(left,right,front,rear,inside[1],roof)
+
+
 def _activity(b,w,d,h):
     # Keep the existing bank, gate threshold and water level. Y03 024 and 027
     # put the bottom of the curtain wall ~4.6 m above this door, not above grade.
@@ -1015,11 +1031,11 @@ def _activity(b,w,d,h):
     roof = h+SILL
     if b.lod<2:
         back = min(d*.28,9.7)
-        b.box((0,back*.5,roof*.5),(w,d-back,roof),'cdtuf_panel')
+        _auditorium_envelope(b,w,d,back,roof)
         well = _activity_roof(f,w,d,h,back)
         rooms.activity_hall(f,w,h,back,well)
     else:
-        b.box((0,1.28,roof*.5),(w,d-2.56,roof),'cdtuf_panel')
+        _auditorium_envelope(b,w,d,2.56,roof)
         b.box((0,0,roof+.035),(w,d,.074),'cdtuf_roof')
         f.box(0,-2.45,h*.629,w*.76,.29,h*.667,'cdtuf_shadow')
     _lake_entrances(front,w,h)
