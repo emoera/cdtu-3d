@@ -2,7 +2,7 @@
 
 [![大学路正轴，宜宾校区三维场景渲染](docs/yibin/iterations/axis.jpg)](https://emoera.github.io/cdtu-3d/)
 
-**[进入宜宾校区](https://emoera.github.io/cdtu-3d/)** · [直接步行](https://emoera.github.io/cdtu-3d/web/?view=4) · [建筑图册](https://emoera.github.io/cdtu-3d/atlas.html) · [下载工程](https://github.com/emoera/cdtu-3d/releases/tag/yibin-v0.1.0) · [成片抽帧](docs/yibin/delivery.md) · [八个机位的前后对比](docs/yibin/iterations.md) · [建模和渲染步骤](docs/yibin/production.md)
+**[进入宜宾校区](https://emoera.github.io/cdtu-3d/)** · [直接步行](https://emoera.github.io/cdtu-3d/web/?view=4) · [走进图书馆](https://emoera.github.io/cdtu-3d/web/?view=11) · [建筑图册](https://emoera.github.io/cdtu-3d/atlas.html) · [下载工程](https://github.com/emoera/cdtu-3d/releases/tag/yibin-v0.1.0) · [成片抽帧](docs/yibin/delivery.md) · [八个机位的前后对比](docs/yibin/iterations.md) · [建模和渲染步骤](docs/yibin/production.md)
 
 ## 一起把校园建起来
 
@@ -25,7 +25,7 @@ Issue 对所有人公开。上传前请遮挡人脸、车牌、证件和二维�
 
 - **在线查看**　[图集与三维漫游](docs/yibin/pages.md)可在桌面或手机浏览器打开。按 1–8 切换机位，点「进入三维漫游」开始。
 - **离线漫游**　解压 Web 包，运行 `python3 start.py`。在浏览器中按数字键选择机位，拖动鼠标转向，WASD 移动。[按键、手机操作及离线使用](web/README.md)
-- **编辑**　用 Blender 5.2 LTS 打开工程。按小键盘 0 切换相机。时间线 1–1440 帧对应八个镜头。两张贴图、中文字形和楼组资料已打包。[工程接口](docs/integration.md) · [相机与轨迹](docs/yibin/camera.md)
+- **编辑**　用 Blender 5.2 LTS 打开工程。按小键盘 0 切换相机。时间线 1–1440 帧对应八个镜头。首版附件已打包贴图、中文字形和楼组资料。[工程接口](docs/integration.md) · [相机与轨迹](docs/yibin/camera.md)
 - **查证**　[北向地图](data/yibin/survey/index.svg) · [楼组与分翼清单](data/yibin/inventory.csv) · [空间配准](docs/yibin/survey.md) · [实景考证](docs/yibin/research.md) · [航拍投影误差](docs/yibin/registration.md) · [来源索引](references/yibin.csv) · [复核报告](docs/yibin/review.md)
 - **新增参考**　[公开工程公告及设计图](docs/yibin/public-works.md) · [室内采购与实景核对](docs/yibin/fitout-sources.md) · [校园视频时间码](docs/yibin/video-research.md)
 
