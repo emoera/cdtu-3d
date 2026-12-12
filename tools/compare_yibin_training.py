@@ -1,5 +1,6 @@
 r"""Render one side of the Y48 comparison in Blender 5.2.
 
+To inspect the same view in context, pass --assembled FILE for a full campus.
 Use a fresh process per checkout so the plan and Python modules always match.
 For the pre-Y48 view, ../old below is a checkout of df4f79c.
 
@@ -92,7 +93,14 @@ def studio(scene):
     light = bpy.data.objects.new(sun.name, sun)
     scene.collection.objects.link(light)
     light.rotation_euler = Vector(SUN).to_track_quat('Z', 'Y').to_euler()
+    scene.view_settings.view_transform = 'AgX'
+    scene.view_settings.look = 'AgX - Medium High Contrast'
+    scene.view_settings.exposure = .19
+
+
+def camera_at_site(scene):
     lens = bpy.data.cameras.new('Y48')
+    lens.clip_end = 8500.
     lens.sensor_width = 36.
     lens.lens = LENS
     camera = bpy.data.objects.new(lens.name, lens)
@@ -100,18 +108,26 @@ def studio(scene):
     scene.camera = camera
     camera.location = EYE
     camera.rotation_euler = (Vector(TARGET) - Vector(EYE)).to_track_quat('-Z', 'Y').to_euler()
-    scene.view_settings.view_transform = 'AgX'
-    scene.view_settings.look = 'AgX - Medium High Contrast'
-    scene.view_settings.exposure = .19
 
 
-def render(source, output, width, samples):
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    scene = bpy.context.scene
-    buildings(source, scene)
-    studio(scene)
+def render(source, output, width, samples, assembled=None, threads=1, frame=451):
+    if assembled:
+        bpy.ops.wm.open_mainfile(filepath=str(assembled.resolve()), load_ui=False, use_scripts=False)
+        scene = bpy.context.scene
+        if not any(o.get('source_id') == 'S07C' for o in scene.objects):
+            raise ValueError('Expected a complete Yibin campus including the Y48 link.')
+        scene.frame_set(frame)
+        scene.render.use_motion_blur = False
+        scene.render.use_border = False
+        scene.cycles.device = 'CPU'
+    else:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        scene = bpy.context.scene
+        buildings(source, scene)
+        studio(scene)
+    camera_at_site(scene)
     scene.render.engine = 'CYCLES'
-    scene.render.threads_mode, scene.render.threads = 'FIXED', 1
+    scene.render.threads_mode, scene.render.threads = 'FIXED', threads
     scene.render.resolution_x, scene.render.resolution_y = width, width * 9 // 16
     scene.render.resolution_percentage = 100
     scene.cycles.samples = samples
@@ -120,7 +136,7 @@ def render(source, output, width, samples):
     scene.cycles.glossy_bounces = 3
     scene.cycles.adaptive_min_samples = 4
     scene.cycles.adaptive_threshold = .04
-    scene.cycles.transparent_max_bounces = 12
+    scene.cycles.transparent_max_bounces = 32 if assembled else 12
     scene.cycles.use_denoising = True
     scene.render.image_settings.file_format = 'PNG'
     scene.render.image_settings.color_mode = 'RGB'
@@ -132,10 +148,16 @@ def render(source, output, width, samples):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument('--assembled', type=Path)
+    parser.add_argument('--frame', type=int, default=451, help='Campus lighting and plant motion')
+    parser.add_argument('--threads', type=int, default=1)
     parser.add_argument('--width', type=int, default=1440)
     parser.add_argument('--samples', type=int, default=8)
     parser.add_argument('output', type=Path)
     args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:])
     if args.width < 16 or args.width % 16 or args.samples < 1:
         parser.error('Width must be a positive multiple of 16 and samples must be positive.')
-    render(args.source.resolve(), args.output.resolve(), args.width, args.samples)
+    if args.threads < 1 or not 1 <= args.frame <= 1440:
+        parser.error('Choose a positive thread count and a frame in 1..1440.')
+    render(args.source.resolve(), args.output.resolve(), args.width, args.samples,
+           args.assembled, args.threads, args.frame)

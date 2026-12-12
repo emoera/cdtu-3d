@@ -88,3 +88,9 @@ git worktree add --detach ../cdtu-before-y48 df4f79c
 blender -b --factory-startup -t 1 --python-exit-code 1 -P tools/compare_yibin_training.py -- --source ../cdtu-before-y48 build/training-before.png
 blender -b --factory-startup -t 1 --python-exit-code 1 -P tools/compare_yibin_training.py -- --source . build/training-after.png
 ```
+
+在已生成的全校文件中，以下命令保留校园的自然光、地形、道路和植被，使用同一台固定相机查看四翼。此时不加载独栋演示地板。默认取第 451 帧的室外光照与动画状态。
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P tools/compare_yibin_training.py -- --assembled build/CDTU-Yibin.blend --width 3840 --samples 24 --threads 2 build/y48-in-campus.png
+```
