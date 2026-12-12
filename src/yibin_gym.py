@@ -89,19 +89,10 @@ def palette(b):
         elif name == "glass":
             p.inputs["Transmission Weight"].default_value = 0.88
             p.inputs["IOR"].default_value = 1.51
-        elif name in ("jade", "sea", "paint"):
-            if p.inputs["Roughness"].is_linked:
-                continue
-            from lookdev import Graph
+        elif name in ("jade", "sea", "paint", "ramp"):
+            from yibin_gym_floor import finish
 
-            g = Graph(m.node_tree)
-            uv = g.node("TexCoord", -1460, 20, "地胶米制坐标").outputs["Object"]
-            v = g.noise(uv, 1.13, 5.1, -1190, 100, "场地磨耗")
-            micro = g.noise(uv, 195.0, 2.0, -1180, -258, "压纹")
-            g.set(p.inputs["Roughness"], g.remap(v, 0.21, 0.78, 0.41, 0.66, -646, 40))
-            g.set(p.inputs["Normal"], g.bump(micro, 0.22, 0.00048, -439, -274, "胶面"))
-            tint = g.remap(v, 0.23, 0.77, 0.85, 1.12, -856, 248)
-            g.set(p.inputs["Base Color"], g.mix(tuple(m.diffuse_color), tint, 1.0, -517, 395, "MULTIPLY"))
+            finish(m, name)
 
 
 def glazing(b):
@@ -144,57 +135,138 @@ def media_wall(b):
     def box(y, z, w, h, d, depth, mat):
         b.box((x - d - depth * 0.5, y, f + z), (depth, w, h), "s01_" + mat)
 
-    # The screen, recesses and reveal profiles are separate from the
-    # backing wall. No printed facsimiles of the event photographs.
-    verts = [
-        (x + d, side * (inner(z) + 0.11), z)
-        for d in (0.18, 0.39)
-        for z, side in ((f, -1), (f, 1), (HIGH, 1), (HIGH, -1))
-    ]
-    b.mesh(
-        verts,
-        [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)],
-        "s01_wall",
-    )
-
-    def window(y, z, w, h):
-        box(y, z, w + 0.18, h + 0.18, -0.21, 0.24, "rubber")
-        box(y, z, w, h, 0.021, 0.027, "inset")
-        if b.lod == 2:
-            return
-        box(y, z, w - 0.024, h - 0.023, 0.049, 0.019, "glass")
-        box(y, z - h * 0.5, w + 0.18, 0.061, -0.025, 0.156, "frame")
-        count = max(2, round(w / 1.33))
-        for i in range(1, count):
-            box(y - w * 0.5 + w * i / count, z, 0.036, h, 0.065, 0.041, "frame")
-
+    # Open the eight reveals in the splayed wood wall itself. For the
+    # unmapped rooms beyond, restrict the fit-out to the depth visible
+    # through each window. All distances are measured along the wall.
+    windows = [(0, 4.436, 10.81, 2.17), (0, 13.46, 11.32, 1.21)]
+    for side in (-1, 1):
+        windows.extend((side * 11.58, z, 4.22, h) for z, h in ((4.84, 1.24), (8.28, 1.58), (13.41, 1.25)))
+    doors = [(s * y, 1.14, w, 2.28) for s in (-1, 1) for y, w in ((12.72, 2.34), (8.56, 1.08))]
+    openings = windows + doors
+    levels = sorted({0.0, HIGH - f} | {z + sign * h * 0.5 for y, z, w, h in openings for sign in (-1, 1)})
+    for low, high in zip(levels, levels[1:]):
+        if high - low < 0.0001:
+            continue
+        span = inner(f + low) + 0.11
+        flare = inner(f + high) - inner(f + low)
+        cuts = [
+            (y - w * 0.5, y + w * 0.5)
+            for y, z, w, h in openings
+            if z - h * 0.5 < (low + high) * 0.5 < z + h * 0.5
+        ]
+        start = -span
+        for end, after in sorted(cuts) + [(span, span)]:
+            yl = start - flare if start == -span else start
+            yr = end + flare if end == span else end
+            verts = [
+                (x + d, y, f + v)
+                for d in (0.18, 0.39)
+                for y, v in ((start, low), (end, low), (yr, high), (yl, high))
+            ]
+            b.mesh(
+                verts,
+                [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)],
+                "s01_wall",
+            )
+            start = after
     if b.lod < 2:
         light = b.define("s01_lit", "#fff6df", 0.36)
         p = light.node_tree.nodes.get("Principled BSDF")
-        p.inputs["Emission Color"].default_value = (1.0, 0.90, 0.698, 1.0)
-        p.inputs["Emission Strength"].default_value = 0.98
-        # Upper control window, interior mullions and silhouettes of the
-        # visible consoles. Leave the rooms on the far side undesignated.
-        box(0, 13.46, 11.27, 1.14, 0.042, 0.011, "lit")
-        for k in (-4.61, -3.52, -2.98, -1.7, -0.88, 0.08, 1.34, 1.9, 3.51, 4.22):
-            box(k, 12.981, 0.426, 0.224, 0.054, 0.011, "shadow")
-    window(0, 4.436, 10.81, 2.17)
-    window(0, 13.46, 11.32, 1.21)
+        p.inputs["Emission Color"].default_value = (1.0, 0.9, 0.698, 1.0)
+        p.inputs["Emission Strength"].default_value = 1.65
+
+    for y, z, w, h in windows:
+        if b.lod == 2:
+            box(y, z, w + 0.125, h + 0.125, -0.288, 0.144, "rubber")
+            box(y, z, w - 0.025, h - 0.025, -0.149, 0.016, "inset")
+            continue
+        for sign in (-1, 1):
+            box(y + sign * w * 0.5, z, 0.089, h + 0.105, -0.373, 0.251, "frame")
+            box(y, z + sign * h * 0.5, w, 0.068, -0.364, 0.211, "frame")
+            box(y + sign * (w * 0.5 - 0.021), z, 0.049, h, -1.745, 1.36, "shadow")
+            box(y, z + sign * h * 0.5, w, 0.063, -1.745, 1.36, "pale")
+        box(y, z - h * 0.5, w + 0.12, 0.045, -0.435, 0.367, "trim")
+        count = max(2, round(w / 1.4))
+        for i in range(count):
+            u = y - w * 0.5 + w * (i + 0.5) / count
+            box(u, z, w / count - 0.028, h - 0.024, -0.264, 0.014, "glass")
+            if i:
+                box(u - w / (2 * count), z, 0.04, h, -0.319, 0.124, "frame")
+            if y == 0 and z > 11:
+                box(u, z + 0.33, 0.73, 0.043, -1.21, 0.267, "lit")
+            elif z > 6.0:
+                # Recessed structure and an interrupted dark header.
+                box(u, z + h * 0.5 - 0.128, w / count - 0.057, 0.24, -1.416, 0.103, "shadow")
+                box(u + w / count * 0.19, z, 0.092, h, -1.547, 0.11, "trim")
+        upper = not y and z > 11
+        box(y, z, w + 0.12, h + 0.05, -1.799, 0.06, "lit" if upper else "inset")
+        if upper:
+            for k in (-4.61, -3.52, -2.98, -1.7, -0.88, 0.08, 1.34, 1.9, 3.51, 4.22):
+                box(k, z - h * 0.5 + 0.146, 0.426, 0.214, -0.838, 0.058, "shadow")
+                box(k, z - h * 0.5 + 0.035, 0.031, 0.062, -0.822, 0.051, "trim")
+
     box(0, 8.97, 8.32, 4.72, -0.24, 0.37, "rubber")
     box(0, 8.97, 8.16, 4.56, 0.127, 0.022, "display")
     for s in (-1, 1):
-        for z, h in ((4.84, 1.24), (8.28, 1.58), (13.41, 1.25)):
-            window(s * 11.58, z, 4.22, h)
         for y, w in ((s * 12.72, 2.34), (s * 8.56, 1.08)):
-            box(y, 1.17, w + 0.136, 2.34, -0.22, 0.24, "rubber")
-            for j in range(2 if w > 1.5 else 1):
-                a = y + (j - 0.5) * w / 2 if w > 1.5 else y
-                half = w / 2 if w > 1.5 else w
-                box(a, 1.14, half - 0.025, 2.27, 0.017, 0.03, "door")
+            box(y, 1.137, w + 0.028, 2.274, -0.402, 0.124, "shadow")
+            for side in (-1, 1):
+                box(y + side * w * 0.5, 1.147, 0.069, 2.294, -0.39, 0.256, "door")
                 if b.lod < 2:
-                    box(a + 0.38 * (1 - 2 * j), 1, 0.045, 0.32, 0.043, 0.078, "trim")
+                    box(y + side * (w * 0.5 - 0.039), 1.14, 0.022, 2.28, -0.292, 0.117, "frame")
+            box(y, 2.298, w + 0.101, 0.088, -0.39, 0.256, "door")
+            n = 2 if w > 1.5 else 1
+            for i in range(n):
+                a = y - w * 0.5 + w * (i + 0.5) / n
+                width = w / n
+                box(a, 1.135, width - 0.045, 2.243, -0.29, 0.055, "door")
+                if b.lod < 2:
+                    box(a, 0.076, width - 0.097, 0.117, -0.236, 0.006, "trim")
+                    handle = a + (0.5 * width - 0.14) * (1 - 2 * i)
+                    for dz in (-0.14, 0.14):
+                        b.rod(
+                            (x + 0.233, handle, f + 1.05 + dz),
+                            (x + 0.168, handle, f + 1.05 + dz),
+                            0.013,
+                            "s01_trim",
+                        )
+                    b.cylinder((x + 0.17, handle, f + 1.05), 0.014, 0.324, "s01_trim")
+                    for h in (0.25, 1.17, 1.99):
+                        b.cylinder(
+                            (x + 0.222, a + (0.5 * width - 0.03) * (2 * i - 1), f + h),
+                            0.012,
+                            0.091,
+                            "s01_trim",
+                        )
             if w > 1.5:
-                box(y, 2.61, 0.5, 0.184, -0.192, 0.23, "exit")
+                box(y, 2.61, 0.506, 0.203, -0.191, 0.052, "frame")
+                box(y, 2.61, 0.476, 0.174, -0.14, 0.013, "exit")
+                if b.lod < 2:
+                    # Inferred pictogram. The text is unreadable in Y50.
+                    box(y + 0.05, 2.612, 0.062, 0.107, -0.128, 0.006, "pale")
+                    for u in (-0.075, 0.104):
+                        box(y + u, 2.612, 0.04, 0.011, -0.128, 0.006, "pale")
+                    for u, v, a, c in (
+                        (-0.12, 0.0, -0.078, 0.037),
+                        (-0.12, 0.0, -0.078, -0.037),
+                        (-0.019, 0.033, -0.037, -0.006),
+                        (-0.037, -0.006, -0.071, -0.046),
+                        (-0.03, -0.006, 0.004, -0.046),
+                        (-0.034, 0.028, -0.068, 0.015),
+                    ):
+                        b.rod(
+                            (x + 0.123, y + u, f + 2.61 + v),
+                            (x + 0.123, y + a, f + 2.61 + c),
+                            0.007,
+                            "s01_pale",
+                        )
+                    b.rod(
+                        (x + 0.12, y - 0.015, f + 2.665),
+                        (x + 0.128, y - 0.015, f + 2.665),
+                        0.012,
+                        "s01_pale",
+                        12,
+                    )
         box(s * 13.65, 7.14, 0.4, 0.72, -0.2, 0.56, "rubber")
         if b.lod < 2:
             box(s * 13.65, 7.14, 0.334, 0.626, 0.363, 0.021, "frame")
@@ -209,95 +281,6 @@ def media_wall(b):
                 b.box((x - 0.634, y, f + 11.583), (0.346, 0.34, 0.261), "s01_rubber")
                 b.rod((x - 0.789, y, f + 11.552), (x - 0.879, y, f + 11.485), 0.141, "s01_frame", 16, 0.124)
                 b.rod((x - 0.877, y, f + 11.487), (x - 0.89, y, f + 11.478), 0.114, "s01_lens", 16)
-
-
-def _game(b, x, y, mark):
-    def flat(u, v, w, d, dz, mat):
-        a, c = x + u - w / 2, x + u + w / 2
-        l, r = y + v - d / 2, y + v + d / 2
-        z = FLOOR + dz
-        b.face([(a, l, z), (c, l, z), (c, r, z), (a, r, z)], "s01_" + mat)
-
-    # A 13.40 by 6.10 m doubles rectangle with 40 mm lines inside
-    # the perimeter. The numbers refer to the outside of the line.
-    flat(0, 0, 7.16, 13.78, 0.002, mark)
-    for s in (-1, 1):
-        for u in (3.03, 2.57):
-            flat(s * u, 0, 0.04, 13.4, 0.0032, "paint")
-        for v in (6.68, 5.92, 2.0):
-            flat(0, s * v, 6.02, 0.04, 0.0034, "paint")
-        flat(0, s * 4.34, 0.04, 4.64, 0.0036, "paint")
-
-
-def _net(b, x, y):
-    def top(u):
-        return FLOOR + 1.524 + 0.026 * (u / 3.05) ** 2
-
-    for s in (-1, 1):
-        a = x + s * 3.05
-        b.box((a + 0.236 * s, y, FLOOR + 0.133), (0.512, 0.301, 0.26), "s01_post")
-        b.rod((a, y, FLOOR + 0.225), (a, y, FLOOR + 1.55), 0.029, "s01_post", 12)
-        if b.lod == 2:
-            continue
-        b.rod((a, y, FLOOR + 0.46), (a + 0.403 * s, y, FLOOR + 0.253), 0.019, "s01_post")
-        for v in (-0.145, 0.145):
-            b.rod(
-                (a + 0.386 * s, y + v - 0.023, FLOOR + 0.067),
-                (a + 0.386 * s, y + v + 0.023, FLOOR + 0.067),
-                0.065,
-                "s01_rubber",
-                12,
-            )
-        b.cylinder((a, y, FLOOR + 1.555), 0.033, 0.024, "s01_trim")
-    count = 5 if b.lod == 2 else 22
-    for j in range(count):
-        u = 6.1 * (j / count - 0.5)
-        v = u + 6.1 / count
-        a, c = x + u, x + v
-        b.face([(a, y, top(u)), (c, y, top(v)), (c, y, top(v) - 0.038), (a, y, top(u) - 0.038)], "s01_pale")
-        if b.lod < 2:
-            # A thin strip at each knot, double sided in the kit.
-            for row in range(1, 26):
-                z = 0.032 + 0.0285 * row
-                b.face(
-                    [
-                        (a, y, top(u) - z),
-                        (c, y, top(v) - z),
-                        (c, y, top(v) - z - 0.00188),
-                        (a, y, top(u) - z - 0.00188),
-                    ],
-                    "s01_net",
-                )
-    if b.lod < 2:
-        for j in range(220):
-            u = 6.1 * j / 220 - 3.05
-            z = top(u)
-            b.face(
-                [
-                    (x + u, y, z - 0.032),
-                    (x + u + 0.0017, y, z - 0.032),
-                    (x + u + 0.0017, y, z - 0.75),
-                    (x + u, y, z - 0.75),
-                ],
-                "s01_net",
-            )
-
-
-def court(b):
-    span = inner(FLOOR)
-    left = -33.5 + 0.1814 * (22.6 - FLOOR) + 0.45
-    length = WALL + 0.19 - left
-    mid = (WALL + 0.19 + left) * 0.5
-    b.box((mid, 0, FLOOR - 0.181), (length, span * 2 + 0.18, 0.362), "s01_ramp")
-    # Reflect the operating state in Y32: the retractable stands are
-    # stowed, some portable nets are in place. Bounds inferred from Y50.
-    for i in range(4):
-        x = WALL - 4.48 - 7.745 * i
-        for j in (-1, 0, 1):
-            y = j * 13.87
-            _game(b, x, y, "sea" if (i, j) == (1, 0) else "jade")
-            if (i, j) in ((1, 1), (1, 0), (2, 0), (2, -1), (3, 0)):
-                _net(b, x, y)
 
 
 def sides(b):
@@ -360,7 +343,7 @@ def high_windows(b):
     b.mesh(
         vs, [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], "s01_pale"
     )
-    lintel = FLOOR + 8.935
+    lintel = FLOOR + 7.695
     b.box((x(lo) + 0.17, 0, lo - 0.05), (0.39, 44.42, 0.118), "s01_pale")
     for j in range(-6, 7):
         w = 0.42 if abs(j) == 6 else 1.07
@@ -382,6 +365,7 @@ def high_windows(b):
 
 
 def build(b):
+    from yibin_gym_floor import court
     from yibin_gym_roof import build as roof
     from yibin_gym_stands import build as stands
 
@@ -417,19 +401,19 @@ def _lights(b):
     x = REAR + 6 * (WALL - REAR) / 32
     for i in (1, 4, 8, 11, 14):
         y = (i - 7.5) * (inner(HIGH - 0.83) - 0.625) / 8
-        pool(x + 0.247, y, LOW - 0.427, x + 8.52, y, FLOOR, 0.42, 0.36, 405.0)
+        pool(x + 0.247, y, LOW - 0.427, x + 8.52, y, FLOOR, 0.42, 0.36, 126.0)
     for j in (-6.7, 0.0, 6.7):
-        pool(WALL - 1.03, j, FLOOR + 11.11, -4.0, j, FLOOR, 0.29, 0.23, 275.0)
+        pool(WALL - 1.03, j, FLOOR + 11.11, -4.0, j, FLOOR, 0.29, 0.23, 137.0)
 
     # Approximate the broad sky component seen through each glazing bay.
     # Keep the small lamps and glossy daylight reflections distinct.
     for sign in (-1, 1):
         for x in (-22.0, -10.0, 2.0):
-            lamp = pool(x, 20.47 * sign, 12.71, x + 1.3, 0.0, 11.46, 11.65, 12.53, 578.0)
+            lamp = pool(x, 20.47 * sign, 12.71, x + 1.3, 0.0, 11.46, 11.65, 12.53, 361.0)
             lamp.data.spread = 2.8
             lamp.visible_glossy = False
     for x in (-18.0, -0.32):
-        lamp = pool(x, 0.0, 13.4, x, 0.0, 20.0, 15.0, 32.0, 94.0)
+        lamp = pool(x, 0.0, 13.4, x, 0.0, 20.0, 15.0, 32.0, 79.0)
         lamp.data.color = (0.88, 0.875, 0.80)
         lamp.data.spread = 2.58
         lamp.visible_glossy = False

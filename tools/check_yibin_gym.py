@@ -1,6 +1,7 @@
 """Reconstruct the S01 hall as a separate editable building and inspect Y32/Y50."""
 
 import argparse
+from math import radians
 from pathlib import Path
 import sys
 import bpy
@@ -58,19 +59,33 @@ def study(sc, args):
     sc.view_settings.view_transform = "AgX"
     sc.view_settings.look = "AgX - Medium High Contrast"
     sc.view_settings.exposure = args.exposure
-    sc.world = bpy.data.worlds.new("S01 · 门窗日光")
-    if not sc.world.node_tree:
-        sc.world.use_nodes = True
-    tree = sc.world.node_tree
-    bg = tree.nodes.get("Background")
-    env = tree.nodes.new("ShaderNodeTexEnvironment")
-    env.location = (-580, 0)
-    env.image = bpy.data.images.load(
-        str(ROOT / "assets/realism/kloofendal_48d_partly_cloudy_puresky_4k.hdr")
-    )
-    env.image.pack()
-    tree.links.new(env.outputs[0], bg.inputs[0])
-    bg.inputs[1].default_value = 0.85
+    pose = Matrix.Identity(4)
+    if args.assembled:
+        root = sc.objects["体育设施 S01"]
+        assert root.type == "EMPTY" and root.children
+        pose = root.matrix_world @ Matrix.Rotation(radians(sports.ANGLES["S01"]), 4, "Z")
+        # Keep the real surroundings and sun. Do not inherit moving camera
+        # optics, motion vectors or timeline cuts into the fixed study.
+        sc.render.use_compositing = False
+        sc.render.use_motion_blur = False
+        sc.render.use_border = False
+        sc.render.use_sequencer = False
+        for marker in sc.timeline_markers:
+            marker.camera = None
+    else:
+        sc.world = bpy.data.worlds.new("S01 · 门窗日光")
+        if not sc.world.node_tree:
+            sc.world.use_nodes = True
+        tree = sc.world.node_tree
+        bg = tree.nodes.get("Background")
+        env = tree.nodes.new("ShaderNodeTexEnvironment")
+        env.location = (-580, 0)
+        env.image = bpy.data.images.load(
+            str(ROOT / "assets/realism/kloofendal_48d_partly_cloudy_puresky_4k.hdr")
+        )
+        env.image.pack()
+        tree.links.new(env.outputs[0], bg.inputs[0])
+        bg.inputs[1].default_value = 2.13
     f = gym.FLOOR
     for name, eye, target, lens, ratio in (
         ("Y50", (gym.WALL - 34.58, -2.78824, f + 5.38082), None, 18.92527, 0.75),
@@ -95,6 +110,10 @@ def study(sc, args):
             ).to_euler()
         else:
             o.rotation_euler = (Vector(target) - o.location).to_track_quat("-Z", "Y").to_euler()
+        if args.assembled:
+            cam.clip_end = 6000
+            o.matrix_world = pose @ Matrix.LocRotScale(o.location, o.rotation_euler, o.scale)
+            print("S01", name, tuple(o.location), flush=True)
         if args.angle and args.angle != name:
             continue
         sc.camera = o
@@ -117,15 +136,22 @@ if __name__ == "__main__":
     p.add_argument("--width", type=int, default=1024)
     p.add_argument("--threads", type=int, default=2)
     p.add_argument("--samples", type=int, default=12)
-    p.add_argument("--exposure", type=float, default=0.68)
+    p.add_argument("--exposure", type=float, default=1.06)
     p.add_argument("--lod", type=int, choices=[0, 1, 2])
     p.add_argument("--angle", choices=["Y50", "Y32", "roof", "stands"])
+    p.add_argument("--assembled", type=Path, help="render with the whole campus in place")
     p.add_argument("--render", action="store_true")
     p.add_argument("--save", action="store_true")
     args = p.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
     args.out = args.out.resolve()
     args.out.mkdir(exist_ok=True, parents=True)
-    for lod in [2, 1, 0] if args.lod is None else [args.lod]:
-        sc = check(lod)
+    if args.assembled:
+        if args.lod is not None or args.save or not args.render:
+            p.error("--assembled requires --render and excludes --save and --lod")
+        bpy.ops.wm.open_mainfile(filepath=str(args.assembled.resolve()))
+        sc = bpy.context.scene
+    else:
+        for lod in [2, 1, 0] if args.lod is None else [args.lod]:
+            sc = check(lod)
     if args.save or args.render:
         study(sc, args)

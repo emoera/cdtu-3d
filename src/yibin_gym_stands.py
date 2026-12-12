@@ -210,9 +210,11 @@ def _ends(b):
 def _doors(b, soffit):
     # The paired windows belong to the raked exterior wall. Leave a clear
     # opening behind each set of doors, including the two side lights.
-    head = 7.48
+    # With Y32's low camera, the head projects in front of the
+    # upper lights. Keep 2.90 m clear above the rear circulation deck.
+    head = 6.92
     span = 7 * BAY
-    b.box((0.408, 0, head + 0.727), (1.66, span, 1.454), TRIM)
+    b.box((0.408, 0, head + 0.401), (1.66, span, 0.802), TRIM)
     b.box((0.417, 0, head - 0.062), (1.672, span, 0.124), RAIL)
     for j in range(-3, 4):
         y = j * BAY
@@ -228,12 +230,12 @@ def _doors(b, soffit):
                     b.box((-0.088, y + side * 0.112, REAR + h), (0.089, 0.032, 0.032), "silver")
                     b.box((-0.122, y + side * 0.074, REAR + h), (0.032, 0.096, 0.032), "silver")
         if b.lod < 2:
-            for h in (0.046, 2.739):
+            for h in (0.046, 2.534):
                 b.box((-0.175, y, REAR + h), (0.133, 2.54, 0.088), RAIL)
-            b.box((-0.165, y, head - 0.406), (0.24, 2.54, 0.619), TRIM)
-            b.box((-0.034, y, head - 0.48), (0.036, 0.472, 0.143), "ys_gym_exit")
+            b.box((-0.165, y, head - 0.218), (0.24, 2.54, 0.242), TRIM)
+            b.box((-0.034, y, head - 0.237), (0.036, 0.472, 0.143), "ys_gym_exit")
             for d in (-1, 0, 1):
-                b.box((1.245, y + d * BAY / 3, head + 0.727), (0.018, 0.019, 1.446), RAIL)
+                b.box((1.245, y + d * BAY / 3, head + 0.401), (0.018, 0.019, 0.794), RAIL)
     for side in (-1, 1):
         b.box((0.16, side * (span / 2 + 21.8) / 2, head + 0.295), (0.676, 21.8 - span / 2, 0.59), "white")
         for j in (1.5, 4.5):

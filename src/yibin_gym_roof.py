@@ -27,7 +27,7 @@ def _palette(b):
     if getattr(lamp, "node_tree", None):
         shader = next(n for n in lamp.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
         shader.inputs["Emission Color"].default_value = lamp.diffuse_color
-        shader.inputs["Emission Strength"].default_value = 6.5
+        shader.inputs["Emission Strength"].default_value = 1.2
 
 
 def _deck(b, x0, x1, half, high):

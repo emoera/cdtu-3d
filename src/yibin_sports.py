@@ -529,28 +529,51 @@ def _hall_end(wall,road):
     def strip(a,c,lo,hi,inset,thickness,material,rake=END_RAKE):
         _panel(wall,[(a,lo),(c,lo),(c,hi),(a,hi)],inset,thickness,material,rake)
     from yibin_gym import glazing
+    wall.define("s01_lining", "#41464a", .64)
     strip(-25.06,25.06,GROUND,22.22,.381,.172,glazing(wall))
+    # Y32 shows broad daylight behind the gallery doors, but paired
+    # narrow upper lights. Keep the observed SE street elevation intact.
+    def jamb(a, c, sill, inset, depth, centre=False):
+        if road:
+            strip(a,c,sill,HALL_HEIGHT,inset,depth,'white')
+            return
+        strip(a,c,sill,9.04,inset,depth,'white')
+        strip(a,c,11.99,HALL_HEIGHT,inset,depth,'white')
+        if not centre:
+            strip(a,c,11.99,16.12,.555,.046,'s01_lining')
+        if not centre and c-a>1.52:
+            mid=(a+c)*.5
+            strip(mid-.38,mid+.38,9.04,11.99,inset,depth,'white')
+        if wall.lod<2:
+            strip(a,c,9.02,9.18,.233,.31,'frame')
+            strip(a,c,11.78,12.01,.233,.31,'frame')
+
     start=-25.5
     for i in range(-6,7):
         single=abs(i)==6
         axis=i*3.63
-        half=.177 if single else .488
+        half=.177 if single else (.488 if road else .571)
         # Deep reveal across the foot of the middle bays.
         sill=1.31 if -3<=i<=4 else GROUND
-        strip(start,axis-half,sill,HALL_HEIGHT,0,.62 if i==-6 else .407,'white')
+        jamb(start,axis-half,sill,0,.62 if i==-6 else .407)
         if not single:
-            strip(axis-.142,axis+.142,sill,HALL_HEIGHT,.024,.393,'white')
+            jamb(axis-.142,axis+.142,sill,.024,.393,True)
+            if not road:
+                strip(axis-.142,axis+.142,11.99,16.12,.555,.046,'s01_lining')
+                strip(axis-half,axis+half,14.06,14.15,.282,.31,'frame')
         start=axis+half
         if wall.lod==2:continue
-        for centre in ([axis] if single else [axis-.315,axis+.315]):
-            for d in (-.149,.149):
-                strip(centre+d-.02,centre+d+.02,sill,22.23,.287,.118,'frame')
+        offset=.315 if road else .3565
+        radius=.149 if road or single else .19
+        for centre in ([axis] if single else [axis-offset,axis+offset]):
+            for d in (-radius,radius):
+                strip(centre+d-.02,centre+d+.02,sill if road else 11.99,22.23,.287,.118,'frame')
             # Projecting small top-hung lights visible at two levels.
             for z in (4.35,16.43):
                 strip(centre-.144,centre+.144,z,z+1.25,
                       .275+.33*(HALL_HEIGHT-z-1.25),.04,'glass_light',END_RAKE-.33)
                 strip(centre-.163,centre+.163,z+1.25,z+1.33,.19,.213,'frame')
-    strip(start,25.5,GROUND,HALL_HEIGHT,0,.62,'white')
+    jamb(start,25.5,GROUND,0,.62)
     if road:
         # Lettering on the SE return, next to the southwest glazed corner.
         # Match the normal of the cladding and keep the back of each letter
