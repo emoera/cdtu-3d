@@ -249,13 +249,24 @@ def apply(scene):
     """Share by species and habit. Reserve the avenue and its formal beds."""
     counts, stock = Counter(), {}
     c, s = cos(radians(69.4)), sin(radians(69.4))
+    gate = scene.get("Yibin look profile") in ("movie", "final")
+    if gate:
+        from yibin_gate_bamboo import spread
+
     for tree in scene.objects:
         if tree.type != "MESH":
             continue
         kind, _, number = tree.name.partition(" · ")
-        if kind not in SHAPE or not number.isdecimal():
+        if not number.isdecimal():
             continue
         x, y = tree.location.x - 111, tree.location.y - 1.7
+        if gate and kind == "bamboo":
+            # Two planted strips on the flanks of the gateway at (2, -270).
+            if 41 < abs(c * x + s * y - 2) < 53 and -273 < c * y - s * x < -268:
+                spread(tree, int(number))
+            continue
+        if kind not in SHAPE:
+            continue
         if abs(c * x + s * y) < 34.01 and -236.01 < c * y - s * x < -142.99:
             continue
         # Sequential placement IDs include repeated runs (tree, shrub,

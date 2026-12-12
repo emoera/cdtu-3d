@@ -66,6 +66,9 @@ if pidu:
     site.axis(plan,cols[1],lod)
 else:
     yibin_north_terrace.clear_approach(plan)
+    if args.quality in ('movie','final'):
+        import yibin_gate_planting
+        report('校门灌木避让铺装',yibin_gate_planting.seat(plan))
     site.axis(plan,cols[0],lod)
     yibin_outskirts.build(plan,cols[9],lod)
     import yibin_roadside
