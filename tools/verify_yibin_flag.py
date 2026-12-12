@@ -15,21 +15,52 @@ import yibin_flag
 import yibin_landscape
 
 
-def lower_span(frame,world,outline):
-    """Intersect the UHD silhouette with a scanline 25 px above its low point."""
+def projection(frame,world,coords):
+    """UHD pixel offsets from the lens centre (positive Y up)."""
     pos,rotation,lens=yibin_camera.pose(frame)
     camera=Matrix.Translation(pos) @ Euler(rotation).to_matrix().to_4x4()
     view=np.asarray(camera.inverted() @ world)
-    p=outline @ view[:3,:3].T+view[:3,3]
-    x,y=(p[:,:2]*(-3840*lens/36/p[:,2:])).T
+    p=coords @ view[:3,:3].T+view[:3,3]
+    return p[:,:2]*(-3840*lens/36/p[:,2:])
+
+
+def lower_span(outline):
+    """Intersect the UHD silhouette with a scanline 25 px above its low point."""
+    x,y=outline.T
     scan=y.min()+25.
     crossing=(y[:-1]>scan)!=(y[1:]>scan)
     t=(scan-y[:-1][crossing])/np.diff(y)[crossing]
     return np.ptp(x[:-1][crossing]+t*np.diff(x)[crossing])
 
 
+def check_screen_motion(dimensions,relative):
+    """Check every one-second window, not just the middle of each take.
+
+    Remove framing drift by tracking each point on the free edge relative
+    to the top of the mast. Do not count movement across a camera cut.
+    """
+    stride=yibin_camera.STRIDE
+    one_second=yibin_camera.FPS
+    windows=np.lib.stride_tricks.sliding_window_view
+    for start,shot in enumerate((3,4,5)):
+        block=slice(start*stride,(start+1)*stride)
+        size=np.asarray(dimensions[block])
+        track=np.asarray(relative[block])
+        ranges=np.ptp(windows(track,one_second,axis=0),axis=-1)
+        sweep=np.linalg.norm(ranges,axis=-1).mean(axis=-1)
+        # The flag occupies about 40 px in the distant take. Even in a
+        # lull the fly should move by at least 6% of its apparent width.
+        reference=np.median(size[:,0])
+        assert sweep.min()>.06*reference,(shot,sweep.min(),reference)
+        mid=(stride-one_second)//2
+        width,height=np.ptp(size[mid:mid+one_second],axis=0)
+        print(f'  Shot {shot}, central second: width range {width:.2f} px, '
+              f'height range {height:.2f} px, fly sweep {sweep[mid]:.2f} px. '
+              f'Minimum one-second fly sweep {sweep.min():.2f} px')
+
+
 def check_motion(sc,flag,points,faces,tags,star_area):
-    """Check all of shot five, including the wrap in the cloth animation."""
+    """Check full shots three to five, including wind-cycle wraps and cuts."""
     uv=np.asarray(points)
 
     def edge(axis,value):
@@ -45,7 +76,8 @@ def check_motion(sc,flag,points,faces,tags,star_area):
                             18.55-uv[pole,1]*.096))
     coords=np.empty((len(points),3),'f')
     motion,spans,areas=[],[],[]
-    for frame in range(721,901):
+    dimensions,relative=[],[]
+    for frame in range(361,901):
         sc.frame_set(frame)
         obj=flag.evaluated_get(bpy.context.evaluated_depsgraph_get())
         obj.data.vertices.foreach_get('co',coords.ravel())
@@ -59,8 +91,13 @@ def check_motion(sc,flag,points,faces,tags,star_area):
         assert area.min()>1e-11 and abs(area.sum()/(2.88*1.92)-1)<.01,frame
         assert abs(area[yellow].sum()/star_area-1)<.015,frame
         areas.append(area.sum())
-        spans.append(lower_span(frame,obj.matrix_world,coords[border]))
+        xy=projection(frame,obj.matrix_world,coords)
+        dimensions.append(np.ptp(xy,axis=0))
+        relative.append(xy[fly]-xy[pole[0]])
+        if frame>=721:
+            spans.append(lower_span(xy[border]))
         motion.append(coords[fly])
+    check_screen_motion(dimensions,relative)
     assert min(spans)>15.,min(spans)
     # Check that the fly bends locally throughout the shot. Sample every
     # 9.6 cm and measure deviation from the midpoint of the adjoining chord.
@@ -70,11 +107,12 @@ def check_motion(sc,flag,points,faces,tags,star_area):
     # Require a moving fly without single-frame jumps.
     speed=np.linalg.norm(np.diff(motion,axis=0),axis=2)
     accel=np.linalg.norm(np.diff(motion,n=2,axis=0),axis=2)
+    assert speed[-179:].mean()>.01  # Original shot-five check
     assert speed.mean()>.01 and speed.max()<.16 and accel.max()<.05
     assert all(f.driver.is_valid and f.driver.is_simple_expression
                for f in flag.data.shape_keys.animation_data.drivers)
-    print(f'  180 frames, area {min(areas):.3f}–{max(areas):.3f} m², '
-          f'lower span min {min(spans):.2f} px, frame 805 {spans[805-721]:.2f} px, '
+    print(f'  540 frames, area {min(areas):.3f}–{max(areas):.3f} m², '
+          f'shot 5 lower span min {min(spans):.2f} px, frame 805 {spans[805-721]:.2f} px, '
           f'peak fly step {speed.max():.3f} m, min bend {bend.max(axis=1).min()*1000:.1f} mm')
 
 

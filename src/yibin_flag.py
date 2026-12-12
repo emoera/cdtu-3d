@@ -139,8 +139,13 @@ def _pose(x, h, t):
     # The first radial strip is the stationary hoist. The last lies back in
     # its starting plane and carries the wind-loaded part of the sheet.
     a=np.linspace(0,1,513)
-    gather=.70+.048*sin(2*t+.7)
-    turn=(1.415+.115*sin(3*t+.68))*np.sin(tau*(2*a+.08*np.sin(tau*a)))
+    # A crosswind tugs the broad folds taut, then lets the slack settle.
+    # The fold depth starts to change a little before the gathered region
+    # opens. These are estimated gusts, not measured wind at the mast.
+    crosswind=3*t-pi/2
+    gather=.69+.084*sin(crosswind)+.024*sin(2*t-.3)
+    depth=1.31+.19*sin(crosswind+.16)+.038*sin(2*t)
+    turn=depth*np.sin(tau*(2*a+.08*np.sin(tau*a)))
     tilt,sweep=_bend(a*gather,turn,np.arctan2(x,h))
 
     # A more distant centre gives the travelling crests a much broader fan.
@@ -180,7 +185,9 @@ def _pose(x, h, t):
     dx=length*np.cos(tilt)*np.sin(sweep)+u*np.cos(sweep)
     dy=length*np.sin(tilt)+v
     dz=length*np.cos(tilt)*np.cos(sweep)-u*np.sin(sweep)
-    yaw=-.21+.12*sin(2*t)+.08*sin(3*t)
+    # Directional drift and a shorter gust ride on the same crosswind.
+    # Turning about the pinned edge leaves every point of the hoist fixed.
+    yaw=-.21+.21*sin(2*t+pi/4)+.22*sin(crosswind)-.09*sin(5*t)
     return np.column_stack((.1+dx*cos(yaw)-dy*sin(yaw),
                             -46+dy*cos(yaw)+dx*sin(yaw),18.55-dz)).astype('f')
 
