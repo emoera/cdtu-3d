@@ -6,6 +6,7 @@
 - [图书馆中庭](https://emoera.github.io/cdtu-3d/web/?view=11)可由齿轮前方走上左侧弧梯。二层以上交通位置为推定，详见[空间依据](atrium.md)。图集、影片与 v0.1.0 附件保留首版。
 - [西南实训楼](https://emoera.github.io/cdtu-3d/web/?view=12)可以转到横翼背面，看见三跨车间。四翼平面参考[宜宾公开改建资料](training.md)，首层室内仍在核对。选择「返回图集」回到山谷全景。
 - [大礼堂](https://emoera.github.io/cdtu-3d/web/?view=13)从中后排过道进入，可以走到横道和台口。点「返回图集」回到学生活动中心外景。旧版模型没有礼堂时，直达链接会回退到活动中心。详见[礼堂平面图、现场照片与座位复核](theatre.md)。
+- [体育馆](https://emoera.github.io/cdtu-3d/web/?view=14)可以在场地步行。对比[两种球网布置](https://emoera.github.io/cdtu-3d/compare/#court)，或查阅[机位与场地资料](gym.md)了解不同年份的区别。
 - [建筑图册](https://emoera.github.io/cdtu-3d/atlas.html)显示校园平面、分翼编号、参考链接及估计值。
 - 当视点与实景不一致，可以在「反馈偏差」中附实际楼名、拍摄时间、朝向和公开参考。此按钮只打开 GitHub 表单，不自动提交内容。公开问题中请勿附带个人信息。
 
@@ -23,6 +24,16 @@ python3 -m http.server 8080 --directory build/www --bind 127.0.0.1
 
 生成过程将 GLB 用 gzip 压缩，并解压核对每个字节。若浏览器已按响应头解压，加载器识别 glTF 文件头直接解析，否则使用 DecompressionStream。旧版浏览器可访问图集和建筑清单，或使用[本地漫游包](https://github.com/emoera/cdtu-3d/releases)查看。
 
+### 只更新三维漫游
+
+已有图集和影片时，可把新的压缩模型及配套查看器打到独立目录。
+
+```sh
+python3 tools/package_pages.py build/next --viewer-only --glb outputs/yibin/CDTU-Yibin.glb
+```
+
+将产物 `build/next/web/` 和 `build/next/outputs/` 一起更新到站点。源码目录中的 `web/index.html` 用于本地开发，直接发布会请求未压缩的 GLB。打包程序给 HTML 加入 `data-pages="yibin"`，加载站内校徽、Three.js 和 `CDTU-Yibin.glb.gz`。
+
 ## 复核自选机位
 
 进入三维漫游，调好位置和方向，点「复制机位」。手机端使用链环图标。链接保留三维位置、视线俯仰、水平朝向、步行或航拍模式及防穿越选项。可以把它粘贴到偏差记录里，帮助他人找到同一处。若当前浏览器不允许访问剪贴板，可直接复制地址栏或弹窗中的链接。
@@ -31,7 +42,7 @@ python3 -m http.server 8080 --directory build/www --bind 127.0.0.1
 
 ## 回归检查
 
-另装 Python 的 playwright 和 Chromium 后可选用以下脚本。它核对 8 个图集入口、三维查看器 13 个机位、同一位置复制和重新载入、拱桥返回图集、图册打开及资源错误。存在夜景和短片时也会检查图片和视频能否解码。
+另装 Python 的 playwright 和 Chromium 后可选用以下脚本。它核对 8 个图集入口、三维查看器 14 个机位、9 组修订对照、同一位置复制和重新载入、拱桥返回图集、图册打开及资源错误。存在夜景和短片时也会检查图片和视频能否解码。
 
 ```sh
 python3 tools/check_pages.py http://127.0.0.1:8080/cdtu-3d/ --touch

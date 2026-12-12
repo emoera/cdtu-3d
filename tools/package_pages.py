@@ -20,12 +20,19 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('out',type=Path,help='An empty staging directory')
     p.add_argument('--glb',type=Path,required=True)
-    p.add_argument('--stills',type=Path,required=True)
+    p.add_argument('--stills',type=Path)
+    p.add_argument('--viewer-only',action='store_true',
+                   help='Stage just web/ and outputs/ for an existing Pages gallery')
     p.add_argument('--three-tgz',type=Path)
     p.add_argument('--dusk',type=Path,help='Blue-hour view of the plaza')
     p.add_argument('--film',type=Path,help='Optional Web H.264 cut, under 90 MB')
     p.add_argument('--release',action='store_true',help='Link to the published release')
     args=p.parse_args()
+    if args.viewer_only:
+        if any((args.stills,args.dusk,args.film,args.release)):
+            p.error('Gallery options cannot be used with --viewer-only')
+    elif not args.stills:
+        p.error('--stills is required for the full gallery')
     dest=args.out.resolve()
     if dest.exists() and any(dest.iterdir()):
         p.error('Choose a new empty folder')
@@ -45,7 +52,11 @@ def main():
     view=dest/'web/index.html'
     html=view.read_text(encoding='utf-8').replace('<html lang="zh-CN">','<html lang="zh-CN" data-pages="yibin">')
     assert 'data-pages="yibin"' in html and 'cdn.jsdelivr.net' not in html
+    assert '../pages/mark.svg' not in html and (view.parent/'mark.svg').is_file()
     view.write_text(html,encoding='utf-8')
+    if args.viewer_only:
+        print('Packaged Pages viewer with local dependencies, crest and gzip model',dest)
+        return
     (dest/'.nojekyll').touch()
     for name in ('index.html','campus.css','campus.js','mark.svg'):
         shutil.copyfile(ROOT/'pages'/name,dest/name)

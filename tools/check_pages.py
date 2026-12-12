@@ -4,6 +4,45 @@ from math import hypot
 from urllib.parse import urljoin, urlsplit
 from pathlib import Path
 
+def check_comparisons(tab, site, capture):
+    """Switch all studies, including the two layouts with date-specific labels."""
+    tab.goto(urljoin(site, 'compare/#court'))
+    links = tab.locator('.samples a')
+    keys = ['lake', 'glass', 'cogs', 'plaza', 'training', 'roof', 'gym', 'court', 'bench']
+    jumps = dict(training=12, roof=7, gym=14, court=14)
+    assert links.count() == len(keys)
+    assert tab.locator('.samples [aria-current]').get_attribute('href') == '#court'
+    for key in keys[7:] + keys[:7]:
+        tab.locator(f'.samples a[href="#{key}"]').click()
+        tab.locator(f'.samples a[href="#{key}"][aria-current]').wait_for()
+        tab.wait_for_function("""() => ['#before','#after'].every(selector => {
+          const img = document.querySelector(selector);
+          return img.complete && img.naturalWidth > 0;
+        })""")
+        assert tab.evaluate('document.documentElement.scrollWidth <= innerWidth'), key
+        before = tab.locator('#before').bounding_box()
+        after = tab.locator('#after').bounding_box()
+        assert max(abs(before[k]-after[k]) for k in ('x','y','width','height')) < 1
+        assert tab.locator('#station').inner_text().startswith(f'{keys.index(key)+1:02d} / 09')
+        jump = tab.locator('#jump')
+        assert jump.is_visible() == (key in jumps)
+        if key in jumps:
+            assert jump.get_attribute('href') == '../web/?view=' + str(jumps[key])
+        else:
+            assert jump.get_attribute('href') is None
+        slider = tab.locator('input[type=range]')
+        assert slider.input_value() == '45'
+        expected = '两场复核' if key == 'court' else '修订后'
+        assert expected in slider.get_attribute('aria-valuetext')
+        if key in ('gym','court','bench'):
+            capture('compare-' + key)
+        for cut in ('100','0'):
+            tab.locator(f'button[data-show="{cut}"]').click()
+            assert slider.input_value() == cut
+        slider.press('ArrowRight')
+        assert slider.input_value() == '1'
+
+
 def main():
     from playwright.sync_api import sync_playwright
     p=argparse.ArgumentParser(description=__doc__)
@@ -50,6 +89,11 @@ def main():
             tab.locator('dialog .close').click()
         capture('gallery')
         tab.locator('#enter').click()
+        # The unprocessed development HTML looks similar but requests the
+        # uncompressed model and a crest outside the deployed Pages subtree.
+        assert tab.locator('html').get_attribute('data-pages') == 'yibin'
+        assert tab.locator('.title img').get_attribute('src') == './mark.svg'
+        assert 'cdn.jsdelivr.net' not in tab.locator('script[type=importmap]').inner_text()
         tab.locator('#view').wait_for()
         assert tab.locator('#view option').count()==14
         assert tab.locator('#view').input_value()=='3'
@@ -124,6 +168,7 @@ def main():
         tab.goto(urljoin(a.site,'atlas.html'))
         tab.locator('svg').first.wait_for(state='attached')
         capture('atlas')
+        check_comparisons(tab, a.site, capture)
         browser.close()
         if errors:raise RuntimeError(errors)
         print('PASS',a.site,size)
