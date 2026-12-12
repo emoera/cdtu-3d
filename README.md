@@ -4,6 +4,21 @@
 
 **[进入宜宾校区](https://emoera.github.io/cdtu-3d/)** · [直接步行](https://emoera.github.io/cdtu-3d/web/?view=4) · [建筑图册](https://emoera.github.io/cdtu-3d/atlas.html) · [下载工程](https://github.com/emoera/cdtu-3d/releases/tag/yibin-v0.1.0) · [成片抽帧](docs/yibin/delivery.md) · [八个机位的前后对比](docs/yibin/iterations.md) · [建模和渲染步骤](docs/yibin/production.md)
 
+## 一起把校园建起来
+
+**[投一张校园照片](https://github.com/emoera/cdtu-3d/issues/new?template=campus-photo.yml)** · **[看建模教程和提示词](docs/contribute.md)** · **[加入 QQ 群](https://qm.qq.com/q/Zzxkl1IiwC)**
+
+欢迎宜宾、郫都两校区的同学、老师和校友参与共创，还可以参加**瓜分 1000 亿 Token** 活动。
+
+- **有照片就能参与。** 把自己拍摄的、获准公开的非涉密区域照片发到 [项目 Issue](https://github.com/emoera/cdtu-3d/issues/new?template=campus-photo.yml)，注明校区、地点和镜头朝向。随手拍到的教学楼背面、连廊转角和湖边台阶，都能帮助我们核对模型。
+- **想自己动手建模？** 用自己的照片和[可直接复制的提示词](docs/contribute.md#想亲手做模型)，让大模型协助编写 Blender 脚本。从一个公告栏或一张长椅开始，核对不同角度后[提交 Pull Request](https://github.com/emoera/cdtu-3d/compare)。
+
+Issue 对所有人公开。上传前请遮挡人脸、车牌、证件和二维码等信息，移除照片定位，并注明允许的使用范围。请勿上传涉密、限制拍摄区域或私人空间的影像。
+
+**[CDTU 郫都/宜宾 建模 · QQ 群 1137720431](https://qm.qq.com/q/Zzxkl1IiwC)**　扫码或点击群名，交流建模方法和活动详情。
+
+<a href="https://qm.qq.com/q/Zzxkl1IiwC"><img src="docs/community/qq-group.png" alt="扫码加入 CDTU 郫都/宜宾 建模 QQ 群 1137720431" width="192" height="192"></a>
+
 ## 宜宾校区
 
 大学路三段 9 号。场景由同一套三维几何贯通校门、校徽广场、图书馆、博翠湖、实验实训区、生活区和运动区。可从空中移动到地面，绕到建筑背后，从任意角度观察。全景及镜头使用 Blender 渲染。实时版减少了几何细节、树木实例和材质运算。
@@ -29,4 +44,4 @@ Derived from ESA WorldCover 2021 v200 © ESA WorldCover project / Contains modif
 
 地图及其派生数据库含 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) 数据，遵循 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。Produced using Copernicus WorldDEM™-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA. All rights reserved.
 
-[字体许可](assets/fonts/OFL.txt)随源代码提供。查看器使用 Three.js，离线包内含 MIT 许可。第三方照片、宣传片和底图只用于研究比对，未作为贴图分发。校名与校徽用于辨识复建对象。本项目为独立制作。
+[字体许可](assets/fonts/OFL.txt)随源代码提供。查看器使用 Three.js，离线包内含 MIT 许可。第三方照片、宣传片和底图只用于研究比对，未作为贴图分发。[校徽图源](https://www.cdtu.edu.cn/images/logo.png)来自成都工业学院官网，用于辨识复建对象。本项目为独立制作。

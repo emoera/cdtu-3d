@@ -1,0 +1,53 @@
+name: 校园照片投稿
+description: 用你拍摄的校园照片，帮助复建宜宾或郫都校区
+title: "[校园照片] 校区 · 地点"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎共建成都工业学院三维校园！一张照片也有用。请按校区分别投稿。
+        **这里的图片和文字对所有人公开。** 只上传获准拍摄、可以公开的非涉密区域照片。请先遮挡人脸、车牌、姓名、证件、二维码等信息，并移除定位元数据。请勿上传受限场所、私人空间或内部文件。
+  - type: dropdown
+    id: campus
+    attributes:
+      label: 校区
+      options:
+        - 宜宾校区
+        - 郫都校区
+    validations:
+      required: true
+  - type: input
+    id: place
+    attributes:
+      label: 地点和拍摄方向
+      placeholder: 例如，从博翠湖边面向学生活动中心，拍到亲水台阶和露台
+    validations:
+      required: true
+  - type: textarea
+    id: photos
+    attributes:
+      label: 上传照片
+      description: 拖入图片。如有多个角度，可以按顺序注明每张图对应的方向。
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: 有哪些值得留意的细节？
+      description: 可以写下大约的拍摄年月、颜色、尺寸或与现有模型不同的地方。不确定的部分可以留空。
+      placeholder: 例如，2025 年春天拍摄。两边的栏杆样式不同，台阶宽度没量过。
+  - type: textarea
+    id: permission
+    attributes:
+      label: 使用范围与署名
+      description: 说明项目可以如何使用这些照片，以及你希望怎样署名。无需填写真实姓名或联系方式。
+      placeholder: 例如，允许项目成员参考照片建模，不转载原图。署名用我的 GitHub 用户名。
+    validations:
+      required: true
+  - type: checkboxes
+    id: visibility
+    attributes:
+      label: 公开前确认
+      options:
+        - label: 这些是我自己拍摄且有权公开的非涉密区域照片。我已检查并处理隐私和定位信息。
+          required: true
