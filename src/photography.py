@@ -328,6 +328,46 @@ _SCANS = {
 }
 
 
+def _cut_stone(g, tile, uv, albedo):
+    """Match the six staggered columns in concrete_tiles_02, without drawing joints.
+
+    The scan includes mortar and an uneven reveal. The analytic cell coordinates
+    only modulate the face finish, tapering away from the actual photographed joint.
+    tile is the (unwrapped) repeat coordinate. uv is in metres.
+    """
+    xy=g.node('SeparateXYZ',-3230,-3200,'实测扫描列和行')
+    g.set(xy.inputs[0],tile)
+    col=g.op('ADD',g.op('MULTIPLY',xy.outputs[0],6.,-3010,-2990),.5,-2820,-2990)
+    row=g.op('SUBTRACT',g.op('MULTIPLY',xy.outputs[1],3.,-3010,-3330),.30,-2820,-3330)
+    band=g.op('FLOOR',col,0.,-2630,-2790)
+    # FRACT handles both signs of the metre grid, including west of the origin.
+    half=g.op('FRACT',g.op('MULTIPLY',band,.5,-2440,-3090),0.,-2250,-3090)
+    row=g.op('SUBTRACT',row,half,-2060,-3250)
+    cell=g.node('CombineXYZ',-1560,-2950,'单块石材编号')
+    g.set(cell.inputs[0],band)
+    g.set(cell.inputs[1],g.op('FLOOR',row,0.,-1820,-3140))
+    stock=g.node('TexWhiteNoise',-1350,-3010,'板块吸水率')
+    g.set(stock.inputs['Vector'],cell.outputs[0])
+    shade=g.remap(stock.outputs[0],0.,1.,.72,1.20,-1110,-2980)
+    def finish(q,width,y):
+        f=g.op('FRACT',q,0.,-1890,y)
+        inside=g.op('MINIMUM',f,g.op('SUBTRACT',1.,f,-1680,y-100),-1490,y)
+        return g.remap(inside,width,width*2.5,0.,1.,-1270,y)
+    fade=g.op('MINIMUM',finish(col,.034,-3590),finish(row,.017,-3890),-1030,-3540)
+    surface=g.mix((1.,1.,1.,1.),shade,fade,-810,-3220,label='离缝约十五毫米渐入')
+    # Dark joints, chips and pinholes come only from the recorded albedo.
+    luma=g.node('RGBToBW',-1690,-4290,'扫描石面与填料')
+    g.set(luma.inputs[0],albedo)
+    grime=g.remap(luma.outputs[0],.025,.078,1.,0.,-1460,-4290)
+    fleck=g.noise(uv,24.6,3.,-1440,-4620,'矿物点和磨损')
+    pits=g.remap(fleck,.256,.466,.59,1.,-1230,-4640)
+    sediment=g.remap(g.noise(uv,.72,4.,-1450,-4960,'雨后泥尘'),.28,.74,.17,.73,-1230,-4990)
+    dirt=g.op('MULTIPLY',grime,sediment,-1010,-4290)
+    colour=g.mix(surface,pits,.86,-557,-3510,'MULTIPLY')
+    colour=g.mix(colour,(.33,.27,.22,1.),dirt,-300,-3510,'MULTIPLY','排水与积灰')
+    return colour, fleck, dirt
+
+
 def scans(m):
     key,metres,boost,strength,bump=_SCANS[m.name]
     tree=m.node_tree
@@ -358,15 +398,7 @@ def scans(m):
         patina=g.noise(uv,.162,5,-1290,-730,'广场排水色差')
         k=g.remap(patina,.22,.75,.66,1.12,-920,-784)
         base=g.vec('SCALE',base[:3],k,-688,-604)
-        # Each cut stone ages separately. A mortar joint collects silt
-        # below the sawn edges and remains visible in the low sun.
-        slab=g.node('TexBrick',-1850,-2840,'板块风化与沟缝')
-        slab.offset=0.
-        g.set(slab.inputs['Vector'],uv)
-        for pin,value in [('Color1',(.49,.49,.48,1.)),('Color2',(1.25,1.23,1.22,1.)),
-                          ('Mortar',(.11,.085,.075,1.)),('Scale',1.),
-                          ('Mortar Size',.005),('Mortar Smooth',.6),('Brick Width',.68),('Row Height',.68)]:
-            g.set(slab.inputs[pin],value)
+        finish,grain,dirt=_cut_stone(g,coord,uv,albedo)
 
     colour=g.mix(base,tint,strength,-260,1130,label='扫描颜色与基层')
     # Soiling accumulates around upright edges. Vary the oxidation and
@@ -380,7 +412,7 @@ def scans(m):
             tones=g.mix((.51,.53,.55,1.),(1.2,1.17,1.12,1.),field,-770,-2420)
         colour=g.mix(colour,tones,.74,-120,965,mode='MULTIPLY')
     if m.name=='paving':
-        colour=g.mix(colour,slab.outputs[0],.48,62,430,mode='MULTIPLY')
+        colour=g.mix(colour,finish,1.,62,430,mode='MULTIPLY')
     elif key=='grass_ground':
         position=g.node('NewGeometry',-1600,-2800,'场地坐标').outputs['Position']
         drainage=g.noise(position,.032,6.,-1230,-2790,'地表持水量')
@@ -393,7 +425,11 @@ def scans(m):
     contact=g.remap(ao.outputs['AO'],.17,1.,.50 if m.name=='grass' else .27,1.,-345,-2436)
     colour=g.mix(colour,contact,.82,128,867,'MULTIPLY')
     g.set(p.inputs['Base Color'],colour)
-    roughness=g.remap(rough,.45,1.,.32,.88,-1260,-1410)
+    if m.name=='paving':
+        roughness=g.remap(rough,.38,1.,.32,.78,-1000,-1410)
+        roughness=g.op('ADD',roughness,g.op('MULTIPLY',dirt,.18,-799,-1560),-590,-1430)
+    else:
+        roughness=g.remap(rough,.45,1.,.32,.88,-1260,-1410)
     g.set(p.inputs['Roughness'],roughness)
     normal=g.node('NormalMap',-1320,-1850,'实物表面起伏')
     normal.space='TANGENT'
@@ -401,7 +437,15 @@ def scans(m):
     target=p.inputs['Normal']
     if target.is_linked and target.links[0].from_node.type=='BUMP' and key!='concrete_tiles_02':
         target=target.links[0].from_node.inputs['Normal']
-    g.set(target,normal.outputs['Normal'])
+    final_normal=normal.outputs['Normal']
+    if m.name=='paving':
+        pores=g.node('Bump',-760,-1850,'粒面磨耗')
+        g.set(pores.inputs['Distance'],.00185)
+        g.set(pores.inputs['Strength'],.48)
+        g.set(pores.inputs['Normal'],final_normal)
+        g.set(pores.inputs['Height'],grain)
+        final_normal=pores.outputs['Normal']
+    g.set(target,final_normal)
 
 
 def day_cycle(scene):
