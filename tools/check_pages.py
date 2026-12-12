@@ -1,7 +1,7 @@
 """Optional Playwright smoke test for a served CDTU Pages build. Read-only."""
 import argparse
 from math import hypot
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 from pathlib import Path
 
 def check_comparisons(tab, site, capture):
@@ -95,6 +95,14 @@ def main():
         assert tab.locator('.title img').get_attribute('src') == './mark.svg'
         assert 'cdn.jsdelivr.net' not in tab.locator('script[type=importmap]').inner_text()
         tab.locator('#view').wait_for()
+        resources=tab.evaluate("() => performance.getEntriesByType('resource').map(e=>e.name)")
+        def revision(path):
+            match=[urlsplit(url) for url in resources if urlsplit(url).path.endswith(path)]
+            assert match,path
+            key=parse_qs(match[-1].query).get('v',[''])[0]
+            assert len(key)==16 and all(c in '0123456789abcdef' for c in key),(path,key)
+            return key
+        assert revision('/web/viewer.js')==revision('/outputs/yibin/CDTU-Yibin.glb.gz')
         assert tab.locator('#view option').count()==14
         assert tab.locator('#view').input_value()=='3'
         print(tab.locator('#stats').text_content(),flush=True)

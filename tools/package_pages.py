@@ -1,6 +1,7 @@
 """Build a standalone GitHub Pages project subtree. Does not push or deploy."""
 import argparse
 import gzip
+import hashlib
 from pathlib import Path
 import shutil
 import subprocess
@@ -10,6 +11,21 @@ import zipfile
 from package_web import MODEL_PATH,package
 
 ROOT=Path(__file__).resolve().parents[1]
+
+def version_viewer(view, html, model):
+    """Give the module and its model one cache key, even on a model-only update."""
+    digest=hashlib.sha256(model.read_bytes())
+    entry=view.with_name('viewer.js')
+    source=entry.read_text(encoding='utf-8')
+    for path in sorted(view.parent.glob('*.js')):
+        digest.update(path.name.encode())
+        digest.update(path.read_bytes())
+        if path!=entry:
+            key=hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+            source=source.replace(f"'./{path.name}'",f"'./{path.name}?v={key}'")
+    assert "import('./viewer.js')" in html
+    entry.write_text(source,encoding='utf-8')
+    return html.replace("import('./viewer.js')",f"import('./viewer.js?v={digest.hexdigest()[:16]}')")
 
 def encode(src,dest,w,q):
     subprocess.run(['ffmpeg','-nostdin','-loglevel','error','-y','-i',str(src),
@@ -53,6 +69,7 @@ def main():
     html=view.read_text(encoding='utf-8').replace('<html lang="zh-CN">','<html lang="zh-CN" data-pages="yibin">')
     assert 'data-pages="yibin"' in html and 'cdn.jsdelivr.net' not in html
     assert '../pages/mark.svg' not in html and (view.parent/'mark.svg').is_file()
+    html=version_viewer(view,html,compressed)
     view.write_text(html,encoding='utf-8')
     if args.viewer_only:
         print('Packaged Pages viewer with local dependencies, crest and gzip model',dest)

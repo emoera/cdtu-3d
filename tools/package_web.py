@@ -169,7 +169,7 @@ def package(source, destination, three_tgz):
             z.writestr(entry('start.py'), LAUNCHER)
             z.writestr(entry('web/index.html'), offline_html())
             z.writestr(entry('web/mark.svg'), (ROOT/'pages/mark.svg').read_bytes())
-            for name in ('web/viewer.css', 'web/viewer.js', 'web/walking.js', 'web/terrain.js'):
+            for name in ('web/viewer.css', 'web/viewer.js', 'web/walking.js', 'web/terrain.js', 'web/ambient.js'):
                 z.writestr(entry(name), (ROOT / name).read_bytes())
             for name, contents in modules(three_tgz):
                 z.writestr(entry(name), contents)

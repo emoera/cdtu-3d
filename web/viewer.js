@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { WalkSurface } from './walking.js';
 import { enhanceTerrain } from './terrain.js';
+import { contactPass } from './ambient.js';
 
 const $ = selector => document.querySelector(selector);
 const canvas = $('#campus');
@@ -22,6 +23,11 @@ renderer.toneMappingExposure = 1.04;
 renderer.shadowMap.enabled = !matchMedia('(pointer: coarse)').matches;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
+// Keep the single-pass path on phones, limited-memory devices and
+// software WebGL. A query switch makes both paths reproducible for review.
+const ao = new URLSearchParams(location.search).get('ao');
+const budget = !software && renderer.shadowMap.enabled && (navigator.deviceMemory ?? 8) >= 6;
+const contacts = (ao === '1' || (ao !== '0' && budget)) && contactPass(renderer);
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xd6e3ea, .00064);
 const sun = new THREE.DirectionalLight(0xffefcd, 2.45);
@@ -329,7 +335,10 @@ class PagesError extends Error {}
 async function pagesModel() {
   message.classList.add('loading');
   message.textContent = '正在下载校园模型…';
-  const response = await fetch('../outputs/yibin/CDTU-Yibin.glb.gz');
+  const revision = new URL(import.meta.url).searchParams.get('v');
+  const url = new URL('../outputs/yibin/CDTU-Yibin.glb.gz', document.baseURI);
+  if (revision) url.searchParams.set('v', revision);
+  const response = await fetch(url);
   if (!response.ok) throw new PagesError('模型下载失败，请稍后重试或返回图集。');
   let source = response;
   if (response.body && typeof TransformStream === 'function') {
@@ -542,7 +551,8 @@ function frame(now) {
   const heading = Math.round(-THREE.MathUtils.radToDeg(camera.rotation.y));
   $('#bearing').textContent = '方位 ' + ((heading % 360 + 360) % 360) + '°';
   $('#altitude').textContent = '标高 ' + camera.position.y.toFixed(1) + ' m';
-  renderer.render(scene, camera);
+  if (contacts) contacts(scene, camera);
+  else renderer.render(scene, camera);
   if (pages && !message.hidden) {
     // Keep loading feedback visible while WebGL compiles the first frame.
     requestAnimationFrame(() => {
