@@ -68,29 +68,13 @@ def finishes(b):
         (WOOD, '#dfb789', .43, 0), (EDGE, '#cda676', .47, 0),
         (BOARD, '#c68c56', .63, 0), (IVORY, '#eee8d6', .32, .16),
         (STEEL, '#b7b9bc', .24, .82), (TRIM, '#393b3e', .34, .41),
-        (WALL, '#f1efea', .79, 0), (LAMP, '#fffcf0', .26, 0)
+        (WALL, '#f1efea', .79, 0)
     ):
         mat = b.define(name, colour, rough, metal)
         if name in (WOOD, BOARD, EDGE):
             _grain(mat, colour)
-        if name == LAMP:
-            p = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
-            p.inputs['Emission Color'].default_value = (1, .93, .80, 1)
-            p.inputs['Emission Strength'].default_value = 14.
-    for i, tint in enumerate(('#beaa92', '#b19e87', '#c2ae98', '#baa895')):
-        _grain(b.define(FLOOR+str(i), tint, .34), tint)
-    mat = b.define(GLASS, '#d9e6e1', .14, .78)
-    tree = mat.node_tree
-    surface = next(n for n in tree.nodes if n.type == 'OUTPUT_MATERIAL').inputs[0]
-    if surface.links[0].from_node.type == 'BSDF_PRINCIPLED':
-        gloss = surface.links[0].from_node
-        clear = tree.nodes.new('ShaderNodeBsdfTransparent')
-        clear.inputs[0].default_value = (.978, .991, .987, 1)
-        mix = tree.nodes.new('ShaderNodeMixShader')
-        mix.inputs[0].default_value = .028
-        tree.links.new(clear.outputs[0], mix.inputs[1])
-        tree.links.new(gloss.outputs[0], mix.inputs[2])
-        tree.links.new(mix.outputs[0], surface)
+    from yibin_dorm_floor import finish
+    finish(b, FLOOR)
 
 
 def shell(b):
@@ -100,15 +84,8 @@ def shell(b):
         b.box((side*1.86, 0, 1.55), (.12, 5.6, 3.10), WALL)
         b.box((side*1.795, 0, .04), (.01, 5.6, .08), '#a2988e')
     b.box((0, 1, 3.16), (3.84, 7.84, .12), WALL)
-    # Large joints with a lengthwise wood pattern visible in the 00:22.5 inset.
-    rng = Random(38)
-    for j in range(7):
-        for i in range(20):
-            w = .18 - (.002 if i%4 in (0, 3) else .0002)
-            b.box((-1.71+i*.18, -2.4+j*.80, -.01), (w, .7975, .02),
-                  FLOOR+str(rng.randrange(4)))
-            u, v = rng.random(), rng.random()
-            b.print_uv[len(b.f)-5] = [(u, v), (u, v+.4), (u+.78, v+.4), (u+.78, v)]
+    from yibin_dorm_floor import lay
+    lay(b, FLOOR)
     b.box((0, 3.8, -.01), (3.6, 2., .02), '#c6c6c4')
     for end, half, mat in ((-1, .50, WOOD), (1, .57, TRIM)):
         y = end*2.74
@@ -127,32 +104,162 @@ def shell(b):
             b.rod((.365, y+.027, .977), (.365, y+.091, .977), .013, STEEL, 16)
             b.rod((.365, y+.091, .977), (.25, y+.091, .977), .011, STEEL, 16)
         else:
-            b.box((0, y, 2.23), (1.036, .006, .296), GLASS)
-            b.box((0, y, .008), (1.037, .137, .016), TRIM)
-            for side in (-1, 1):
-                for z in (.186, 1.82):
-                    b.cylinder((side*.515, y-.024, z), .008, .105, TRIM)
-                for x in (.025, .488):
-                    b.box((side*x, y, 1.023), (.046, .054, 2.004), TRIM)
-                b.box((side*.2565, y, 1.03), (.417, .006, 1.869), GLASS)
-                for z in (.065, 1.995):
-                    b.box((side*.2565, y, z), (.417, .054, .061), TRIM)
-                b.box((side*.022, y-.054, 1.04), (.023, .056, .18), TRIM)
+            _balcony_door(b, y)
     _services(b)
 
 
-def _services(b):
-    # Wall-mounted split unit and short conduit above the glazed doors.
-    b.box((0, 2.563, 2.777), (.935, .235, .304), IVORY)
-    b.box((0, 2.446, 2.795), (.904, .02, .215), 'white')
-    b.box((0, 2.445, 2.661), (.835, .021, .044), '#53514d')
-    for z in (2.65, 2.668):
-        b.box((0, 2.426, z), (.821, .031, .006), IVORY)
+def _balcony_door(b, y):
+    """Y38, 00:10.5 and 00:50.5 looking out, 01:22.5 looking back."""
+    from yibin_furniture import _turn
+
+    # Thin parallel glass. Trace room reflections at both interfaces but
+    # neglect the sub-mm offset of transmitted rays in this frontal view.
+    tree = b.define(GLASS, '#fcfefd', .045, 1.).node_tree
+    surface = next(n for n in tree.nodes if n.type == 'OUTPUT_MATERIAL').inputs[0]
+    gloss = surface.links[0].from_node
+    if gloss.type == 'BSDF_PRINCIPLED':
+        clear = tree.nodes.new('ShaderNodeBsdfTransparent')
+        clear.inputs[0].default_value = (.962, .993, .979, 1)
+        # Undo the Fresnel node's internal IOR flip on exit because the
+        # straight-through approximation keeps the exterior angle.
+        geo = tree.nodes.new('ShaderNodeNewGeometry')
+        index = tree.nodes.new('ShaderNodeMapRange')
+        index.inputs['To Min'].default_value = 1.52
+        index.inputs['To Max'].default_value = 1/1.52
+        fresnel = tree.nodes.new('ShaderNodeFresnel')
+        mix = tree.nodes.new('ShaderNodeMixShader')
+        tree.links.new(geo.outputs['Backfacing'], index.inputs[0])
+        tree.links.new(index.outputs[0], fresnel.inputs['IOR'])
+        tree.links.new(fresnel.outputs[0], mix.inputs[0])
+        tree.links.new(clear.outputs[0], mix.inputs[1])
+        tree.links.new(gloss.outputs[0], mix.inputs[2])
+        tree.links.new(mix.outputs[0], surface)
+        for node, x, z in ((geo, -820, 530), (index, -610, 530), (fresnel, -400, 530),
+                           (clear, -400, 290), (gloss, -410, 125), (mix, 10, 270)):
+            node.location = (x, z)
+
+    def glaze(x, z, w, h):
+        b.box((x, y, z), (w, .006, h), GLASS)
+        for s in (-1, 1):
+            b.box((x+s*(w/2-.004), y, z), (.008, .029, h), 'rubber')
+            b.box((x, y, z+s*(h/2-.004)), (w-.016, .029, .008), 'rubber')
+
+    glaze(0, 2.23, 1.036, .296)
+    b.box((0, y, .008), (1.036, .137, .016), TRIM)
+    # Stops behind both leaves, including the overlap on the passive stile.
+    for z in (.024, 2.022):
+        b.box((0, y+.037, z), (1.036, .02, .016), TRIM)
+    b.box((.004, y+.033, 1.023), (.032, .012, 1.982), TRIM)
+    for s in (-1, 1):
+        b.box((s*.509, y+.037, 1.023), (.018, .02, 1.982), TRIM)
+        for x in (.025, .488):
+            b.box((s*x, y, 1.023), (.046, .054, 2.004), TRIM)
+        for z, h in ((.05825, .0745), (1.99475, .0605)):
+            b.box((s*.2565, y, z), (.417, .054, h), TRIM)
+        glaze(s*.2565, 1.03, .417, 1.869)
+        for z in (.186, 1.82):
+            # Inward hinges project beyond the room-side jamb.
+            b.box((s*.505, y-.05, z), (.026, .046, .058), TRIM)
+            _turn(b, (s*.518, y-.077, z), (0, 0, 1),
+                  ((-.057, .008, STEEL), (-.054, .01, TRIM),
+                   (.054, .01, TRIM), (.057, .008, STEEL)), 12)
+
+    # Single operating leaf. Lever length, plate and hardware finishes are
+    # estimates. The long paired pulls in Y55 are on a lobby entrance.
+    lever = b.define('yb_dorm_lever', '#65635e', .26, .67)
+    for s in (-1, 1):
+        def point(x, d, z):
+            return (-.026+x, y+s*d, z)
+
+        b.box(point(0, .032, 1.016), (.035, .01, .18), lever)
+        b.rod(point(0, .037, .972), point(0, .041, .972), .009, STEEL, 12)
+        b.box(point(0, .041, .972), (.002, .001, .009), TRIM)
+        _turn(b, point(0, .037, 1.054), (0, s, 0),
+              ((0., .015, STEEL), (.006, .015, STEEL), (.008, .011, TRIM),
+               (.034, .011, lever)), 12)
+        _path(b, [point(x, d, 1.054) for x, d in
+                  ((0., .070), (-.002, .079), (-.007, .085), (-.015, .087),
+                   (-.113, .087), (-.129, .083))], _ellipse(.022, .026, 12),
+              lever, (0, 0, 1))
+
+
+def _split_unit(b):
+    """Curved fascia and recessed outlet. No unit model is legible at 01:18.5."""
+    from yibin_furniture import _loft
+
+    case = b.define('yb_dorm_abs', '#f6f5ed', .23)
+    throat = b.define('yb_dorm_duct', '#504e48', .62)
+
+    def extrusion(left, right, profile, mat):
+        _loft(b, [([(x, y, z) for y, z in profile], mat) for x in (left, right)], mat)
+
+    # Follow the side section of the casing, leaving room for the outlet.
+    body = ((2.562, 2.625), (2.662, 2.625), (2.679, 2.64), (2.679, 2.913),
+            (2.666, 2.926), (2.504, 2.926), (2.478, 2.911), (2.463, 2.88),
+            (2.455, 2.84), (2.455, 2.789), (2.463, 2.737), (2.474, 2.701))
+    extrusion(-.437, .437, body, IVORY)
+    end = body+((2.49, 2.665), (2.518, 2.64))
+    for side in (-1, 1):
+        rings = ((.437, 1.), (.451, 1.), (.462, .972), (.467, .903))
+        _loft(b, [([(side*x, 2.562+(y-2.562)*k, 2.776+(z-2.776)*k)
+                    for y, z in end], IVORY) for x, k in rings[::side]], IVORY)
+    fascia = ((2.48, 2.704), (2.489, 2.918), (2.48, 2.917), (2.463, 2.906),
+              (2.449, 2.88), (2.441, 2.843), (2.44, 2.811), (2.444, 2.769),
+              (2.452, 2.734), (2.465, 2.706))
+    _loft(b, [([(x, y+rim, z) for y, z in fascia], case)
+              for x, rim in ((-.434, .009), (-.428, .002), (-.414, 0.),
+                             (.414, 0.), (.428, .002), (.434, .009))], case)
+    extrusion(-.419, .419, ((2.474, 2.7), (2.56, 2.625),
+                            (2.565, 2.627), (2.477, 2.704)), throat)
+    # Two banks of vertical guides and the curved deflector on three arms.
+    for side in (-1, 1):
+        for i in range(8):
+            b.box((side*(.027+i*.051), 2.508, 2.671), (.004, .045, .05),
+                  '#908e81', side*.28)
+    for x in (-.411, 0., .411):
+        b.rod((x, 2.53, 2.661), (x, 2.498, 2.643), .005, IVORY)
+    extrusion(-.421, .421, ((2.466, 2.658), (2.49, 2.641), (2.514, 2.632),
+                            (2.547, 2.625), (2.549, 2.63), (2.516, 2.638),
+                            (2.494, 2.647), (2.469, 2.663)), case)
     b.box((-.626, 2.672, 2.708), (.08, .018, .08), 'white')
-    _path(b, [(-.548+.078*cos(i*pi/12), 2.643, 2.711-.155*sin(i*pi/12))
-              for i in range(13)], _ellipse(.011, .011, 10), IVORY, (0, 1, 0))
-    b.cylinder((0, .26, 3.074), .224, .052, IVORY, 64)
-    b.sphere((0, .26, 3.048), (.214, .214, .045), LAMP, 64, 12)
+    b.box((-.626, 2.652, 2.708), (.033, .023, .042), IVORY)
+    _path(b, [(-.448, 2.643, 2.725)] +
+          [(-.545+.081*cos(i*pi/14), 2.643, 2.695-.161*sin(i*pi/14))
+           for i in range(15)], _ellipse(.009, .009, 8), IVORY, (0, 1, 0))
+
+
+def _ceiling_lamp(b):
+    from yibin_furniture import _turn
+
+    # Opal cover with a less luminous edge where the rim screens the LEDs.
+    mat = b.define(LAMP, '#fffcf0', .36)
+    tree = mat.node_tree
+    p = next(n for n in tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    if not p.inputs['Emission Strength'].is_linked:
+        p.inputs['Emission Color'].default_value = (1, .93, .80, 1)
+        coords = tree.nodes.new('ShaderNodeTexCoord')
+        radius = tree.nodes.new('ShaderNodeVectorMath')
+        radius.operation = 'DISTANCE'
+        radius.inputs[1].default_value = (0., .26, 3.045)
+        falloff = tree.nodes.new('ShaderNodeMapRange')
+        falloff.interpolation_type = 'SMOOTHSTEP'
+        for k, value in enumerate((.135, .216, 14., .52), 1):
+            falloff.inputs[k].default_value = value
+        coords.location, radius.location, falloff.location = (-900, -180), (-680, -180), (-465, -180)
+        tree.links.new(coords.outputs['Object'], radius.inputs[0])
+        tree.links.new(radius.outputs['Value'], falloff.inputs[0])
+        tree.links.new(falloff.outputs[0], p.inputs['Emission Strength'])
+    _turn(b, (0., .26, 0.), (0, 0, 1),
+          ((3.003, .081, LAMP), (3.006, .144, LAMP), (3.013, .183, LAMP),
+           (3.021, .202, LAMP), (3.032, .212, LAMP), (3.044, .216, LAMP),
+           (3.057, .216, LAMP), (3.057, .222, IVORY), (3.061, .225, IVORY),
+           (3.075, .225, IVORY), (3.078, .22, IVORY), (3.078, .21, '#9f9887'),
+           (3.086, .21, '#9f9887'), (3.086, .218, IVORY), (3.10, .218, IVORY)), 64)
+
+
+def _services(b):
+    _split_unit(b)
+    _ceiling_lamp(b)
     # Caged ceiling fan visible at 01:18.5, modelled at rest.
     y = -.822
     b.cylinder((0, y, 3.003), .063, .194, IVORY, 32)
@@ -239,30 +346,106 @@ def _bunk(b, s):
 
 
 def _chair(b, x, y, turn):
+    """Y38 00:54.5 and 01:30.5, Y55 first image. Joints and wear inferred."""
+    from yibin_furniture import _loft, _turn
+
     start = len(b.v)
-    # Bent tubular legs and the oblong through-slot in the plywood back.
-    b.box((x, y, .435), (.37, .367, .018), WOOD)
+    tube = 'yb_dorm_chair_steel'
+    band = 'yb_dorm_chair_ply'
+    boot = 'yb_dorm_chair_rubber'
+    b.define(band, '#bd9064', .52)
+    b.define(boot, '#423f39', .69)
+    tree = b.define(tube, '#c6c6c3', .29, .76).node_tree
+    steel = next(n for n in tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    if not steel.inputs['Roughness'].is_linked:
+        # Patchy polish on the tubes. Object coordinates keep the marks on
+        # the metal when moving a bed group and avoid seams at each bend.
+        coord = tree.nodes.new('ShaderNodeTexCoord')
+        noise = tree.nodes.new('ShaderNodeTexNoise')
+        noise.inputs['Scale'].default_value = 19
+        noise.inputs['Detail'].default_value = 4
+        ramp = tree.nodes.new('ShaderNodeValToRGB')
+        for node, dx in ((coord, 860), (noise, 640), (ramp, 370)):
+            node.location = (steel.location.x-dx, steel.location.y)
+        for stop, pos, rough in zip(ramp.color_ramp.elements, (.29, .71), (.227, .331)):
+            stop.position = pos
+            stop.color = (rough, rough, rough, 1)
+        tree.links.new(coord.outputs['Object'], noise.inputs['Vector'])
+        tree.links.new(noise.outputs['Fac'], ramp.inputs[0])
+        tree.links.new(ramp.outputs[0], steel.inputs['Roughness'])
+
+    # Rolled edges on the 18 mm seat. Keep the same footprint and height.
+    seat = []
+    for z, inset, mat in ((.426, .003, WOOD), (.427, .0008, WOOD),
+                          (.429, 0, band), (.441, 0, band),
+                          (.443, .0008, band), (.444, .003, WOOD)):
+        seat_rim = _rect(.370-2*inset, .367-2*inset, .042-inset, 6)
+        seat.append(([(x+u, y+v, z) for u, v in seat_rim], mat))
+    _loft(b, seat, WOOD)
+
+    def back(u, z):
+        return y+.164+.18*(z-.52)-.009*(u/.177)**2
+
     for s in (-1, 1):
         a = x+s*.167
-        _path(b, [(a, y+v, z) for v, z in (
-            (-.188, .016), (-.164, .375), (-.156, .397), (-.14, .411),
-            (-.12, .415), (.12, .415), (.14, .411), (.156, .397),
-            (.164, .375), (.188, .016))], _ellipse(.022, .022, 14), STEEL)
-        for v in (-.188, .188):
-            b.cylinder((a, y+v, .011), .013, .022, TRIM)
-        b.rod((a, y+.148, .402), (a, y+.209, .739), .01, STEEL, 14)
-    for v in (-.17, .17):
-        b.rod((x-.17, y+v, .231), (x+.17, y+v, .231), .008, STEEL, 14)
-    rings = []
-    for w, h, r, z, depth in ((.354, .305, .02, .672, .016),
-                               (.354, .305, .02, .672, 0),
-                               (.127, .031, .015, .773, 0),
-                               (.127, .031, .015, .773, .016)):
-        rings.append([(x+u, y+.164+.18*(z+v-.52)+depth, z+v)
-                      for u, v in _rect(w, h, r, 7)])
-    n = len(rings[0])
-    b.mesh(sum(rings, []), [(i*n+j, i*n+(j+1)%n, (i+1)%4*n+(j+1)%n, (i+1)%4*n+j)
-                           for i in range(4) for j in range(n)], WOOD)
+        # Smooth 44 mm shoulders. A short straight tangency on each end
+        # keeps the cross section circular through the bend.
+        bow = [(.188, .016), (.165, .357)]
+        bow += [(.120+.044*cos(j*pi/16), .371+.044*sin(j*pi/16))
+                for j in range(9)]
+        bow.append((.106, .415))
+        _path(b, [(a, y-v, z) for v, z in bow] +
+              [(a, y+v, z) for v, z in reversed(bow)], _ellipse(.022, .022, 16), tube)
+        for end in (-1, 1):
+            # Tapered elastomer sleeve with a worn heel and raised top lip.
+            _turn(b, (a, y+end*.188, 0), (0, 0, 1),
+                  ((0, .012, 'rubber'), (.002, .014, 'rubber'),
+                   (.005, .014, boot), (.020, .013, boot),
+                   (.021, .014, boot), (.023, .014, boot), (.024, .012, boot)), 14)
+        # The back posts curl around the seat instead of piercing it. Fix
+        # them to the sitting side of the back, keeping the rear face clear.
+        u = s*.158
+        post = [(a, y+v, z) for v, z in ((.168, .34), (.184, .376),
+                                         (.19, .4), (.192, .422), (.191, .445),
+                                         (.186, .462), (.176, .478))]
+        post += [(x+s*.163, y+.156, .495), (x+s*.160, y+.148, .505)]
+        post += [(x+u, back(u, z)-.012, z) for z in (.517, .531, .705)]
+        _path(b, post, _ellipse(.020, .020, 14), tube)
+        for z in (.548, .68):
+            _turn(b, (x+u, back(u, z), z), (0, -1, .18),
+                  ((-.001, .011, STEEL), (.002, .011, STEEL), (.006, .009, tube)), 12)
+        b.rod(post[-1], (x+u, back(u, .708)-.012, .708), .010, TRIM, 14, .008)
+    for end in (-1, 1):
+        v = y+end*.173
+        # Flare each end into the leg at the height of the stretcher.
+        _turn(b, (x, v, .231), (1, 0, 0),
+              ((-.162, .010, STEEL), (-.156, .009, tube), (-.152, .008, tube),
+               (.152, .008, tube), (.156, .009, tube), (.162, .010, STEEL)), 14)
+
+    # Wrap the bevels into the handhold. The two broad faces and their
+    # curved returns form a single board with one continuous cut of laminate.
+    def rim(slot, inset):
+        w, h, r, z = (.127, .031, .015, .773) if slot else (.354, .305, .02, .672)
+        return [(u, z+v) for u, v in _rect(w-2*inset, h-2*inset, r-inset, 5, 6)]
+
+    rows = []
+    for slot in (False, True):
+        sign = -1 if slot else 1
+        for depth, inset in ((.016, .006), (.016, .003), (.015, .0008), (.013, 0),
+                             (.003, 0), (.001, .0008), (0, .003), (0, .006)):
+            rows.append((rim(slot, sign*inset), .016-depth if slot else depth,
+                         band if 0 < depth < .016 else WOOD))
+        for t in (.25, .5, .75):
+            middle = [((1-t)*u+t*a, (1-t)*z+t*c)
+                      for (u, z), (a, c) in zip(rim(slot, sign*.006), rim(not slot, -sign*.006))]
+            rows.append((middle, .016 if slot else 0, WOOD))
+    n = len(rows[0][0])
+    first = len(b.f)
+    b.mesh([(x+u, back(u, z)+depth, z) for row, depth, _ in rows for u, z in row],
+           [(i*n+j, i*n+(j+1)%n, (i+1)%len(rows)*n+(j+1)%n, (i+1)%len(rows)*n+j)
+            for i in range(len(rows)) for j in range(n)], WOOD)
+    b.indices[first:] = [b.slots[mat] for _, _, mat in rows for _ in range(n)]
+
     # A rigid placement after UV assignment leaves the grain fixed to the chair.
     co, si = cos(turn), sin(turn)
     for k in range(start, len(b.v)):
@@ -274,14 +457,23 @@ def _desk(b, s, side):
     def board(x, y, z, w, d, h, mat=WOOD):
         b.box((s*x, y, z), (w, d, h), mat)
 
-    def lock(x, z):
-        b.rod((s*x, .653, z), (s*x, .668, z), .018, STEEL, 20)
-        board(x, .669, z, .003, .003, .016, TRIM)
+    def lock(x, z, face=.654):
+        from yibin_furniture import _loft
+        # Y38 00:28.5. Infer the stepped bezel and inset keyway.
+        profile = ((-.001, .018, TRIM), (.001, .018, TRIM),
+                   (.002, .018, STEEL), (.004, .016, STEEL), (.005, .012, STEEL),
+                   (.009, .012, STEEL), (.0105, .011, STEEL), (.0105, .009, TRIM),
+                   (.010, .008, TRIM), (.010, .0075, STEEL), (.0104, .007, STEEL))
+        rows = [(depth, _ellipse(2*r, 2*r, 16), mat) for depth, r, mat in profile]
+        rows += [(.0104, _ellipse(.003, .011, 16), STEEL),
+                 (.008, _ellipse(.0025, .010, 16), 'black')]
+        _loft(b, [([(s*x+u, face+d, z-v) for u, v in rim], mat)
+                  for d, rim, mat in rows], TRIM)
 
     # Wardrobe at outer end. Stair end incorporates the short return bookcase.
     board(2.018, .348, .766, .410, .582, 1.532, EDGE)
     board(2.018, .649, .793, .398, .021, 1.466)
-    lock(1.868, .821)
+    lock(1.868, .821, face=.6595)
     board(.30, .481, .766, .020, .874, 1.532)
     board(1.804, .348, .766, .022, .599, 1.532)
     board(.274, .477, .766, .038, .884, 1.532, EDGE)
