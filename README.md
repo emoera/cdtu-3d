@@ -8,6 +8,8 @@
 
 [走进学生活动中心大礼堂](https://emoera.github.io/cdtu-3d/web/?view=13) · [礼堂内景与座位量算](docs/yibin/theatre.md) · [博翠湖北岸木台](docs/yibin/north-terrace.md)
 
+[体育馆漫游](https://emoera.github.io/cdtu-3d/web/?view=14) · [两次影像中的球网位置](https://emoera.github.io/cdtu-3d/compare/#court) · [实训台架尺寸样件](docs/yibin/auto-bench.md) · [工程公告与设计图纸](docs/yibin/public-works.md)
+
 ## 一起把校园建起来
 
 **[投一张校园照片](https://github.com/emoera/cdtu-3d/issues/new?template=campus-photo.yml)** · **[看建模教程和提示词](docs/contribute.md)** · **[加入 QQ 群](https://qm.qq.com/q/Zzxkl1IiwC)**

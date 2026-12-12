@@ -29,13 +29,29 @@ const samples={
     headline:'辨认礼堂上方的透空屏架',
     note:'从湖面看，中央屋顶比两侧高出一截。设计院的斜拍照片中，可以透过最高处的金属框架看到天空。将实体屋面和顶层屏架分开后，屋面、斜接段与百叶各有自己的轮廓。',
     limit:'对照画面使用整校工程和同一水面机位。平台标高、屏架高度及百叶排列仍需实测。远处林缘和岸边也在两版间有变化。',
-    source:tjad,record:'lake-photo.md#礼堂屋顶和金属屏架'}
+    source:tjad,record:'lake-photo.md#礼堂屋顶和金属屏架'},
+  gym:{images:['hall-original','hall-revised'],place:'体育馆',view:14,
+    headline:'从看台后的门窗看见室外',
+    note:'招生办短片约 32.5 秒处，镜头贴近场地，浅色座椅上方能透过门窗看到树冠。早期模型把临街端墙复制到了看台后面，玻璃门后只剩两条窄缝。修订后将门楣下方打开，保留上方的成对竖窗。',
+    limit:'这是单馆渲染，窗外只有天空。前后机位相同，室内灯光、地胶、球网和配重也同时调整过。西北外墙构造仍待核实。',
+    source:'https://www.bilibili.com/video/BV1wF411V7ZE/?t=32',record:'gym.md'},
+  court:{images:['hall-revised','hall-study'],place:'体育馆',view:14,labels:['四排布置','两场复核'],
+    headline:'同一座体育馆，两次影像中的网柱',
+    note:'左侧按 2026 年活动照片估算四排场地，网架用于示意日常使用。右侧只复建 2022 年发布的视频中能定位的两块地垫。看右下方的网柱，再看中间两根柱子之间的木色过道。',
+    limit:'两图共用同一相机、外壳与灯光。视频内三根柱子的六个手读点参与了拟合，不能据此确定其他球场的位置、总数或变更时间。整校漫游展示左侧方案。',
+    source:'https://www.bilibili.com/video/BV1wF411V7ZE/?t=32',record:'gym.md#两组影像中的球网位置'},
+  bench:{images:['bench-first','bench-revised'],place:'汽车实训设备',
+    headline:'按招标尺寸复建一台线控实训台',
+    note:'采购文件写明台架长 1300、宽 800、高 1200 毫米。屏幕、方向盘、踏板和插座分别建模。拖动分隔线，查看台面走线、鼠标轮廓与柜门漆面的修订。',
+    limit:'两图均为独立样件。文件没有给出房号、面板布局或交付实物照片，台架尚未放进具体教室。采购清单中的底盘实训车另计。',
+    source:'https://www.ggzy.gov.cn/his/information/deal/html/b/510000/0202/20241127/0051aa584745753b400790c45e77e8076d4c.html',record:'auto-bench.md'}
 };
 const slider=$('input');
+let labels;
 function split(value) {
   slider.value=value;
   $('.frame').style.setProperty('--cut',slider.value+'%');
-  slider.setAttribute('aria-valuetext','修订前 '+slider.value+'%，修订后 '+(100-slider.value)+'%');
+  slider.setAttribute('aria-valuetext',labels[0]+' '+slider.value+'%，'+labels[1]+' '+(100-slider.value)+'%');
 }
 function display(){
   const name=Object.hasOwn(samples,location.hash.slice(1)) ? location.hash.slice(1) : 'lake';
@@ -44,10 +60,14 @@ function display(){
     if(a.hash==='#'+name) a.setAttribute('aria-current','true');
     else a.removeAttribute('aria-current');
   });
+  labels=item.labels || ['修订前','修订后'];
+  $('button[data-show="100"]').textContent='← '+labels[0];
+  $('button[data-show="0"]').textContent=labels[1]+' →';
+  slider.setAttribute('aria-label','调整左侧'+labels[0]+'所占比例');
   const title=$('.samples [aria-current]').textContent;
   for(const [index,id] of ['before','after'].entries()){
     const image=$('#'+id);
-    image.alt=item.place+' · '+title+(index?'修订后':'修订前');
+    image.alt=item.place+' · '+title+' · '+labels[index];
     image.src=item.images[index]+'.webp';
   }
   const keys=Object.keys(samples);
