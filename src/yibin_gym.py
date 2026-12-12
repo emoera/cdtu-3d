@@ -82,15 +82,24 @@ def palette(b):
         ("trim", "abada9", 0.29, 0.64),
         ("lens", "d5d9da", 0.25, 0.21),
     ):
-        m = b.define("s01_" + name, "#" + colour, rough, met)
         if b.lod == 2:
+            if name == "wall":
+                colour = "bf8e60"
+            elif name == "inset":
+                colour, met = "8399a5", 0.17
+            elif name == "display":
+                colour = "27303e"
+            elif name in ("jade", "sea", "paint", "ramp"):
+                rough = 0.67
+        m = b.define("s01_" + name, "#" + colour, rough, met)
+        if b.lod == 2 and name != "exit":
             continue
         if name == "wall":
             _oak(m)
         p = m.node_tree.nodes.get("Principled BSDF")
         if name == "exit":
             p.inputs["Emission Color"].default_value = m.diffuse_color
-            p.inputs["Emission Strength"].default_value = 1.25
+            p.inputs["Emission Strength"].default_value = 0.72 if b.lod == 2 else 1.25
         elif name == "inset":
             p.inputs["Emission Color"].default_value = (0.539, 0.632, 0.697, 1.0)
             p.inputs["Emission Strength"].default_value = 0.055
@@ -133,6 +142,7 @@ def glazing(b):
 
 
 # Opening centres above the court. Fit to Y50/4 with 8 m screen datum.
+SCREEN = (0, 8.97, 8.32, 4.72)
 LIGHTS = (3.3, 6.7, 10.67, 13.5, 15.4, 18.3, 20.3)
 
 
@@ -171,30 +181,43 @@ def media_wall(b):
                 for d in (0.18, 0.39)
                 for y, v in ((start, low), (end, low), (yr, high), (yl, high))
             ]
-            b.mesh(
-                verts,
-                [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)],
-                "s01_wall",
-            )
+            faces = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+            if b.lod == 2:
+                # Window and door heads already close the horizontal cuts.
+                # Avoid double internal faces that flicker at shallow angles.
+                faces = [faces[i] for i in (0, 1, 3, 5)]
+            b.mesh(verts, faces, "s01_wall")
             start = after
-    if b.lod < 2:
-        light = b.define("s01_lit", "#fff6df", 0.36)
-        p = light.node_tree.nodes.get("Principled BSDF")
-        p.inputs["Emission Color"].default_value = (1.0, 0.9, 0.698, 1.0)
-        p.inputs["Emission Strength"].default_value = 1.65
+    light = b.define("s01_lit", "#fff6df", 0.36)
+    p = light.node_tree.nodes.get("Principled BSDF")
+    p.inputs["Emission Color"].default_value = (1.0, 0.9, 0.698, 1.0)
+    p.inputs["Emission Strength"].default_value = 0.65 if b.lod == 2 else 1.65
 
+    corners = ((-1, -1), (-1, 1), (1, 1), (1, -1))
     for y, z, w, h in windows:
-        if b.lod == 2:
-            box(y, z, w + 0.125, h + 0.125, -0.288, 0.144, "rubber")
-            box(y, z, w - 0.025, h - 0.025, -0.149, 0.016, "inset")
-            continue
         for sign in (-1, 1):
             box(y + sign * w * 0.5, z, 0.089, h + 0.105, -0.373, 0.251, "frame")
             box(y, z + sign * h * 0.5, w, 0.068, -0.364, 0.211, "frame")
+            if b.lod == 2:
+                continue
             box(y + sign * (w * 0.5 - 0.021), z, 0.049, h, -1.745, 1.36, "shadow")
             box(y, z + sign * h * 0.5, w, 0.063, -1.745, 1.36, "pale")
-        box(y, z - h * 0.5, w + 0.12, 0.045, -0.435, 0.367, "trim")
         count = max(2, round(w / 1.4))
+        if b.lod == 2:
+            # Keep the panes 70 mm behind the face of the wood. No
+            # transparency sorting or room-sized backing boxes in glTF.
+            b.face(
+                [(x + 0.25, y + a * w / 2, f + z + c * h / 2) for a, c in corners],
+                "s01_lit" if y == 0 and z > 11 else "s01_inset",
+            )
+            # U-shaped mullions. The glass and perimeter hide the other faces.
+            profile = ((0.25, -0.02), (0.195, -0.02), (0.195, 0.02), (0.25, 0.02))
+            for i in range(1, count):
+                u = y + w * (i / count - 0.5)
+                verts = [(x + d, u + a, f + z + c * h / 2) for d, a in profile for c in (-1, 1)]
+                b.mesh(verts, [(0, 1, 3, 2), (2, 3, 5, 4), (4, 5, 7, 6)], "s01_frame")
+            continue
+        box(y, z - h * 0.5, w + 0.12, 0.045, -0.435, 0.367, "trim")
         for i in range(count):
             u = y - w * 0.5 + w * (i + 0.5) / count
             box(u, z, w / count - 0.028, h - 0.024, -0.264, 0.014, "glass")
@@ -213,24 +236,27 @@ def media_wall(b):
                 box(k, z - h * 0.5 + 0.146, 0.426, 0.214, -0.838, 0.058, "shadow")
                 box(k, z - h * 0.5 + 0.035, 0.031, 0.062, -0.822, 0.051, "trim")
 
-    box(0, 8.97, 8.32, 4.72, -0.24, 0.37, "rubber")
+    box(*SCREEN, -0.24, 0.37, "rubber")
     box(0, 8.97, 8.16, 4.56, 0.127, 0.022, "display")
+    jamb = "frame" if b.lod == 2 else "door"
     for s in (-1, 1):
         for y, w in ((s * 12.72, 2.34), (s * 8.56, 1.08)):
             box(y, 1.137, w + 0.028, 2.274, -0.402, 0.124, "shadow")
             for side in (-1, 1):
-                box(y + side * w * 0.5, 1.147, 0.069, 2.294, -0.39, 0.256, "door")
+                box(y + side * w * 0.5, 1.147, 0.069, 2.294, -0.39, 0.256, jamb)
                 if b.lod < 2:
                     box(y + side * (w * 0.5 - 0.039), 1.14, 0.022, 2.28, -0.292, 0.117, "frame")
-            box(y, 2.298, w + 0.101, 0.088, -0.39, 0.256, "door")
+            box(y, 2.298, w + 0.101, 0.088, -0.39, 0.256, jamb)
             n = 2 if w > 1.5 else 1
             for i in range(n):
                 a = y - w * 0.5 + w * (i + 0.5) / n
                 width = w / n
                 box(a, 1.135, width - 0.045, 2.243, -0.29, 0.055, "door")
-                if b.lod < 2:
+                handle = a + (0.5 * width - 0.14) * (1 - 2 * i)
+                if b.lod == 2:
+                    b.box((x + 0.2025, handle, f + 1.05), (0.065, 0.028, 0.324), "silver")
+                else:
                     box(a, 0.076, width - 0.097, 0.117, -0.236, 0.006, "trim")
-                    handle = a + (0.5 * width - 0.14) * (1 - 2 * i)
                     for dz in (-0.14, 0.14):
                         b.rod(
                             (x + 0.233, handle, f + 1.05 + dz),
@@ -280,7 +306,23 @@ def media_wall(b):
             box(s * 13.65, 7.14, 0.334, 0.626, 0.363, 0.021, "frame")
             for z in (6.76, 8.16):
                 box(s * 14.42, z, 0.16, 0.19, -0.205, 0.32, "pale")
-    if b.lod < 2:
+    if b.lod == 2:
+        box(0, 11.81, 42.32, 0.094, 0.463, 0.094, "frame")
+        # Fold the nose of each lamp housing to meet its tilted lens.
+        profile = ((0.461, 11.452), (0.461, 11.714), (0.758, 11.714), (0.952, 11.57), (0.812, 11.386))
+        faces = [tuple(range(5)), tuple(reversed(range(5, 10)))]
+        faces.extend((j, j + 5, (j + 1) % 5 + 5, (j + 1) % 5) for j in (0, 2, 3, 4))
+        for sign in (-1, 1):
+            for offset in LIGHTS:
+                y = offset * sign
+                box(y, 11.78, 0.31, 0.132, -0.215, 0.995, "frame")
+                verts = [(x - d, y + a, f + v) for a in (-0.17, 0.17) for d, v in profile]
+                b.mesh(verts, faces, "s01_rubber")
+                b.face(
+                    [(x - 0.886 - 0.07 * v, y + 0.114 * u, f + 11.478 + 0.092 * v) for u, v in corners],
+                    "s01_lit",
+                )
+    else:
         b.rod((x - 0.51, -21.16, f + 11.81), (x - 0.51, 21.16, f + 11.81), 0.047, "s01_frame", 12)
         for s in (-1, 1):
             for y in (s * a for a in LIGHTS):
@@ -289,6 +331,8 @@ def media_wall(b):
                 b.box((x - 0.634, y, f + 11.583), (0.346, 0.34, 0.261), "s01_rubber")
                 b.rod((x - 0.789, y, f + 11.552), (x - 0.879, y, f + 11.485), 0.141, "s01_frame", 16, 0.124)
                 b.rod((x - 0.877, y, f + 11.487), (x - 0.89, y, f + 11.478), 0.114, "s01_lens", 16)
+
+    return windows, doors
 
 
 def sides(b):
@@ -378,13 +422,19 @@ def build(b, *, study_2022=False):
     from yibin_gym_stands import build as stands
 
     palette(b)
-    media_wall(b)
-    court(b, study_2022=study_2022)
+    windows, doors = media_wall(b)
+    nets = court(b, study_2022=study_2022)
     sides(b)
     high_windows(b)
     roof(b, REAR, WALL, inner(HIGH - 0.83) - 0.625, LOW, HIGH)
     stands(b, REAR, FLOOR, LOW - FLOOR)
-    if b.lod < 2:
+    if b.lod == 2:
+        import yibin_gym_web
+
+        yibin_gym_web.wall(b, windows, doors)
+        yibin_gym_web.floor(b, nets)
+        yibin_gym_web.roof(b)
+    else:
         _lights(b)
 
 

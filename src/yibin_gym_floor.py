@@ -254,9 +254,10 @@ def court(b, *, study_2022=False):
         for x, y in STUDY_CENTRES:
             _game(b, x, y, "jade", STUDY_HALF_WIDTH)
             _net(b, x, y)
-        return
+        return STUDY_CENTRES
     # The campus model uses the later court spacing. The net deployment
     # illustrates everyday use inferred from Y32.
+    nets = []
     for i in range(4):
         x = WALL - 4.48 - 7.745 * i
         for j in (-1, 0, 1):
@@ -264,3 +265,5 @@ def court(b, *, study_2022=False):
             _game(b, x, y, "sea" if (i, j) == (1, 0) else "jade")
             if (i, j) in ((1, 1), (1, 0), (2, 0), (2, -1), (3, 0)):
                 _net(b, x, y)
+                nets.append((x, y))
+    return nets
