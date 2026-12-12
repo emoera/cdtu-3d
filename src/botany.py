@@ -719,56 +719,155 @@ def flowerbed(b, r, gold=False):
                     b.face([rim[k], tip + side, tip - side, rim[(k + 1) % petals]], hue)
 
 
+def _rush_material(b):
+    """Diffuse transmission through a thin blade preserves shade below the canopy."""
+    name = "Botany.Rush.Lamina"
+    m = b.define(name, "#507032", 0.58)
+    nt = m.node_tree
+    if not nt.nodes.get(name):
+        dye = nt.nodes.new("ShaderNodeAttribute")
+        dye.name = dye.attribute_name = name
+        dye.location = (-530, 190)
+        p = nt.nodes.get("Principled BSDF")
+        p.inputs["Specular IOR Level"].default_value = 0.24
+        through = nt.nodes.new("ShaderNodeBsdfTranslucent")
+        through.location = (0, -340)
+        mix = nt.nodes.new("ShaderNodeMixShader")
+        mix.location = (350, 160)
+        mix.inputs[0].default_value = 0.26
+        out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+        out.location = (620, 160)
+        nt.links.new(dye.outputs["Color"], p.inputs["Base Color"])
+        nt.links.new(dye.outputs["Color"], through.inputs["Color"])
+        nt.links.new(p.outputs[0], mix.inputs[1])
+        nt.links.new(through.outputs[0], mix.inputs[2])
+        nt.links.new(mix.outputs[0], out.inputs[0])
+    return m
+
+
+def _pickerel_spike(b, r, root, height, stem, violet):
+    """A tapering raceme with open lower florets and paler buds at its tip."""
+    direction = axis(r.uniform(0, tau))
+    top = root + UP * height + direction * r.uniform(0.025, 0.22)
+    b.rod(root, top, 0.009, stem, n=4, r2=0.006)
+    stalk = (UP + direction * r.uniform(-0.19, 0.27)) * r.uniform(0.105, 0.214)
+    b.rod(top, top + stalk, 0.012, violet[0], n=5, r2=0.004)
+    count = r.randint(14, 24) * (2 if b.lod == 0 else 1)
+    phase = r.random() * tau
+    opening = r.uniform(0.54, 1.1)
+    for i in range(count):
+        t = (i + 0.4) / count
+        node = top + stalk * t
+        ray = axis(phase + 2.4 * i)
+        size = (0.9 - 0.53 * t**2) * r.uniform(0.026, 0.044)
+        side = ray.cross(UP) * size * 0.46
+        lip = node + (ray * opening + UP * (0.28 + t**2)) * size
+        hood = lip + UP * size * 0.68 - ray * size * 0.13
+        b.mesh(
+            [node, lip - side, hood, lip + side],
+            [(0, 1, 2), (0, 2, 3)],
+            violet[2 if t > 0.78 else r.randrange(2)],
+        )
+
+
 def _rushes(b, r):
-    """Submerged roots, broad blade with a midrib, blue flower spikes (Y20)."""
-    leaf = [
-        b.define("Botany.Rush." + str(i), c, 0.73)
-        for i, c in enumerate(["#263e23", "#354a29", "#465e30", "#596b2f", "#76673a"])
+    """Rooted pickerelweed rosettes in the Y20 pond. Dimensions in metres."""
+    from campuskit import linear
+
+    # The linked film and still assets both use LOD 1. Keep a plain palette
+    # on the Web mesh so the glTF export needs no additional maps.
+    colors = ("#385730", "#476632", "#537938", "#718743", "#94824c")
+    detailed = b.lod < 2 and b.uv
+    if detailed:
+        leaf = _rush_material(b)
+        swatches = [linear(c)[:3] for c in colors]
+    else:
+        swatches = [b.define(f"Botany.Rush.{i}", c, 0.65) for i, c in enumerate(colors)]
+    # Spend the extra sections above the petiole where the blade curls.
+    sections = (
+        (0.0, 0.19, 0.34, 0.46, 0.58, 0.7, 0.81, 0.91, 1.0),
+        (0.0, 0.32, 0.49, 0.66, 0.84, 1.0),
+        (0.0, 0.56, 1.0),
+    )[b.lod]
+    stride = 2 if b.lod == 2 else 3
+    tip = stride * (len(sections) - 1)
+    faces = [
+        (a, a + 1, a + 1 + stride, a + stride)
+        for k in range(len(sections) - 2)
+        for a in range(k * stride, (k + 1) * stride - 1)
     ]
-    bloom = b.define("Botany.Spike", "#57588f")
-    bloom_tip = b.define("Botany.SpikeTip", "#7974a1")
-    for i in range((11, 8, 5)[b.lod]):
-        root = axis(2.4 * i) * (0.175 * sqrt(i))
-        height = r.uniform(0.78, 1.29)
-        for j in range((11, 8, 5)[b.lod]):
-            d = axis(j * 2.4 + r.uniform(-0.51, 0.51) + i)
-            w = d.cross(UP) * r.uniform(0.029, 0.074)
-            a = root + d * r.uniform(0.025, 0.142)
-            length = height * r.uniform(0.45, 1.03)
-            tip = a + d * r.uniform(0.115, 0.61) + UP * length
-            mid = a.lerp(tip, 0.61) + UP * length * r.uniform(0.04, 0.24)
-            hue = r.choice(leaf[:-1] if j % 5 else leaf[1:])
-            if b.lod == 2:
-                b.face([a - w, a + w, tip], hue)
-            elif b.lod == 1:
-                b.mesh(
-                    [a, mid + w, mid - w, mid + UP * 0.048, tip],
-                    [(0, 1, 3), (0, 3, 2), (1, 4, 3), (3, 4, 2)],
-                    hue,
-                )
-            else:
-                start = a.lerp(mid, 0.49) - d * 0.052
-                end = mid.lerp(tip, 0.53) + UP * 0.056
-                b.mesh(
-                    [
-                        a,
-                        start + w * 0.38,
-                        start - w * 0.4,
-                        mid + w,
-                        mid - w,
-                        mid + UP * 0.024,
-                        end + w * 0.66,
-                        end - w * 0.57,
-                        tip,
-                    ],
-                    [(0, 1, 2), (1, 3, 5, 2), (5, 4, 2), (3, 6, 7, 5), (5, 7, 4), (6, 8, 7)],
-                    hue,
-                )
-        if b.lod < 2 and i % 3 == 0:
-            stalk = axis(i * 2.4) * 0.13 + UP * height
-            b.rod(root, root + stalk, 0.009, leaf[2], n=4)
-            b.rod(root + stalk, root + stalk * 1.14, 0.026, bloom, n=6, r2=0.017)
-            b.rod(root + stalk * 1.14, root + stalk * 1.19, 0.018, bloom_tip, n=5, r2=0.003)
+    faces.extend((a, a + 1, tip) for a in range(tip - stride, tip - 1))
+    pigments = []
+    count = (10, 8, 5)[b.lod]
+    spikes = set(r.sample(range(count), r.randint(1, 4)))
+    flowering = []
+    drift = axis(r.uniform(0, tau)) * r.uniform(0.018, 0.112)
+    for i in range(count):
+        root = axis(2.4 * i + r.uniform(-0.18, 0.18)) * (0.175 * sqrt(i))
+        height = r.uniform(0.74, 1.23)
+        if i in spikes and b.lod < 2:
+            flowering.append((root, height * r.uniform(0.93, 1.18)))
+        phase = r.uniform(0, tau)
+        for j in range((9, 7, 5)[b.lod]):
+            d = axis(phase + 2.4 * j + r.uniform(-0.28, 0.28))
+            side = UP.cross(d)
+            age = r.random()
+            start = root + d * (0.018 + age * 0.069)
+            h = height * r.uniform(0.79, 1.06) * (1 - 0.22 * age)
+            reach = r.uniform(0.11, 0.23) + age * 0.37
+            bend = age**2 * r.uniform(0.2, 0.43)
+            width = r.uniform(0.032, 0.071) * (0.79 + age * 0.41)
+            roll = r.uniform(-1.27, 1.27)
+            tint = r.choice(swatches[1:] if age > 0.86 else swatches[:4])
+            # Narrow petiole, broad shoulders and a pointed, curling tip.
+            # The local cross section rolls about the tangent as it arches.
+            verts = []
+            for t in sections:
+                center = start + drift * t + d * reach * (0.27 * t + 0.73 * t * t)
+                center += UP * h * (t - bend * t**4)
+                tangent = drift + d * reach * (0.27 + 1.46 * t) + UP * h * (1 - 4 * bend * t**3)
+                normal = tangent.cross(side).normalized()
+                angle = roll * t**1.4
+                transverse = side * cos(angle) + normal * sin(angle)
+                ridge = normal * cos(angle) - side * sin(angle)
+                w = width * (0.13 + 0.88 * sin(max(0.0, t - 0.29) * tau / 1.42) ** 1.52)
+                if t == 1.0:
+                    verts.append(center)
+                    factors = (1.19,)
+                elif b.lod == 2:
+                    verts.extend((center - transverse * w, center + transverse * w))
+                else:
+                    verts.extend(
+                        (
+                            center - transverse * w,
+                            center + ridge * w * 0.19,
+                            center + transverse * w,
+                        )
+                    )
+                    factors = (0.84, 1.18, 0.92)
+                if detailed:
+                    for f in factors:
+                        pigments.extend(c * f * (0.58 + 0.61 * t) for c in tint)
+                        pigments.append(1.0)
+            b.mesh(verts, faces, leaf if detailed else tint)
+
+    if flowering:
+        stem = b.define("Botany.Rush.Stem", "#62803e", 0.71)
+        violet = [
+            b.define(f"Botany.Spike.{i}", c, 0.68)
+            for i, c in enumerate(("#514d89", "#756ab7", "#a59ac7"))
+        ]
+        for root, height in flowering:
+            _pickerel_spike(b, r, root, height, stem, violet)
+    obj = b.flush()
+    mesh = obj.data
+    mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
+    if detailed:
+        pigments.extend([1.0] * (len(mesh.vertices) * 4 - len(pigments)))
+        attr = mesh.color_attributes.new(name=leaf.name, type="BYTE_COLOR", domain="POINT")
+        attr.data.foreach_set("color", pigments)
+    mesh.update()
+    return obj
 
 
 def _sward(b, r):
@@ -808,7 +907,7 @@ def build(b, kind, seed=0):
     if kind == "sward":
         _sward(b, Random(seed))
     elif kind == "rushes":
-        _rushes(b, Random(seed))
+        return _rushes(b, Random(seed))
     elif kind == "treepit":
         treepit(b)
     elif kind in ("grass", "reed"):

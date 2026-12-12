@@ -209,8 +209,10 @@ walkway=clean(walkway.union(line([(-22,150),(1,146),(12,146)],3.2)).difference(c
 plan['shore']=[]
 for g in polys(geo(water)):
     plan['shore'].append(xyseq(g.exterior.coords))
-def surface(name,mat,g,z,bottom=None):
-    g=clean(g).simplify(.044,preserve_topology=True)
+def simplified(g):
+    return clean(g).simplify(.044,preserve_topology=True)
+def surface(name,mat,g,z,bottom=None,*,prepared=False):
+    if not prepared:g=simplified(g)
     if g.is_empty:return
     g=geo(g)
     coords=[];inds=[];sides=[];lookup={}
@@ -287,8 +289,47 @@ forecourt=forecourt.buffer(1.71).buffer(-1.71).difference(grove_bed).difference(
 garden_paths=garden_paths.union(forecourt)
 verge=box(-237,-314,245,-307).union(box(-205,-348,232,-343))
 foot_finish=garden_paths.union(apron).union(verge).difference(road_finish)
+# The oblique Y22 shot and the rotated aerial resolve separate islands along
+# the bend. Keep foot_finish as the original mask for the seeded campus-wide
+# scatter below. Only this court and its planted edges are redrawn.
+hall_setback=road_finish.intersection(box(-112,91,-50,234)).buffer(2.42)
+def rounded_bed(nodes,r):
+    return Poly(nodes).difference(hall_setback).buffer(-r).buffer(r,quad_segs=6)
+
+# A narrow border parallel to the west wall of the north court, with room
+# for pedestrians on the building side. Stop short of the bicycle stands.
+hall_border=rect(-63.13,201.07,2.95,32.7,-23.4)
+hall_border=hall_border.buffer(-.7).buffer(.7,quad_segs=5)
+hall_grove=rounded_bed([(-69.9,170.9),(-51.7,163.25),(-57.1,144.4),
+                        (-68.1,148.4),(-70.3,158.5)],1.35)
+# The broad northern lawn ends at the junction. Retain the diagonal path
+# to the bridge and the two openings on either side of the middle island.
+hall_lawn=rounded_bed([(-86.5,196.5),(-82.4,209.2),(-73.3,223.5),
+                       (-65.3,224.4),(-75.3,196.4),(-80.2,186.5),
+                       (-87.3,188.4)],2.1)
+hall_middle=rounded_bed([(-89.1,180.1),(-82.2,179.7),(-76.8,157.4),
+                         (-80.9,154.3)],1.1)
+hall_south=rounded_bed([(-78.1,145.5),(-71.4,142.3),(-63.6,125.9),
+                        (-61.8,110.1),(-67.2,107.6),(-71.8,125.9)],1.3)
+hall_dropoff=rounded_bed([(-90.2,132.25),(-88.1,140.1),(-83.4,131.1)],1.14)
+hall_islands=simplified(union([hall_border,hall_grove,hall_middle,hall_south,hall_dropoff]))
+# Align walks with both doors and smooth the narrow spurs left by the
+# automatic nearest-street connectors. Preserve clear, paved kerb margins.
+hall_paving=union([prefunction,grove_bed,rect(-46.1,167.95,2.8,5.3,-23.4),
+    Poly([(-89.7,183.7),(-83.2,183.5),(-76,178),(-64,161),(-73.9,147),(-81.6,147)]),
+    Poly([(-79,148),(-66,148),(-49,126),(-60.5,120),(-60.2,107),
+          (-69,105),(-76,124)]),
+    Poly([(-94,144.9),(-88.7,149.85),(-79,126.1),(-87.2,125.3),
+          (-93.2,135)]).buffer(-2.45).buffer(2.45)])
+hall_paving=hall_paving.difference(footprint.buffer(.1)).difference(road_finish.buffer(.5))
+# Simplifying after the cut can change distant paths as polygon starting
+# vertices move. Simplify first and reuse the same ring on paving and stone.
+court_finish=simplified(foot_finish).union(simplified(hall_paving)).difference(
+    hall_islands.union(simplified(hall_lawn)))
+hall_rims=hall_islands.buffer(.19,quad_segs=2).difference(hall_islands)
 surface('车行路','asphalt',road_finish,.074,-.025)
-surface('石材广场及步道','paving',foot_finish,.134,.008)
+surface('石材广场及步道','paving',court_finish,.134,.008,prepared=True)
+surface('仲弘楼 · 种植池压边石','kerb',hall_rims,.207,.118,prepared=True)
 surface('花池','grass',union(beds),.215,.01)
 surface('校徽下植被','grass',egg(1.8,-221,6.74),.342,.2)
 surface('路缘石','kerb',road_finish.buffer(.19).difference(road_finish).difference(box(-31,-280,35,-215))
@@ -619,6 +660,105 @@ for i in range(4700):
             prop(group if h==0 else 'shrub',u,v,rng.randrange(360),
                  rng.uniform(.68,1.42) if h==0 else rng.uniform(.59,1.09),-.005,1)
 print('Y22 groves',len(newtrees))
+# Clear only the replanted islands and the new paving. The neighbouring
+# gardens retain their seeded positions. Tree habits and sizes, seating and
+# waste bins are estimates. The aerial resolves beds, not individual species.
+def plant_zhonghong():
+    changed=hall_islands.union(hall_paving.difference(foot_finish)).buffer(.37)
+    replaced=prep(geo(changed))
+    plants={'camphor','sapling','ginkgo','plum','shrub','topiary','bamboo','grass'}
+    plan['props']=[p for p in plan['props']
+                   if p[0] not in plants or not replaced.contains(Point(*p[1:3]))]
+    extent=box(-116,100,-40,230)
+    ground=extent.difference(union([g.intersection(extent) for g in
+                                   (footprint,court_finish,water,road_finish)]))
+    rng.seed(220415)
+    for kind,anchors in (
+        # High canopies on the outer lawn, gaps at the mouths of the walks.
+        ('camphor',[(-81.7,193.2,1.07),(-78.7,201.2,1.21),(-81.1,207.4,.94),
+                    (-74.6,212.2,1.10),(-71.1,219.7,.88),(-104.5,146.6,1.04),
+                    (-109.6,151.7,1.13),(-101.9,163.1,.91)]),
+        # The middle grove runs back towards the glazed wing, leaving the
+        # entrance end low. Young supported trees line both curving verges.
+        ('camphor',[(-66.6,165.4,.87),(-60.4,161.9,.98),(-56.9,156.8,.76)]),
+        ('ginkgo',[(-85.4,177.1,.96),(-81.4,164.8,.91),(-73.3,140.1,.89),
+                   (-68.8,128.9,.81),(-64.7,116.8,.94),(-95.3,145.6,.83)]),
+        ('sapling',[(-83.1,171.2,1.26),(-79.1,159.1,1.22),(-71.3,134.6,1.14),
+                    (-66.4,122.6,1.25),(-64.0,112.2,1.03),(-67.2,157.8,1.03),
+                    (-62.4,154.2,1.25),(-58.6,149.3,1.06),(-77.5,216.4,1.09),
+                    (-75.8,206.3,1.17),(-99.7,154.3,1.13)]),
+        ('topiary',[(-67.4,151.2,.79),(-66.0,149.8,.61),(-62.5,149.2,.84),
+                    (-55.1,161.9,.71),(-83.1,189.6,.94),(-79.0,193.2,.72),
+                    (-87.9,134.3,.64),(-97.7,147.0,.85),(-105.9,144.7,.77)])
+    ):
+        for x,y,s in anchors:
+            assert ground.contains(Point(x,y)),(kind,x,y)
+            prop(kind,x,y,rng.randrange(360),s,0)
+    # A clipped border and intermittent supported trees along the west wall.
+    # Keep the roof and the long bays visible above this lower garden.
+    def wall(across,along):
+        return offset(-63.13,201.07,-23.4,across,along)
+    for i in range(17):
+        prop('hedge',*wall(-.63,(i-8)*1.85),66.6,.98,0)
+    for i in range(9):
+        prop('sapling' if i in (1,4,7) else 'topiary',*wall(.27,(i-4)*3.46),
+             rng.randrange(360),rng.uniform(.77,1.06),0)
+    # Small overlapping shrub groups, clipped against the actual planting
+    # edge. Leave breaks of open lawn between groups rather than isolated dots.
+    interior=prep(ground.buffer(-.72))
+    for nodes in [
+        [(-82,188.4),(-79.9,191),(-79.2,194.5),(-77.4,197.3)],
+        [(-78.8,205.7),(-75.6,208.8),(-74.1,214.2),(-71.2,216)],
+        [(-79.6,215.2),(-75.6,219),(-73.5,222.8)],
+        [(-86.8,178.6),(-83.9,177.6),(-82.6,174.8)],
+        [(-82.7,168.2),(-80.7,164.7),(-80.1,160.7)],
+        [(-73.6,141.9),(-72,137.8),(-71.8,135.6)],
+        [(-69.5,128.1),(-66.7,125.9),(-66.4,120.6)],
+        [(-65.3,115.0),(-63.7,112.1)],
+        [(-67.9,167.5),(-64.9,165.8),(-61.7,164.9),(-58.2,162.3)],
+        [(-60.6,163.3),(-57.8,161.3),(-55.5,157.9),(-57.3,153.9)],
+        [(-68.8,159.4),(-68.2,155.3),(-65.4,152.6),(-63.2,152.1)],
+        [(-63.3,149.9),(-60.4,148.2),(-58.2,148.1)],
+        [(-89.1,133.3),(-87.5,132.9),(-87.3,134.7),(-88.5,135.6)],
+        [(-99,166.6),(-99.2,161.5),(-97.1,157.5)],
+        [(-95.3,147.1),(-97.2,144.8),(-100.5,143.5),(-105,144.6)]
+    ]:
+        for x,y,a in along(Line(nodes),1.07):
+            for dy in (-.45,.45):
+                u,v=offset(x,y,a,rng.uniform(-.26,.26),dy+rng.uniform(-.24,.24))
+                if interior.contains(Point(u,v)):
+                    prop('shrub',u,v,rng.randrange(360),rng.uniform(.54,.89),0)
+    # Benches face the promenade, with their backs to the low border.
+    for d in (-10.5,-7.8,5.6,8.3):
+        prop('bench',*wall(-2.31,d),-113.4)
+    prop('bin',*wall(-2.31,11.4),-113.4)
+    prop('notice',*wall(-2.31,-13.9),-113.4,.91)
+    for x,y,a in [(-71.45,164.9,-90),(-71.49,162.1,-90),(-80.5,176.9,103.5)]:
+        prop('bench',x,y,a)
+    prop('bin',-71.54,159.2,-90)
+    prop('bin',-79.9,174.4,103.5)
+    # Short cycle stands at the lawn edges. Occupancy is illustrative.
+    # The carriageway itself remains clear for the vehicles in yibin_traffic.
+    for x,y,a,slots in [(-71,203,-109.6,'bb..s'),(-69.64,206.8,-109.6,'bs.bb'),
+                        (-91.6,142.9,-83,'.s.b.')]:
+        assert court_finish.contains(rect(x,y,4.05,2.5,a))
+        prop('rack',*offset(x,y,a,0,-.54),a)
+        for j,slot in enumerate(slots):
+            if slot=='.':continue
+            prop('bike' if slot=='b' else 'scooter',
+                 *offset(x,y,a,(j-2)*.72,rng.uniform(-.06,.06)),
+                 a+rng.uniform(-5,5),rng.uniform(.93,1.03),.14)
+    # Short slotted inlets against both kerbs, in the same material and
+    # scale as the metalwork at the lakeside landing. Positions inferred.
+    bend=fs[1240078037].intersection(box(-95,113,-65,175))
+    for x,y,a in along(bend,21.7,7):
+        for side in (-1,1):
+            u,v=offset(x,y,a,0,side*3.77)
+            if not road_finish.contains(rect(u,v,.82,.36,a)):continue
+            mark(u,v,.78,.33,a,'steel',.077)
+            for j in range(-4,5):
+                mark(*offset(u,v,a,.078*j),.042,.257,a,'frame',.081)
+plant_zhonghong()
 # Roads meet at two short links. Their independent spacing schedules
 # otherwise put two luminaires on the same pad. Reconcile only after
 # generating all seeded placements, with the main street taking priority.

@@ -108,12 +108,35 @@ def glass(m):
     if hasattr(m,'surface_render_method'):m.surface_render_method='DITHERED'
 
 
+def pane_mask(layer):
+    """First-surface coverage for the mist pass. Never used for colour."""
+    name='YB glazing'
+    if not layer.aovs.get(name):
+        mask=layer.aovs.add()
+        mask.name=name
+        mask.type='VALUE'
+    for m in bpy.data.materials:
+        if not m.node_tree or not m.name.startswith(('glass','room_lobby_pane','room_lobby_door',
+                                                     'yb_cornercoat','yb_glasscap','lake_screen')):
+            continue
+        nt=m.node_tree
+        if any(n.bl_idname=='ShaderNodeOutputAOV' and n.aov_name==name for n in nt.nodes):
+            continue
+        write=nt.nodes.new('ShaderNodeOutputAOV')
+        write.aov_name=name
+        write.label='幕墙表面覆盖率'
+        write.location=(680,-680)
+        write.inputs['Value'].default_value=1.
+    return name
+
+
 def optics(scene):
     """Per-pixel lens effects. Mist uses the actual antialiased camera distance."""
     if not hasattr(scene,'compositing_node_group'):return
     sc=scene
     sc.view_layers[0].use_pass_mist=True
     sc.view_layers[0].pass_alpha_threshold=.01
+    mask=pane_mask(sc.view_layers[0])
     world=sc.world
     world.mist_settings.start=5.
     world.mist_settings.depth=2350.
@@ -147,7 +170,15 @@ def optics(scene):
     delta=calc('MAXIMUM',delta,-12./2350,-916,-464)
     delta=calc('MINIMUM',delta,12./2350,-716,-461)
     held=calc('ADD',render.outputs['Mist'],delta,-1095,-703)
-    neg=calc('MULTIPLY',held,-1.23,-1050,-175)
+    # Transparent paths can end at any distance behind the pane. They
+    # carry noisy coverage even after the beauty image is denoised.
+    # Smooth only their *distance*, never reflections or raw image data.
+    amount=calc('MULTIPLY',render.outputs[mask],3.,-1010,-939)
+    amount=calc('MINIMUM',amount,1.,-831,-937)
+    change=calc('SUBTRACT',blur.outputs[0],held,-652,-770)
+    change=calc('MULTIPLY',change,amount,-474,-762)
+    optical=calc('ADD',held,change,-277,-725)
+    neg=calc('MULTIPLY',optical,-1.23,-1050,-175)
     falloff=calc('POWER',2.7182818,neg,-868,-162)
     depth=calc('SUBTRACT',1.,falloff,-650,-130)
     density=calc('MULTIPLY',depth,.27,-424,-96)

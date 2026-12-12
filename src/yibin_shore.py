@@ -1,11 +1,34 @@
 """Metric bank profiles shared by the lake planting and stone meshes."""
-from math import cos, floor, hypot, pi, sin, tau
+from math import cos, floor, hypot, pi, radians, sin, tau
 from random import Random
 
 # The inferred submerged planting ledge is 11 cm below the waterline.
 # Its outside face returns to the lake bed at -3.15 m.
 LEDGE = -1.69
 ROOT = LEDGE - .045
+
+
+def stair_returns(b, plan):
+    """Continue the quay down both sides of the activity-centre excavation.
+
+    The two ends of the coping meet the stair at different setbacks. Read
+    each intersection from the actual sandstone edge. Keep the returns clear
+    of the stair treads and embed the ends into the existing retaining wall.
+    """
+    x,y,yaw = next(q['pose'] for q in plan['buildings'] if q['kind']=='activity')
+    angle = radians(yaw)
+    c,s = cos(angle),sin(angle)
+    bank = next(q for q in plan['surfaces'] if q['mat']=='sandstone')
+    for sign in (-1,1):
+        # The stair cut runs from 33 to 44 m out, 25.6 m wide at u = -18.
+        side = -18+sign*12.8
+        end = min((a-x)*s-(d-y)*c for a,d in bank['v']
+                  if abs((a-x)*c+(d-y)*s-side)<.01 and 33<(a-x)*s-(d-y)*c<44)
+        start,end = 32.96,end+.07
+        u,v = side+sign*.222,(start+end)*.5
+        low,high = bank['bottom']+.02,bank['z']-.008
+        b.box((x+u*c+v*s,y+u*s-v*c,(low+high)*.5),
+              (.46,end-start,high-low),'sandstone',angle)
 
 
 class Bank:

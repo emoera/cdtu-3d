@@ -4,10 +4,11 @@
 """
 from collections import Counter
 import json
-from math import cos, sin, tau
+from math import cos, radians, sin, tau
 from pathlib import Path
 import sys
 
+from mathutils import Euler, Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,7 +17,8 @@ from campuskit import Kit
 import yibin_facades as facades
 from yibin_environment import _group_planting, _shore_stones
 from yibin_life import _stairs, _wateredge
-from yibin_shore import Bank
+from yibin_shore import Bank, stair_returns
+from yibin_camera import pose
 
 
 def elevation(mesh, x, y):
@@ -49,11 +51,46 @@ def check_seats(plan, lod):
         assert abs(elevation(seats,x,y)-z) < .011, (lod,name,x,y,z)
 
 
+def check_stair_cut(plan):
+    """Test the original leak and the corresponding view across the pit."""
+    stage = next(p for p in plan['buildings'] if p['kind']=='activity')
+    x,y,yaw = stage['pose']
+    w,d,_ = stage['size']
+    stair = Kit(lod=1)
+    facades._water_stairs(facades._Wall(stair,w,d/2))
+    local = Matrix.Translation((x,y,.134)) @ Matrix.Rotation(radians(yaw),4,'Z')
+    site = Kit()
+    site.mesh([local @ Vector(v) for v in stair.v],stair.f,'stone')
+    for patch in plan['surfaces']:
+        if patch['mat'] not in ('sandstone','grass','water','concrete'):
+            continue
+        top = [(u,v,patch['z']) for u,v in patch['v']]
+        site.mesh(top,patch['f'],patch['mat'])
+        for ring in patch['rings']:
+            for i,j in zip(ring,ring[1:]):
+                site.face([top[i],top[j],(*patch['v'][j],patch['bottom']),
+                           (*patch['v'][i],patch['bottom'])],patch['mat'])
+    stair_returns(site,plan)
+    mesh = BVHTree.FromPolygons(site.v,site.f)
+    pos,angle,lens = pose(1171)
+    mirror = local @ Matrix.Translation((-36,0,0)) @ Matrix.Diagonal((-1,1,1,1)) @ local.inverted()
+    for view in (Matrix.Identity(4),mirror):
+        origin = view @ Vector(pos)
+        axes = view.to_3x3() @ Euler(angle).to_matrix()
+        for i in range(976,1009):
+            for j in range(524,548):
+                ray = axes @ Vector(((i+.5-720)/40,(405-j-.5)/40,-lens))
+                hit = mesh.ray_cast(origin,ray.normalized(),90)[0]
+                assert hit is not None, ('open stair cut',tuple(origin),i,j)
+    print('Stair cut, two views',2*33*24,'rays')
+
+
 def check_shore(plan):
     def surface(name):
         s = next(s for s in plan['surfaces'] if s['mat'] == name)
         return BVHTree.FromPolygons([(x,y,s['z']) for x,y in s['v']],s['f'])
 
+    check_stair_cut(plan)
     water, dry = surface('water'), surface('grass')
     shelf = Kit()
     bank = Bank(plan)

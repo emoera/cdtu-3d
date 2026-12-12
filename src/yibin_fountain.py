@@ -54,12 +54,73 @@ def _burst(col,level,z0,sites,y,place):
         h.driver_add('value').driver.expression=f'4*{f}*(1-{f})'
 
 
+def _flight(col,level,x,y,z0,paths,place):
+    """Emit spray along true parabolas in metres at 24 frames per second.
+
+    Each group has a distinct flight duration and phase. For a drop whose
+    position is P(t) = P0 + V t + A t², interpolate from a submerged start
+    to a submerged end with one shape key, and add the parabolic deviation
+    with a second key. Neither endpoint is visible at the loop seam.
+    """
+    rng=Random(85173+y)
+    packet_count=38 if not level else 31
+    for j in range(packet_count):
+        b=Kit('博翠湖 · 飞行水滴',col,lod=level,uv=False)
+        # One asynchronous packet per split jet. A low-discrepancy start
+        # distributes the crest times without synchronising the three heads.
+        yaw=(.61803398875*j+y*.031)%1
+        phase=(j/packet_count+y*.01637+rng.uniform(-.38,.38)/packet_count)%1
+        v0=4.27+1.73*yaw
+        flight=2*v0/9.81
+        lead=.043
+        dt=flight+2*lead
+        start=-lead
+        travel=[];arch=[]
+        for k,(a,run) in enumerate(paths):
+            if rng.random()<.088:continue
+            a+=rng.uniform(-.024,.024)
+            run*=rng.uniform(.926,1.079)
+            vx,vy=run*cos(a)/flight,run*sin(a)/flight
+            rad=rng.triangular(.005,.024,.012)
+            swirl=rng.uniform(-.08,.11)
+            ax,ay=.17+swirl,.074-.5*swirl
+            u=x+.21*cos(a)+vx*start+ax*start*start
+            v=y+.21*sin(a)+vy*start+ay*start*start
+            w=z0+v0*start-4.905*start*start
+            before=len(b.v)
+            # The droplet trail rotates with its velocity as it passes
+            # through the apex. Only a fraction of a frame is integrated.
+            tail=rng.uniform(.003,.010)
+            b.rod((u,v,w),(u+tail*vx,v+tail*vy,w+tail*(v0-9.81*start)),
+                  rad,'yb_foam' if k%4 else 'yb_spray',3,r2=rad*.56)
+            count=len(b.v)-before
+            for i in range(count):
+                extra=tail if i>=count//2 else 0.
+                travel.append(((vx+ax*(flight+2*extra))*dt,
+                               (vy+ay*(flight+2*extra))*dt,-9.81*dt*extra))
+                arch.append((-ax*dt*dt/4,-ay*dt*dt/4,4.905*dt*dt/4))
+        obj=b.flush()
+        place(obj)
+        obj.shape_key_add(name='Basis')
+        v=obj.shape_key_add(name='水滴 · 飞行方向')
+        h=obj.shape_key_add(name='水滴 · 重力和横风')
+        for k,(speed,bend) in enumerate(zip(travel,arch)):
+            for axis in range(3):
+                v.data[k].co[axis]+=speed[axis]
+                h.data[k].co[axis]+=bend[axis]
+        t=f'(((frame-1)/{24*dt:.9f}+{phase:.9f})%1.0)'
+        v.driver_add('value').driver.expression=t
+        h.driver_add('value').driver.expression=f'4*{t}*(1-{t})'
+        obj['cycle_s']=dt
+        obj['starting_phase']=phase
+
+
 def build(plan,col,level):
     white=material('yb_foam','#dee3dd',.39,.08)
     blue=material('yb_spray','#a2bfc4',.17,.38)
     material('yb_water_ring','#739591',.29,.26)
     for x,y in AERATORS:
-        sites=[]
+        sites=[];paths=[]
         b=Kit('博翠湖 · 曝气水花',col,lod=level)
         rng=Random(y+1913)
         z0=-1.58
@@ -87,16 +148,14 @@ def build(plan,col,level):
                       (white if j%4 else blue),4,r2=.011-.002*k)
             if level==2:continue
             sites.append(pos(1.)[:2])
-            for k in range(39 if level==0 else 29):
-                t=rng.uniform(.13,1.)
-                px,py,pz=pos(t,rng.uniform(-.08,.11))
-                s=rng.uniform(.006,.023)
-                b.rod((px,py,pz),(px+.016*cos(a),py+.016*sin(a),pz+.029*(1-2*t)),s,
-                      white if k%4 else blue,3,r2=s*.55)
+            paths.append((a,r))
+            # Keep the existing distribution of the short unbroken jets.
+            for _ in range(3*(39 if level==0 else 29)):rng.random()
         obj=b.flush()
         place(obj)
         if level!=2:
             _burst(col,level,z0,sites,y,place)
+            _flight(col,level,x,y,z0,paths,place)
             # Continuous, non-rigid vibration of the water sheet. Stable
             # topology and deterministic positions also support motion blur.
             obj.shape_key_add(name='Basis')
@@ -106,7 +165,7 @@ def build(plan,col,level):
                     p=vertex.co;h=max(0,p.z-z0)
                     u=(p.x-x)*7+(p.y-y)*3.25+i*3.13
                     if h>.11:
-                        p.z+=h*.108*sin(u+i*3.5)+.033*cos(h*9+u)
+                        p.z+=h*.041*sin(u+i*3.5)+.012*cos(h*9+u)
                         p.x+=h*.04*cos(u+i*2.1)
                         p.y+=h*.037*sin(h*12+u)
                 key.value=.5

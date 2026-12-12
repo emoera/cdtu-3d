@@ -41,8 +41,14 @@ def tests(source, out, offset=79, prefix='Yibin'):
         dest = target / folder
         dest.mkdir()
         clip = dest / 'A.mp4'
+        sequence = prefix+'-%04d.png'
+        if source.is_dir() and not (source/(sequence % first)).is_file():
+            if (source/('YB-%04d.jpg' % first)).is_file():
+                sequence='YB-%04d.jpg'
+            else:
+                raise FileNotFoundError(f'No frame for {first} in {source}')
         inputs = (['-framerate', '24', '-start_number', str(first),
-                   '-i', str(source / (prefix+'-%04d.png'))] if source.is_dir()
+                   '-i', str(source / sequence)] if source.is_dir()
                   else ['-ss', str((first-1)/24), '-i', str(source)])
         run(['ffmpeg','-nostdin','-v','error',*inputs, '-map_metadata','-1',
              '-frames:v','24','-an','-pix_fmt','yuv420p','-colorspace','bt709',

@@ -7,6 +7,8 @@ The second command alone renders the opening three frames. To continue, omit
 --end and retain the scene and settings. Choose a fresh output directory on
 the first run. Re-running the same command resumes after a crash. Chunk size
 and CPU thread count may change. Each worker exits before the next starts.
+Use --review 1 8 7 4 6 2 3 5 to do one second from each take before rendering
+the full sequence. Omit --review on resume to complete the same frameset.
 """
 
 import argparse
@@ -97,6 +99,17 @@ def aside(f):
     f.rename(moved)
 
 
+def groups(args):
+    if args.review:
+        for shot in args.review:
+            first = (shot - 1)*SHOT + 79
+            for start in range(first, first + 24, args.chunk):
+                yield range(start, min(start + args.chunk, first + 24))
+    else:
+        for start in range(args.start, args.end + 1, args.chunk):
+            yield range(start, min(start + args.chunk, args.end + 1))
+
+
 def run(args, lock):
     out = args.out
     frames, work = out / 'frames', out / 'pending'
@@ -143,8 +156,7 @@ def run(args, lock):
                 return True
         return False
 
-    for first in range(args.start, args.end + 1, args.chunk):
-        numbers = range(first, min(first + args.chunk, args.end + 1))
+    for numbers in groups(args):
         missing = [n for n in numbers if not ready(n)]
         if not missing:
             continue
@@ -163,7 +175,7 @@ def run(args, lock):
             raise RuntimeError(f'Blender exit {job.returncode}, missing {failed}. Rerun to resume.')
         print(f'CDTU | verified through {numbers[-1]}', flush=True)
 
-    if args.start == 1 and args.end == LENGTH and not args.skip_encode:
+    if not args.review and args.start == 1 and args.end == LENGTH and not args.skip_encode:
         partial = movie.with_suffix('.partial.mp4')
         if partial.exists():
             aside(partial)
@@ -183,7 +195,11 @@ def main():
     parser.add_argument('--start', type=int, default=1)
     parser.add_argument('--end', type=int, default=LENGTH)
     parser.add_argument('--skip-encode', action='store_true')
+    parser.add_argument('--review', type=int, choices=range(1, 9), nargs='+',
+                        help='Render 24 central frames from each requested shot, in order.')
     args = parser.parse_args()
+    if args.review and (args.start != 1 or args.end != LENGTH or len(set(args.review)) != len(args.review)):
+        parser.error('Use each shot once and omit --start/--end for --review.')
     if not 1 <= args.start <= args.end <= LENGTH or min(args.chunk, args.samples, args.threads) < 1:
         parser.error('Require 1 <= start <= end <= 1440 and positive chunk, samples and threads.')
     for tool in ('ffmpeg', 'ffprobe', args.blender):

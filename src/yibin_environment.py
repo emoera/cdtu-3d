@@ -2,7 +2,7 @@
 from math import sin,cos,pi,tau,atan2,hypot,radians
 from random import Random
 from campuskit import material,Kit
-from yibin_shore import Bank, ROOT, boulder
+from yibin_shore import Bank, ROOT, boulder, stair_returns
 
 def _group_planting(plan):
     """Vary the existing survey placements without losing path clearances.
@@ -405,6 +405,9 @@ def surfaces(plan,col,level):
         delta *= 1. - .87 * shelves
         delta[::res, ::res] = 0.0
         heights += delta
+    import yibin_southwest
+
+    yibin_southwest.terrace(heights, forest, soil, slope)
     heights -= 0.112
     v = np.stack((i * step - 3000, j * step - 3000, heights), axis=-1)
     a = (i + j * n)[1:, 1:][~cut]
@@ -420,6 +423,7 @@ def surfaces(plan,col,level):
     else:
         attributes = np.stack((forest, soil, slope, edge), axis=-1)
     terrain_object("宜宾 · 远山与地形 GLO-30", v, f, attributes)
+    yibin_southwest.build(col, level, heights, forest, terrain_object)
     if level != 2:
 
         yibin_ridge.ledges(heights, edge, terrain_object, level)
@@ -693,6 +697,9 @@ def axis(plan,col,level):
             arc(6.1+j*.97,6.9+j*.97,.417+.31*j,.48+.31*j,a,c,'wood')
     arc(5.62,6.04,-2.4,-.67,-pi/2,pi/2,'stone')
     o=b.flush();o.location=(*plan['origin'],0);o.rotation_euler.z=radians(plan['yaw'])
+    b = Kit('博翠湖 · 台阶挡墙',col,lod=level)
+    stair_returns(b,plan)
+    b.flush()
     # A submerged soil ledge supports the marginal plants and riprap.
     bank = Bank(plan)
     b = Kit('博翠湖 · 种植浅滩',col,lod=level)
@@ -722,5 +729,17 @@ def _shore_stones(b, bank):
                 height = .23+radius*rng.uniform(.50,1.02)+.13*sin(a*.48)
                 # Vary submergence and move the centre out of the wall.
                 offset = radius*(.49+.28*cos(c*1.7+a*.7))
+                # The long straight bank beyond the activity-centre stairs
+                # has isolated outcrops with lower rubble and open intervals.
+                if -90<a<-86 and 121.2<c<159.6:
+                    gaps = ((123.7,1.2),(129.4,2.1),(135.6,1.37),
+                            (139.1,.84),(144.9,1.65),(153.7,2.53),(158.6,.85))
+                    fringe = min(abs(c-centre)/width for centre,width in gaps)
+                    if fringe > 1.39:
+                        continue
+                    variation = Random(round(c*21904))
+                    radius *= max(.52,1.39-.61*fringe)
+                    height = .215+radius*variation.uniform(.36,1.04)
+                    offset = variation.uniform(.13,1.25)
                 px,py = bank.seat(a+nx*offset,c+ny*offset,.09)
                 boulder(b,px,py,radius,height,'sandstone')
