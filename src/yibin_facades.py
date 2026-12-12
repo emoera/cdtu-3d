@@ -181,7 +181,39 @@ def _ring(b, w, d, hole, bottom, top, material, passage=0.):
             b.box((0,y,z),(ix,(d-iy)/2,h),material)
 
 
-def _gallery(b, hole, level, floors, gallery, gap):
+def _zhonghong_lights(f, z, level):
+    """Top gallery of the north wing, looking into the open light well.
+
+    Y22 at 2.50–3.15 s shows eleven narrow dark lights and pale piers
+    on the +X wall. The reverse shot at 1.95 s suggests a similar rhythm
+    opposite. The sill, reveal and precise transom heights are estimates.
+    """
+    bays = 11
+    pitch = f.length/bays
+    width = pitch*.39
+    sill, head = z+.94, z+level-.39
+    mid, height = (sill+head)/2, head-sill
+    # The perpendicular corner posts project .41/2 - .17 into the well.
+    end = f.length/2-.035
+    f.box(0,-.11,z+.47,2*end,.23,.94,'cdtuf_panel')
+    f.box(0,-.11,head+.09,2*end,.23,.18,'cdtuf_panel')
+    left = -end
+    for u in _centers(f.length,bays):
+        right = u-width/2
+        f.box((left+right)/2,-.11,mid,right-left,.23,height,'cdtuf_panel')
+        left = u+width/2
+        f.sheet(u,-.103,mid,width,height,'glass_dark' if f.lod==2 else rooms.glass(4))
+        clear = width-.084 if f.lod<2 else width
+        f.box(u,-.073,head-.44,clear,.078,.054,'room_flash')
+        if f.lod<2:
+            for s in (-1,1):
+                f.box(u+s*(width-.042)/2,-.073,mid,.042,.084,height,'room_gasket')
+                f.box(u,-.073,mid+s*(height-.052)/2,clear,.084,.052,'room_gasket')
+            f.box(u,-.059,sill,width+.038,.219,.034,'room_flash')
+    f.box((left+end)/2,-.11,mid,end-left,.23,height,'cdtuf_panel')
+
+
+def _gallery(b, hole, level, floors, gallery, gap, *, north_court=False):
     """Inner walkways project from the backing. Their railings face inward."""
     ix, iy = hole
     b.box((0,0,.026),(ix+2*gallery,iy+2*gallery,.052),'paving')
@@ -192,6 +224,8 @@ def _gallery(b, hole, level, floors, gallery, gap):
         # Turn each court face inward about the origin.
         f.r = -f.r
         span = f.length
+        enclosed = north_court and k in (1,3)
+        post_height = level*(floors-1 if enclosed else floors)
         segments = max(2, round(span/4.3))
         if gap and k==2 and not segments%2:
             segments += 1
@@ -199,10 +233,12 @@ def _gallery(b, hole, level, floors, gallery, gap):
             u = (j/segments-.5)*span
             if k%2 and j in (0,segments):
                 continue
-            f.box(u,-.17,level*floors/2,.38,.41,level*floors,'plaster')
+            f.box(u,-.17,post_height/2,.38,.41,post_height,'plaster')
         for i in range(floors):
             z = i*level
-            if i:
+            if enclosed and i==floors-1:
+                _zhonghong_lights(f,z,level)
+            elif i:
                 f.box(0,-.021,z+1.06,span,.076,.064,'frame')
                 f.box(0,-.024,z+.16,span,.098,.16,'concrete')
                 if f.lod<2:
@@ -1158,7 +1194,8 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
                 sides[0].box(sign*(gap+.16)*.5,-(ground+lower_core)*.5,pitch*.5,
                              .161,lower_core-ground+.095,pitch,'room_paint')
     if hole:
-        _gallery(b,hole,pitch,floors,gallery,gap)
+        north = kind=='waterside' and (w,d)==(42.4,36.5) and hole==(13,13) and floors==4
+        _gallery(b,hole,pitch,floors,gallery,gap,north_court=north)
     for i,f in enumerate(sides):
         rng = Random(f'{seed}|{i}')
         if kind=='office' and (w,d,h)==yibin_court.SIZE and floors==2 and i==3:
