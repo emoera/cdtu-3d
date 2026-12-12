@@ -6,13 +6,30 @@ const CELL = 12;
 const RADIUS = .31;
 const STRIDE = .18;
 const EYE = 1.65;
+const STEP = .20; // The tallest riser is 17.2 cm. A stride spans at most one.
+const ROOM_CELL = 2; // Keep indoor geometry out of the coarser outdoor grid.
+const GALLERY = 19.8 + RADIUS; // Outer edge of the upper slabs in yibin_atrium.py.
+const outside = (a,b,c) => Math.min(a,b,c)>GALLERY || Math.max(a,b,c)< -GALLERY;
 const key = (i, j) => i * 4096 + j;
-const cell = v => Math.floor(v / CELL);
+const cell = (v, size = CELL) => Math.floor(v / size);
 
 function nearEdge(x, z, a, b, r) {
   const dx = b.x - a.x, dz = b.z - a.z;
   const t = Math.min(1, Math.max(0, ((x-a.x)*dx + (z-a.z)*dz) / (dx*dx + dz*dz || 1)));
   return (x-a.x-dx*t)**2 + (z-a.z-dz*t)**2 < r*r;
+}
+
+// Vertical faces can still block the walker at their edges. For sloping
+// surfaces, return the height at the point, including a narrow edge margin.
+function contact(t, x, z) {
+  if (x<t.minX || x>t.maxX || z<t.minZ || z>t.maxZ) return null;
+  const { a,b,c,det,margin } = t;
+  const u = ((x-a.x)*(c.z-a.z) - (z-a.z)*(c.x-a.x)) / det;
+  const v = ((b.x-a.x)*(z-a.z) - (b.z-a.z)*(x-a.x)) / det;
+  const inside = Math.abs(det)>1e-8 && u>=-1e-6 && v>=-1e-6 && u+v<=1.000001;
+  if (!inside && !(margin && (nearEdge(x,z,a,b,margin) ||
+      nearEdge(x,z,b,c,margin) || nearEdge(x,z,c,a,margin)))) return null;
+  return { inside, y: Math.abs(det)>1e-8 ? a.y + u*(b.y-a.y) + v*(c.y-a.y) : null };
 }
 
 export class WalkSurface {
@@ -21,7 +38,18 @@ export class WalkSurface {
     this.footings = 0;
     this.water = false;
     this.deck = null;
+    this.library = null;
     source.updateMatrixWorld(true);
+    // Only an export with the new lobby floor can open this route. Older
+    // models with a solid core keep the original conservative boundary.
+    source.traverse(obj => {
+      if (this.library || !obj.isMesh || !/^lib_grey(?:[._]\d+)?$/.test(obj.material.name)) return;
+      if (!/图书馆/.test(obj.name + ' ' + obj.parent?.name)) return;
+      const world = obj.matrixWorld.clone();
+      this.library = {
+        world, inverse: world.clone().invert(), cells: new Map(), base: Infinity,
+      };
+    });
     source.traverse(obj => {
       if (!obj.isMesh) return;
       // Multi-material glTF meshes are split into unnamed or numbered children.
@@ -41,6 +69,15 @@ export class WalkSurface {
       } else if (/博翠湖.*双池/.test(name) && material === 'water') {
         this.water = true;
         type = 'water';
+      } else if (this.library && /图书馆/.test(name) && !/屋面|校园生活/.test(name)) {
+        if (/勒脚/.test(name)) {
+          this.footings++;
+          type = 'library';
+        } else {
+          // The same stone occurs on both the podium and the stairwell walls.
+          if (material === 'yb_sand') this.addMesh(obj, 'library');
+          type = /^(lib_grey|lib_white|lib_step)$/.test(material) ? 'floor' : 'room';
+        }
       } else if (/勒脚/.test(name)) {
         this.footings++;
         type = 'footing';
@@ -63,44 +100,88 @@ export class WalkSurface {
     const { attributes: { position }, index } = obj.geometry;
     const points = Array.from({ length: position.count }, (_, i) =>
       new Vector3().fromBufferAttribute(position, i).applyMatrix4(obj.matrixWorld));
-    const point = i => points[index ? index.getX(i) : i];
-    // The skirt is inset 30 cm from each wall in tools/build.py.
-    const margin = type === 'footing' ? RADIUS + .30 : type === 'ground' || type === 'deck' ? 0 : RADIUS;
+    const vertex = i => index ? index.getX(i) : i;
+    const indoor = type === 'floor' || type === 'room';
+    const cells = indoor ? this.library.cells : this.cells;
+    const size = indoor ? ROOM_CELL : CELL;
+    const limit = cell(720,size);
+    // The skirt is inset 30 cm. Floor tiles can have 4 mm joints.
+    const margin = type === 'footing' ? RADIUS + .30 : type === 'floor' ? .004 :
+      type === 'ground' || type === 'deck' ? 0 : RADIUS;
     for (let i = 0; i < (index?.count ?? points.length); i += 3) {
-      const a = point(i), b = point(i+1), c = point(i+2);
+      const p = vertex(i), q = vertex(i+1), r = vertex(i+2);
+      const a = points[p], b = points[q], c = points[r];
       const det = (b.x-a.x)*(c.z-a.z) - (c.x-a.x)*(b.z-a.z);
-      if (type === 'podium' && Math.max(a.y,b.y,c.y) > .50) continue;
-      if (type === 'wall') {
+      const minY = Math.min(a.y,b.y,c.y), maxY = Math.max(a.y,b.y,c.y);
+      if ((type === 'podium' || type === 'library') && maxY > .50) continue;
+      if (type === 'room') {
+        // Exterior window bays above the lobby cannot touch any gallery.
+        if (maxY < .44) continue;
+        if (minY>2.3 && (outside(position.getX(p),position.getX(q),position.getX(r)) ||
+                         outside(position.getZ(p),position.getZ(q),position.getZ(r)))) continue;
+      } else if (type === 'wall') {
         // Leave clear space under elevated corridors and between gate piers.
-        if (Math.min(a.y,b.y,c.y) > 1.85 || Math.max(a.y,b.y,c.y) < .44) continue;
+        if (minY > 1.85 || maxY < .44) continue;
       } else if (det > -1e-8) continue; // top faces only in right-handed, Y-up coordinates
       const minX = Math.min(a.x,b.x,c.x)-margin, maxX = Math.max(a.x,b.x,c.x)+margin;
       const minZ = Math.min(a.z,b.z,c.z)-margin, maxZ = Math.max(a.z,b.z,c.z)+margin;
-      const tri = { a, b, c, det, type, margin, minX, maxX, minZ, maxZ };
+      const tri = { a, b, c, det, type, margin, minX, maxX, minZ, maxZ, minY, maxY };
+      if (type === 'floor') this.library.base = Math.min(this.library.base,minY);
       // Cap cell range at the campus and adjoining streets. The surrounding
       // terrain still uses the original raycast fallback beyond the pavement.
-      for (let u = Math.max(-60,cell(minX)); u <= Math.min(60,cell(maxX)); u++) {
-        for (let v = Math.max(-60,cell(minZ)); v <= Math.min(60,cell(maxZ)); v++) {
+      for (let u = Math.max(-limit,cell(minX,size)); u <= Math.min(limit,cell(maxX,size)); u++) {
+        for (let v = Math.max(-limit,cell(minZ,size)); v <= Math.min(limit,cell(maxZ,size)); v++) {
           const id = key(u,v);
-          if (!this.cells.has(id)) this.cells.set(id, []);
-          this.cells.get(id).push(tri);
+          if (!cells.has(id)) cells.set(id, []);
+          cells.get(id).push(tri);
         }
       }
     }
   }
 
-  sample(x, z, protect = true) {
-    let y = -Infinity, water = false, crossing = false, blocked = '';
+  libraryFloor(room, x, z, eyeY) {
+    // The short threshold on the positive Z side joins the entrance floor
+    // to the pavement. Elsewhere the solid footing ends only above real slabs.
+    const local = new Vector3(x,0,z).applyMatrix4(this.library.inverse);
+    if (local.z>27.3) {
+      if (local.z>=30.1 || Math.abs(local.x-3)>=.78) return -Infinity;
+      const grade = Math.min(1, (30.1-local.z)/2.2);
+      return this.library.world.elements[13] + .21*grade;
+    }
+    // A gallery, a tread and the lobby can share a horizontal position.
+    // Select the highest face in reach from the previous foot height.
+    const ceiling = Math.max(this.library.base,(eyeY ?? EYE)-EYE) + STEP;
+    let floor = -Infinity;
+    for (const t of room) {
+      if (t.type === 'floor' && t.maxY<=ceiling && t.maxY>floor && contact(t,x,z)) floor = t.maxY;
+    }
+    return floor;
+  }
+
+  sample(x, z, protect = true, eyeY) {
+    const room = this.library?.cells.get(key(cell(x,ROOM_CELL),cell(z,ROOM_CELL)));
+    let y = room ? this.libraryFloor(room,x,z,eyeY) : -Infinity;
+    let water = false, crossing = false, blocked = '';
+    const indoor = Number.isFinite(y);
+    if (indoor && protect) {
+      for (const t of room) {
+        if (t.type !== 'room' || t.minY>y+1.85 || t.maxY<y+STEP) continue;
+        const hit = contact(t,x,z);
+        if (!hit) continue;
+        // The inclined back of a return flight spans the entire flight's
+        // height but stays below the treads. Vertical walls use their full span.
+        if (hit.y!==null && (hit.y<y+STEP || hit.y>y+1.85)) continue;
+        blocked = '建筑边界';
+        break;
+      }
+    }
     for (const t of this.cells.get(key(cell(x),cell(z))) ?? []) {
-      if (x<t.minX || x>t.maxX || z<t.minZ || z>t.maxZ) continue;
-      const { a,b,c,det,type,margin } = t;
-      const u = ((x-a.x)*(c.z-a.z) - (z-a.z)*(c.x-a.x)) / det;
-      const v = ((b.x-a.x)*(z-a.z) - (b.z-a.z)*(x-a.x)) / det;
-      const inside = Math.abs(det)>1e-8 && u>=-1e-6 && v>=-1e-6 && u+v<=1.000001;
-      if (!inside && !(margin && (nearEdge(x,z,a,b,margin) ||
-          nearEdge(x,z,b,c,margin) || nearEdge(x,z,c,a,margin)))) continue;
+      if (indoor && t.type === 'library') continue;
+      const hit = contact(t,x,z);
+      if (!hit) continue;
+      const { type } = t;
       if (type === 'ground' || type === 'deck' || type === 'water') {
-        if (inside) y = Math.max(y, a.y + u*(b.y-a.y) + v*(c.y-a.y));
+        if (hit.inside && !indoor) y = Math.max(y, hit.y);
         if (type === 'water') water = true;
         if (type === 'deck') crossing = true;
       } else if (protect) blocked = '建筑边界';
@@ -111,46 +192,68 @@ export class WalkSurface {
         if (Math.abs(local.z) > this.deck.side) blocked = '桥栏';
       } else if (water) blocked = '湖岸';
     }
-    return { x, z, y: Number.isFinite(y) ? y + EYE : null, blocked, crossing };
+    return { x, z, y: Number.isFinite(y) ? y + EYE : null, blocked, crossing, indoor };
   }
 
   // Re-enabling protection inside a wall or over water should never trap the user.
-  land(x,z) {
-    const current = this.sample(x,z);
+  land(x,z,eyeY) {
+    const current = this.sample(x,z,true,eyeY);
     if (!current.blocked) return current;
+    let fallback = null;
     for (let r = .5; r <= 75; r += r < 8 ? .5 : 1) {
       const n = Math.ceil(Math.PI * r * 2);
       for (let i = 0; i < n; i++) {
         const a = i * Math.PI * 2 / n;
-        const p = this.sample(x+r*Math.cos(a), z+r*Math.sin(a));
-        if (!p.blocked && p.y !== null) return p;
+        const p = this.sample(x+r*Math.cos(a), z+r*Math.sin(a),true,eyeY);
+        if (p.blocked || p.y === null) continue;
+        // At a gallery rail one side leads to the lobby far below. Try to
+        // stay on this floor before settling for a different level.
+        if (!current.indoor || Math.abs(p.y-current.y)<=STEP) return p;
+        fallback ??= p;
       }
+      if (fallback && r>=2) return fallback;
     }
     return null;
   }
 
-  move(x, z, dx, dz, protect) {
-    if (!protect) return this.sample(x+dx,z+dz,false);
+  move(x, z, dx, dz, protect = true, eyeY) {
+    if (!protect) return this.sample(x+dx,z+dz,false,eyeY);
     // Substep keyboard, touch and wheel motions alike. A fast movement must not
     // jump across a thin wall or a rail, even at a low browser frame rate.
     const n = Math.max(1, Math.ceil(Math.hypot(dx,dz) / STRIDE));
     dx /= n;
     dz /= n;
-    let p = this.sample(x,z), reason = '';
+    let p = this.sample(x,z,true,eyeY), reason = '';
+    const step = (x,z) => {
+      const next = this.sample(x,z,true,p.y);
+      if ((p.indoor || next.indoor) && Math.abs(next.y-p.y)>STEP) next.blocked = '建筑边界';
+      return next;
+    };
     for (let i = 0; i < n; i++) {
-      let next = this.sample(p.x+dx,p.z+dz);
+      let next = step(p.x+dx,p.z+dz);
       if (next.blocked) {
         reason = next.blocked;
         if (!dx || !dz) break;
         // Allow sliding along a shoreline or wall, never through its corner.
-        const alongX = this.sample(p.x+dx,p.z);
-        const alongZ = this.sample(p.x,p.z+dz);
+        const alongX = step(p.x+dx,p.z);
+        const alongZ = step(p.x,p.z+dz);
         next = alongX.blocked || (!alongZ.blocked && Math.abs(dz)>Math.abs(dx)) ? alongZ : alongX;
         if (next.blocked) break;
       }
       p = next;
     }
     return { ...p, blocked: reason };
+  }
+
+  libraryView() {
+    if (!this.library) return null;
+    const { world } = this.library;
+    const start = new Vector3(.08, .21+EYE, 6.3).applyMatrix4(world);
+    const end = new Vector3(.08, 3.4, -2).applyMatrix4(world);
+    const spot = this.sample(start.x, start.z);
+    if (spot.blocked || spot.y === null) return null;
+    start.y = spot.y;
+    return ['图书馆中庭', start.toArray(), end.toArray(), true, 16, 0];
   }
 
   bridgeView() {

@@ -68,7 +68,7 @@
         <dt>1 – 9</dt><dd>切换机位，↻ 可回到所选机位</dd>
         <dt>触摸屏</dt><dd>拖动转向，按住方向按钮移动</dd>
       </dl>
-      <p>选「博翠湖拱桥」可走到对岸。步行默认避开楼体、湖面和桥栏。点「防穿越」可自由穿行，再开启时会移到附近可行走的位置。模型按公开资料重建，部分区域为推定。</p>
+      <p>选「图书馆中庭」，沿左侧弧梯上二楼。二楼以上的楼梯位置为推定。选「博翠湖拱桥」可走到对岸。步行默认避开楼体、湖面和桥栏。点「防穿越」可自由穿行，再开启时会移到附近可行走的位置。模型按公开资料重建，部分区域为推定。</p>
       <p id="sharing" hidden>点「复制机位」可分享当前视点。链接保存位置、方向和漫游方式，接收者的屏幕比例可能不同。</p>
       <p id="stats"></p>
       <small id="credit"></small>
@@ -78,12 +78,12 @@
     // Install the link before any 3D module import or WebGL context creation.
     if (document.documentElement.dataset.pages === 'yibin') {
       const requested = new URLSearchParams(location.search).get('view');
-      const view = /^(?:[1-9]|10)$/.test(requested) ? Number(requested) : 1;
+      const view = /^(?:[1-9]|1[01])$/.test(requested) ? Number(requested) : 1;
       const back = document.createElement('a');
       back.id = 'atlas';
       back.textContent = '返回图集';
       back.dataset.start = view;
-      back.href = '../?view=' + (view === 9 ? 6 : Math.min(view,8));
+      back.href = '../?view=' + (view === 9 ? 6 : view === 11 ? 5 : Math.min(view,8));
       document.getElementById('open').replaceWith(back);
       document.getElementById('file').remove();
     }
