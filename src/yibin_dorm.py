@@ -11,6 +11,9 @@ Y46 describes classroom furniture. It supplies no dimensions for this room.
 from math import cos, pi, sin, tau
 from random import Random
 
+from mathutils import Vector
+
+from campuskit import Kit
 from yibin_furniture import _ellipse, _grain, _path, _rect
 
 WOOD = 'yb_dorm_maple'
@@ -25,6 +28,41 @@ FLOOR = 'yb_dorm_tile_'
 GLASS = 'yb_dorm_clear'
 
 
+class RoomKit(Kit):
+    """Give each board its own cut of the packed laminate, including edge bands."""
+
+    def __init__(self, name, collection, seed):
+        super().__init__(name, collection)
+        self.cuts = Random(seed)
+
+    def mesh(self, verts, faces, mat):
+        start = len(self.f)
+        super().mesh(verts, faces, mat)
+        if mat not in (WOOD, BOARD, EDGE):
+            return
+        # One sheet spans about 2.6 m along its grain. Keep the full cut,
+        # including the entrance jamb, inside the image without repetition.
+        low = tuple(map(min, zip(*verts)))
+        extent = [max(a)-lo for a, lo in zip(zip(*verts), low)]
+        length, width, _ = sorted(extent, reverse=True)
+        du = self.cuts.uniform(.335, .393)
+        dv = self.cuts.uniform(.88, 1.04)
+        skew = self.cuts.uniform(-.009, .009)
+        u = self.cuts.uniform(.004, .996-length*du)
+        v = self.cuts.uniform(.028, .972-width*dv)
+        for index in range(start, len(self.f)):
+            points = [Vector(self.v[k]) for k in self.f[index]]
+            normal = (points[1]-points[0]).cross(points[2]-points[0])
+            omit = max(range(3), key=lambda a: abs(normal[a]))
+            # Project the broad faces consistently, including every section
+            # of the curved through-slot in a chair back.
+            a, c = sorted((i for i in range(3) if i != omit),
+                          key=extent.__getitem__, reverse=True)
+            self.print_uv[index] = [(u+(p[a]-low[a])*du,
+                                     v+(p[c]-low[c])*dv+(p[a]-low[a])*skew)
+                                    for p in points]
+
+
 def finishes(b):
     for name, colour, rough, metal in (
         (WOOD, '#dfb789', .43, 0), (EDGE, '#cda676', .47, 0),
@@ -33,7 +71,7 @@ def finishes(b):
         (WALL, '#f1efea', .79, 0), (LAMP, '#fffcf0', .26, 0)
     ):
         mat = b.define(name, colour, rough, metal)
-        if name in (WOOD, BOARD):
+        if name in (WOOD, BOARD, EDGE):
             _grain(mat, colour)
         if name == LAMP:
             p = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
@@ -159,10 +197,18 @@ def _bunk(b, s):
     cx = s*1.238
     for x in (.258, 2.218):
         for y in (.057, .91):
-            b.box((s*x, y, .847), (.054, .054, 1.694), IVORY)
+            # Inferred slip-on foot, rod socket and removable corner fitting.
+            b.box((s*x, y, .859), (.054, .054, 1.67), IVORY)
             b.box((s*x, y, .013), (.059, .059, .026), TRIM)
+            b.box((s*x, y, .027), (.058, .058, .004), '#767269')
+            b.cylinder((s*x, y, 1.703), .018, .03, IVORY, 20)
+            b.cylinder((s*x, y, 1.718), .012, .003, STEEL, 16)
             b.cylinder((s*x, y, 2.185), .01, .989, IVORY, 14)
-            b.cylinder((s*x, y, 2.671), .015, .026, IVORY, 16)
+            b.cylinder((s*x, y, 2.666), .015, .036, IVORY, 16)
+            b.sphere((s*x, y, 2.682), (.015, .015, .006), IVORY, 16, 6)
+        for z in (1.573, 1.623):
+            b.rod((s*x, .936, z), (s*x, .939, z), .0085, STEEL, 16, .006)
+            b.rod((s*x, .939, z), (s*x, .9396, z), .003, TRIM, 6)
         b.rod((s*x, .057, 2.676), (s*x, .91, 2.676), .009, IVORY, 12)
         b.box((s*x, .4835, 1.615), (.042, .80, .076), IVORY)
         for y in (.057, .30, .66, .91):
@@ -192,7 +238,8 @@ def _bunk(b, s):
         b.cylinder((s*x, .915, 1.883), .009, .142, IVORY)
 
 
-def _chair(b, x, y):
+def _chair(b, x, y, turn):
+    start = len(b.v)
     # Bent tubular legs and the oblong through-slot in the plywood back.
     b.box((x, y, .435), (.37, .367, .018), WOOD)
     for s in (-1, 1):
@@ -216,9 +263,14 @@ def _chair(b, x, y):
     n = len(rings[0])
     b.mesh(sum(rings, []), [(i*n+j, i*n+(j+1)%n, (i+1)%4*n+(j+1)%n, (i+1)%4*n+j)
                            for i in range(4) for j in range(n)], WOOD)
+    # A rigid placement after UV assignment leaves the grain fixed to the chair.
+    co, si = cos(turn), sin(turn)
+    for k in range(start, len(b.v)):
+        u, v, z = b.v[k]
+        b.v[k] = (x+(u-x)*co-(v-y)*si, y+(u-x)*si+(v-y)*co, z)
 
 
-def _desk(b, s):
+def _desk(b, s, side):
     def board(x, y, z, w, d, h, mat=WOOD):
         b.box((s*x, y, z), (w, d, h), mat)
 
@@ -255,12 +307,13 @@ def _desk(b, s):
         for off in (-.012, .012):
             board(x+off, .068, 1.026, .0035, .002, .008, TRIM)
             board(x+1.27*off, .068, 1.001, .004, .002, .008, TRIM)
-    _chair(b, s*.937, .61 if s < 0 else .659)
+    # Four independent chair poses, all tucked under the worktops.
+    _chair(b, s*.937+.016*side, .633+.019*s+.011*side, .027*s+.041*side)
 
 
-def pair(b):
+def pair(b, side):
     """Local X runs along the wall. Local Y goes from the wall to the aisle."""
     _steps(b)
     for s in (-1, 1):
         _bunk(b, s)
-        _desk(b, s)
+        _desk(b, s, side)

@@ -37,9 +37,9 @@ def assemble(scene):
     scene.collection.children.link(room)
     dorm.finishes(Kit())
 
-    def part(name, build):
-        b = Kit(name, room)
-        build(b)
+    def part(name, build, *args):
+        b = dorm.RoomKit(name, room, 38+len(room.objects))
+        build(b, *args)
         obj = b.flush()
         assert not obj.data.validate() and all(p.area > 1e-10 for p in obj.data.polygons)
         smooth(obj.data)
@@ -51,14 +51,12 @@ def assemble(scene):
 
     part('房间与设备', dorm.shell)
     part('盥洗阳台', wash.build)
-    left = part('左侧床组', dorm.pair)
-    left.location.x = -1.8
-    left.rotation_euler.z = -pi/2
-    right = left.copy()
-    right.name = '右侧床组'
-    room.objects.link(right)
-    right.location.x = 1.8
-    right.rotation_euler.z = pi/2
+    # The small along-wall offsets are installation estimates. Neither wall
+    # nor the clear width changes when seating the two sets independently.
+    for side, name, offset in ((-1, '左侧床组', .012), (1, '右侧床组', -.021)):
+        row = part(name, dorm.pair, side)
+        row.location = (side*1.8, offset, 0.)
+        row.rotation_euler.z = side*pi/2
     bpy.context.view_layer.update()
     return room
 
