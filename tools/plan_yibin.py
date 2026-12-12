@@ -62,7 +62,7 @@ def arch(i,title,kind,x,y,w,d,h,n,a=0,court=False,entry=True,source='实景估�
         doors.append((x+sin(radians(a))*d/2,y-cos(radians(a))*d/2,a))
 # Local x is camera right at the gate. Retain the architecture's orthogonal wings,
 # separating bridges from occupied volumes. Heights are estimates to the parapet.
-arch(1280204336,'图书馆','library',0,0,54,58,40.2,8,note='含 1280204339 裙房。对齐校徽和正门轴，未沿用偏心的 OSM 塔楼质心。')
+arch(1280204336,'图书馆','library',0,0,54,58,40.2,7,source='Y30 楼层索引 1–7F，檐高估计',note='另有 −1F 书库，未建地下空间。含 1280204339 裙房。对齐校徽和正门轴。')
 built.append(fs[1280204339])
 arch('G','大学路校门','gate',2,-270,62,10,6,1)
 arch('E','校徽','emblem',1.8,-221,8,8,2.65,0)
@@ -86,11 +86,11 @@ for i in (1280199188,1280199189):
     x,y,w,d,a=oriented(fs[i]);arch(i,'知行苑 · 北区 '+str(i)[-2:],'dorm',x,y,w,d,24.8,8,a+(180 if i==1280199188 else 0))
 x,y,w,d,a=oriented(fs[1280199191])
 arch(1280199191,'悦彬楼（暂定）','office',x,y,w-1,d-1,24.2,6,a,(16,16),note='原轮廓切角简化')
-arch(1280204331,'仲弘楼 · 湖侧','waterside',-42.754,148.229,44.8,14.5,16.4,4,66.8,entry=False,note='东侧长边与轴线夹角按轮廓拟合，转角分翼简化')
-arch(1280204331,'仲弘楼 · 南端','waterside',-31.825,123.494,36,15.4,16.4,4,19.67,note='南立面长边由西向东递增，东北端凹角近似')
-arch(1280204331,'仲弘楼 · 北院','waterside',-39.818,190.752,42.4,36.5,16.35,4,-23.4,(13,13),note='北立面长边由西向东递减，内庭尺寸推定')
+arch(1280204331,'仲弘楼 · 湖侧','waterside',-42.754,148.229,44.8,14.5,17.7,4,66.8,entry=False,source='Y03 图005 专业实验楼 4F H=17.7 m',note='东侧长边与轴线夹角按轮廓拟合，转角分翼简化')
+arch(1280204331,'仲弘楼 · 南端','waterside',-31.825,123.494,36,15.4,17.7,4,19.67,source='Y03 图005 专业实验楼 4F H=17.7 m，侧翼沿用',note='南立面长边由西向东递增，东北端凹角近似')
+arch(1280204331,'仲弘楼 · 北院','waterside',-39.818,190.752,42.4,36.5,17.7,4,-23.4,(13,13),source='Y03 图005 专业实验楼 4F H=17.7 m',note='北立面长边由西向东递减，内庭尺寸推定')
 # Lake-facing glazing parallel to the south-east edge of the activity centre.
-arch(1280204340,'学生活动中心','activity',31,268.5,66.3,42,15,3,22.3,source='设计方三层和局部吊层，标高估计')
+arch(1280204340,'学生活动中心','activity',31,268.5,66.3,42,15,3,22.3,source='Y03 图005 礼堂最高处 20.2 m，三层主檐估高',note='1F 平台和 2F 北带的设计标注只适用于局部。')
 arch(1280204340,'学生活动中心 · 西翼','office',-7.2,291.4,41,26,10,2,-25)
 for i,g in geom('building').items():
     if not isinstance(i,str) or i in ('S01','S02'):continue
@@ -113,7 +113,12 @@ for i,g in geom('building').items():
         below=t.centroid.y<y
         for j,(xx,yy,ww,dd) in enumerate(((x,b+9.5 if below else u-9.5,r-l,19),(r-6.5 if below else l+6.5,u-5 if below else b+5,13,u-b-19))):
             p=rotate(Point(xx,yy),-13-A,(x,y))
-            arch(i,'知行苑 · 补绘 '+i,'dorm',p.x,p.y,ww,dd,24.8,8,-13-A,entry=not j)
+            if i=='S16':
+                arch(i,'知行苑 · 补绘 '+i,'dorm',p.x,p.y,ww,dd,23.9,6,-13-A,entry=not j,
+                     source='Y03 图005 学生宿舍6，6F H=23.9 m',
+                     note='总图套合后最可能为设计宿舍6。现用楼号未核，两个体块属同一栋。')
+            else:
+                arch(i,'知行苑 · 补绘 '+i,'dorm',p.x,p.y,ww,dd,24.8,8,-13-A,entry=not j)
     else:
         title,kind,h,n={
             'S05':('二期食堂','canteen',13.8,3),'S06':('甲创楼','lab',21,5),'S07':('实训中心侧翼','lab',17,4),
@@ -131,7 +136,9 @@ for i,g in fs.items():
     if i==1280204341:
         nonplant.extend([loc(translate(rotate(Line([(0,-42.2),(0,42.2)]).buffer(48.7),-8.47,(0,0)),X,Y)),loc(translate(rotate(rect(-55,0,12,108),-8.47,(0,0)),X,Y))])
     if i==1280204330:nonplant.append(loc(Poly([(-268.35,179.78),(-241.90,207.48),(-276.61,240.63),(-303.06,212.93)])))
-    if i in ('S01','S02'):rows.append([i,'体育馆' if i=='S01' else '白色场棚','sport',round(X,2),round(Y,2),0,*[round(t,2) for t in oriented(g)[2:4]],'见体育模块','—','补绘','实景估测','朝向包含在模块内'])
+    if i in ('S01','S02'):
+        attrs = [22.6,3,'补绘','Y03 图005 体育训练中心 3F H=22.6 m','总高度为设计值，不推定均分三层'] if i=='S01' else ['见体育模块','—','补绘','实景估测','朝向包含在模块内']
+        rows.append([i,'体育馆' if i=='S01' else '白色场棚','sport',round(X,2),round(Y,2),-43.5 if i=='S01' else 0,*[round(t,2) for t in oriented(g)[2:4]],*attrs])
 with (DATA/'inventory.csv').open('w',encoding='utf-8-sig') as f:
     writer=csv.writer(f,lineterminator='\n')
     writer.writerow(['来源 ID','建筑或分翼','生成模板','东 m','北 m','绕 Z 度','面宽 m','进深 m','檐高估计 m','层数','平面依据','立面依据','备注'])
