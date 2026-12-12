@@ -187,6 +187,34 @@ def _tuft(b, rng, x, y, z, height, count, damp=False):
         b.mesh(verts, faces, color)
 
 
+def _north_sedges(b, bank):
+    """Y03-027 shows an almost continuous fringe on the return north of the steps.
+
+    Group height, species and patch boundaries are estimates. Use arclength
+    along the two edges, leaving both the public stair and the bend clear.
+    """
+    rng = Random(327027)
+    for ring in bank.rings:
+        for x,y,u,v,length,nx,ny in ring:
+            if length < 5 or not (-90 < x < -86 and 120 < y < 160):
+                continue
+            # End the planting short of the timber terrace at the bend.
+            start, end = (3.6,length-.4) if y < 130 else (.45,length-4.9)
+            t = start
+            while t < end:
+                depth = rng.uniform(.52,.90)
+                span = rng.uniform(.74,2.58)
+                height = rng.uniform(1.27,1.97)
+                crowns = max(2,round(span*rng.uniform(3.7,5.5)))
+                for i in range(crowns):
+                    s = min(t+span*(i+rng.random())/crowns,end)
+                    r = depth+rng.uniform(-.14,.72)
+                    a,c = bank.seat(x+u*s+nx*r, y+v*s+ny*r, .49)
+                    h = height*rng.uniform(.79,1.14)*(1.12-.22*r)
+                    _tuft(b,rng,a,c,ROOT,h,(27,20,9)[b.lod], True)
+                t += span+rng.uniform(-.37,.26)
+
+
 def _wateredge(b, plan):
     # Shore ring can have many short segments near bends. Cluster density
     # depends on arc length and exposure, not the number of vertices.
@@ -273,6 +301,7 @@ def _wateredge(b, plan):
                         a,c,_ = pt(t+rng.uniform(-2,2),rng.uniform(.86,3.25),0.)
                         _leaf(b,rng,a,c,-1.574,1.43,True)
             dist += length
+    _north_sedges(b, bank)
 
 
 def _satchel(b,x,y,z,tint):

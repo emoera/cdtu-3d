@@ -10,7 +10,7 @@ ROOT = LEDGE - .045
 
 def activity_bank(x, y):
     """The stepped quay and adjoining curved bank in survey metres."""
-    return -96. < x < -58. and 74. < y < 161.
+    return (-96. < x < -58. and 74. < y < 161.) or (-90. < x < -70. and 161. <= y < 167.)
 
 
 def stair_returns(b, plan):
