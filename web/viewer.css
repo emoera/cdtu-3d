@@ -94,6 +94,6 @@ small, #stats { display: block; font-size: 12px; color: #52706b }
   padding: 5px 10px; background: #0d272bc9; border-radius: 7px;
   font-size: 13px; color: white;
 }
-@media (max-height: 420px) {
-  .walk-tools { top: 92px }
+@media (max-height: 350px) {
+  .walk-tools { top: auto; bottom: 96px; flex-direction: column-reverse }
 }
