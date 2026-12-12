@@ -220,17 +220,28 @@ def media_wall(b):
                 b.mesh(verts, [(0, 1, 3, 2), (2, 3, 5, 4), (4, 5, 7, 6)], "s01_frame")
             continue
         box(y, z - h * 0.5, w + 0.12, 0.045, -0.435, 0.367, "trim")
-        for i in range(count):
-            u = y - w * 0.5 + w * (i + 0.5) / count
-            box(u, z, w / count - 0.028, h - 0.024, -0.264, 0.014, "glass")
+        # Y58a / Y50: three viewpoints show unequal subdivisions left and
+        # right of the screen. Looking down +X, image right is local -Y.
+        # Only the two middle openings have sufficient contrast to measure.
+        if z == 8.28:
+            # Nominal axes set just behind the glass. Allow the ~0.26 m
+            # reveal and the resulting shift against the outer aperture.
+            marks = (0.33, 0.562, 0.794) if y > 0 else (0.17, 0.366, 0.562, 0.758)
+            edges = [y - w * 0.5, *(y + w * (0.5 - t) for t in reversed(marks)), y + w * 0.5]
+        else:
+            edges = [y - w * 0.5 + w * i / count for i in range(count + 1)]
+        for i, (start, end) in enumerate(zip(edges, edges[1:])):
+            u = (start + end) / 2
+            span = end - start
+            box(u, z, span - 0.028, h - 0.024, -0.264, 0.014, "glass")
             if i:
-                box(u - w / (2 * count), z, 0.04, h, -0.319, 0.124, "frame")
+                box(start, z, 0.04, h, -0.319, 0.124, "frame")
             if y == 0 and z > 11:
                 box(u, z + 0.33, 0.73, 0.043, -1.21, 0.267, "lit")
             elif z > 6.0:
                 # Recessed structure and an interrupted dark header.
-                box(u, z + h * 0.5 - 0.128, w / count - 0.057, 0.24, -1.416, 0.103, "shadow")
-                box(u + w / count * 0.19, z, 0.092, h, -1.547, 0.11, "trim")
+                box(u, z + h * 0.5 - 0.128, span - 0.057, 0.24, -1.416, 0.103, "shadow")
+                box(u + span * 0.19, z, 0.092, h, -1.547, 0.11, "trim")
         upper = not y and z > 11
         box(y, z, w + 0.12, h + 0.05, -1.799, 0.06, "lit" if upper else "inset")
         if upper:
