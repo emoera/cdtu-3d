@@ -77,12 +77,12 @@
     // Install the link before any 3D module import or WebGL context creation.
     if (document.documentElement.dataset.pages === 'yibin') {
       const requested = new URLSearchParams(location.search).get('view');
-      const view = /^(?:[1-9]|1[01])$/.test(requested) ? Number(requested) : 1;
+      const view = /^(?:[1-9]|1[012])$/.test(requested) ? Number(requested) : 1;
       const back = document.createElement('a');
       back.id = 'atlas';
       back.textContent = '返回图集';
       back.dataset.start = view;
-      back.href = '../?view=' + (view === 9 ? 6 : view === 11 ? 5 : Math.min(view,8));
+      back.href = '../?view=' + (view === 9 ? 6 : view === 11 ? 5 : view === 12 ? 1 : Math.min(view,8));
       document.getElementById('open').replaceWith(back);
       document.getElementById('file').remove();
     }

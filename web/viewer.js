@@ -97,6 +97,8 @@ scene.background = scene.environment = skyMap;
 scene.environmentIntensity = .55;
 
 // Metres, +X east, +Y up, -Z north. Camera coordinates follow yibin_camera.py.
+// Y48 drawing coordinates (11,-112) towards (73,26), converted to glTF metres.
+const training = ['西南实训楼', [-174.532, 68, 116.88], [-315.573, 8, 171.611], false, 32, 0];
 const stadium = ['田径场', [-53, 40, -235], [-154, 0, -285]];
 const views = [
   // pose(91 + 180*i) from yibin_camera.py. Eye, aim, walk, 36 mm-gate lens, roll.
@@ -166,7 +168,7 @@ function preset(index) {
   focalLength = lens;
   updateProjection();
   $('#view').value = String(index);
-  if (pages) $('#atlas').href = '../?view=' + (index === 8 ? 6 : index === 10 ? 5 : Math.min(8, index + 1));
+  if (pages) $('#atlas').href = '../?view=' + (index === 8 ? 6 : index === 10 ? 5 : index === 11 ? 1 : Math.min(8, index + 1));
   mode(Boolean(onFoot), true);
 }
 // URL fragments stay in the browser. Explicitly copying a view never posts it.
@@ -392,6 +394,7 @@ async function load(file) {
     if (bridge) views.push(stadium); // Menu only. Views 1–8 mirror the gallery.
     const hall = navigation?.libraryView();
     if (hall) views.push(hall);
+    if (views.length === 11 && gltf.scene.getObjectByName('S07C_·_实训楼_·_连廊与屋面')) views.push(training);
     $('#view').replaceChildren(...views.map(([name], i) => new Option(name, String(i))));
     paths = navigation;
     if (campus) { scene.remove(campus); release(campus); }

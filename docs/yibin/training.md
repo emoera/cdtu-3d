@@ -66,3 +66,13 @@ python tools/register_yibin_training.py
 blender -b --factory-startup --python-exit-code 1 -P tools/verify_yibin_training.py
 blender -b --factory-startup --python-exit-code 1 -P tools/verify_yibin_training_hall.py
 ```
+
+### 单独打开实训楼
+
+[直接看校园里的实训楼](https://emoera.github.io/cdtu-3d/web/?view=12)。在本地重建可独立编辑的四翼和 glTF 资产，用以下命令。加上 `--render` 可输出正交图。
+
+```sh
+blender -b --factory-startup -t 1 --python-exit-code 1 -P tools/yibin_training_study.py -- build/y48
+```
+
+在 Blender 大纲视图选各翼父级空物体，可以整翼移动。隐藏屋面后按小键盘 7 查看各层平面，S06 首层可逐层隐藏饰面。单栋文件沿用图纸轴线，单位为米，未应用校区平移和旋转。

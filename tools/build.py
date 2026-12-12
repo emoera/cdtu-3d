@@ -82,6 +82,8 @@ for j,part in enumerate(plan['buildings']):
     root['source_id']=part['id'];root['height_estimate_m']=h;root['storeys_estimate']=n
     b=kit.Kit(label,col,lod,root,uv=not web)
     if what=='training' and not pidu:
+        # The workshop and teaching wings share textured plaster with the interiors.
+        b.uv = True
         import yibin_training, yibin_training_hall, yibin_training_fitout
         if part['id']=='S08':
             yibin_training_hall.build(b)
