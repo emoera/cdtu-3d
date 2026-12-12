@@ -2,7 +2,7 @@
 
 [![大学路正轴，宜宾校区三维场景渲染](docs/yibin/iterations/axis.jpg)](https://emoera.github.io/cdtu-3d/)
 
-**[进入宜宾校区](https://emoera.github.io/cdtu-3d/)** · [直接步行](https://emoera.github.io/cdtu-3d/web/?view=4) · [建筑图册](https://emoera.github.io/cdtu-3d/atlas.html) · [下载工程](https://github.com/emoera/cdtu-3d/releases) · [八个机位的前后对比](docs/yibin/iterations.md) · [建模和渲染步骤](docs/yibin/production.md)
+**[进入宜宾校区](https://emoera.github.io/cdtu-3d/)** · [直接步行](https://emoera.github.io/cdtu-3d/web/?view=4) · [建筑图册](https://emoera.github.io/cdtu-3d/atlas.html) · [下载工程](https://github.com/emoera/cdtu-3d/releases/tag/yibin-v0.1.0) · [成片抽帧](docs/yibin/delivery.md) · [八个机位的前后对比](docs/yibin/iterations.md) · [建模和渲染步骤](docs/yibin/production.md)
 
 ## 宜宾校区
 

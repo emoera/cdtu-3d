@@ -74,3 +74,5 @@ python3 tools/check_movie.py outputs/film/CDTU-Yibin-4K.mp4 --report outputs/fil
 ```
 
 成片校验器使用 FFmpeg 6 或更新版本，将全部帧按原时序解码并缩小到 128 × 72 计算亮度差。重复整帧、纯色、异常大幅帧间变化和过弱切点进入人工复核列表。合格结果不能排除小物件的抖动、反射噪点或视觉上的不真实。
+
+[成片抽帧、各版本差异及交付核对](delivery.md)

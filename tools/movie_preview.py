@@ -19,7 +19,8 @@ def main():
     subprocess.run(['ffmpeg','-nostdin','-loglevel','error','-n','-i',str(args.master),
                     '-an','-vf','scale=1920:1080:flags=lanczos','-c:v','libx264','-preset','fast',
                     '-crf','19','-maxrate','8M','-bufsize','16M','-g','48','-pix_fmt','yuv420p',
-                    '-movflags','+faststart','-color_trc','bt709','-colorspace','bt709',
+                    '-bsf:v','h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0',
+                    '-movflags','+faststart+write_colr','-color_trc','bt709','-colorspace','bt709',
                     '-color_primaries','bt709',str(tmp)],check=True)
     check(tmp,1920,1080)
     if tmp.stat().st_size>=90_000_000:raise ValueError('Preview too large for the site')

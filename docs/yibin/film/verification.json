@@ -1,0 +1,103 @@
+{
+  "file": "CDTU-Yibin-4K.mp4",
+  "sha256": "8cb9ef093f7f6d3af380577c083e5ab48cbdf8ee111dc4e16db23a8348ae2eaa",
+  "bytes": 664873404,
+  "stream": {
+    "codec_name": "h264",
+    "width": 3840,
+    "height": 2160,
+    "pix_fmt": "yuv420p",
+    "color_space": "bt709",
+    "color_transfer": "bt709",
+    "color_primaries": "bt709",
+    "r_frame_rate": "24/1",
+    "avg_frame_rate": "24/1",
+    "duration": "60.000000",
+    "nb_frames": "1440"
+  },
+  "decoded_frames": 1440,
+  "motion_metric": "128x72 mean absolute luma difference 0–255",
+  "shots": [
+    {
+      "start": 1,
+      "last": 180,
+      "cut_delta": 0.0,
+      "median_delta": 1.1134,
+      "peak_delta": 1.2814,
+      "peak_frame": 146,
+      "first_mean": 134.49,
+      "last_mean": 135.51
+    },
+    {
+      "start": 181,
+      "last": 360,
+      "cut_delta": 52.8916,
+      "median_delta": 0.9949,
+      "peak_delta": 1.1188,
+      "peak_frame": 334,
+      "first_mean": 134.05,
+      "last_mean": 134.93
+    },
+    {
+      "start": 361,
+      "last": 540,
+      "cut_delta": 50.6481,
+      "median_delta": 1.4225,
+      "peak_delta": 1.788,
+      "peak_frame": 465,
+      "first_mean": 169.05,
+      "last_mean": 169.08
+    },
+    {
+      "start": 541,
+      "last": 720,
+      "cut_delta": 35.1199,
+      "median_delta": 1.7638,
+      "peak_delta": 3.3049,
+      "peak_frame": 710,
+      "first_mean": 159.53,
+      "last_mean": 142.54
+    },
+    {
+      "start": 721,
+      "last": 900,
+      "cut_delta": 49.6253,
+      "median_delta": 1.8064,
+      "peak_delta": 1.9413,
+      "peak_frame": 842,
+      "first_mean": 163.19,
+      "last_mean": 157.07
+    },
+    {
+      "start": 901,
+      "last": 1080,
+      "cut_delta": 44.2409,
+      "median_delta": 1.1289,
+      "peak_delta": 1.2513,
+      "peak_frame": 1010,
+      "first_mean": 150.13,
+      "last_mean": 147.09
+    },
+    {
+      "start": 1081,
+      "last": 1260,
+      "cut_delta": 51.0665,
+      "median_delta": 1.4182,
+      "peak_delta": 1.676,
+      "peak_frame": 1229,
+      "first_mean": 131.35,
+      "last_mean": 123.76
+    },
+    {
+      "start": 1261,
+      "last": 1440,
+      "cut_delta": 52.1968,
+      "median_delta": 2.3273,
+      "peak_delta": 2.5705,
+      "peak_frame": 1320,
+      "first_mean": 133.48,
+      "last_mean": 129.15
+    }
+  ],
+  "review": []
+}
