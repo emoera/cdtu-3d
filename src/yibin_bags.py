@@ -11,15 +11,15 @@ from mathutils import Vector
 def _materials(b, warm):
     from lookdev import Graph
     palette = {
-        'shell': ('#b58154', '#365675'),
-        'base': ('#744532', '#253747'),
-        'edge': ('#956138', '#1b2c40'),
-        'strap': ('#92613e', '#2c4057'),
-        'stitch': ('#d5a369', '#617890'),
+        'shell': ('#a37a52', '#344d63'),
+        'base': ('#67402e', '#202d38'),
+        'edge': ('#7f5638', '#1b2c40'),
+        'strap': ('#815836', '#283b4c'),
+        'stitch': ('#e0ba80', '#91a0a6'),
         'coil': ('#443129', '#18191e'),
         'zip': ('#d3a262', '#929da4'),
         'mesh': ('#714939', '#2d3a4b'),
-        'tab': ('#5d3226', '#c17840'),
+        'tab': ('#563224', '#aa693b'),
     }
     names = {}
     for key, colours in palette.items():
@@ -39,19 +39,25 @@ def _materials(b, warm):
         uv=coords.outputs['UV']
         texture=g.noise(xyz,31.,4.,-1490,590,'布面磨毛与积灰')
         lint=g.noise(xyz,228.,2.8,-1490,280,'局部色纱')
-        wear=g.remap(texture,.24,.78,.80,1.20,-1190,640)
+        wear=g.remap(texture,.24,.78,.67,1.33,-1190,640)
         dye=g.mix(mat.diffuse_color,wear,.76,-845,625,'MULTIPLY')
         rough=g.remap(lint,.22,.78,.68,.94,-850,200)
-        leather=warm and key in ('base','tab')
+        leather=key=='tab' or (warm and key=='base')
         if leather:
-            grain=g.noise(xyz,576.,2.,-1038,-193,'植鞣皮革粒面')
-            g.set(p.inputs['Base Color'],dye)
-            g.set(p.inputs['Roughness'],g.remap(lint,.21,.78,.42,.69,-643,280))
-            g.set(p.inputs['Normal'],g.bump(grain,.37,.00023,-672,-67))
-            g.set(p.inputs['Coat Weight'],.074)
+            # The wax rubs thin in patches. Grain breaks up the highlights
+            # while the newly exposed hide is lighter and less reflective.
+            grain=g.noise(xyz,655.,2.,-1038,-193,'植鞣皮革粒面')
+            pores=g.remap(grain,.36,.74,0.,1.,-786,-185,'皮面毛孔')
+            wax=g.mix(texture,lint,.38,-1180,344)
+            bare=g.remap(wax,.52,.73,0.,.45,-749,414,'磨损的蜡层')
+            g.set(p.inputs['Base Color'],g.mix(dye,(.41,.19,.07,1.),bare,-504,592))
+            g.set(p.inputs['Roughness'],g.remap(wax,.27,.73,.35,.72,-482,260))
+            g.set(p.inputs['Normal'],g.bump(pores,.39,.00035,-534,-152))
+            g.set(p.inputs['Coat Weight'],.108)
+            g.set(p.inputs['Coat Roughness'],.38)
             continue
         if not warm and key=='shell':
-            rough=g.remap(lint,.22,.78,.39,.68,-480,200)
+            rough=g.remap(lint,.22,.78,.32,.59,-480,200)
         scale=tau/(.0028 if key=='mesh' else .00127)
         warp=g.vec('DOT_PRODUCT',uv,(scale,0.,0.),-1450,-160)
         weft=g.vec('DOT_PRODUCT',uv,(0.,scale*1.13,0.),-1450,-404)
@@ -84,8 +90,14 @@ def _materials(b, warm):
             relief=g.mix(relief,thread,.32,-317,-204)
         g.set(p.inputs['Base Color'],colour)
         g.set(p.inputs['Roughness'],rough)
-        g.set(p.inputs['Normal'],g.bump(relief,.47,.00046,-91,-170))
-        g.set(p.inputs['Sheen Weight'],.21 if warm else .115)
+        # Larger slubs interrupt the regular weave even when individual
+        # threads fall below one pixel in the classroom camera.
+        if key=='shell':
+            stretched=g.vec('MULTIPLY',uv,(1.,.22,1.),-1460,-1104)
+            slubs=g.noise(stretched,174.,3.,-1144,-1104,'经向粗纱')
+            relief=g.mix(relief,slubs,.25,-295,-412)
+        g.set(p.inputs['Normal'],g.bump(relief,.55,.00059,-91,-170))
+        g.set(p.inputs['Sheen Weight'],.18 if warm else .093)
         g.set(p.inputs['Sheen Roughness'],.78)
         g.set(p.inputs['Sheen Tint'],tuple(c**.45 for c in mat.diffuse_color))
         g.set(p.inputs['Specular IOR Level'],.19 if warm else .34)
@@ -121,9 +133,9 @@ class _Pack:
         self.warm=warm
         self.height=.354 if warm else .396
         self.width=.151 if warm else .153
-        self.lean=-.014 if warm else .035
+        self.lean=-.031 if warm else .052
         self.phase=1.71 if warm else .25
-        self.pattern=(42,24,58) if warm else (48,28,66)
+        self.pattern=(42,20,54) if warm else (48,24,64)
         # One common row along which the leather/nylon sole, piping and
         # side seams meet, including at the rounded corners.
         self.base_rows=5
@@ -139,7 +151,7 @@ class _Pack:
                     [tuple(reversed(face)) for face in faces],self.mat[mat])
 
     def sweep(self, points, mat, r, flat=None, axis=(1.,0.,0.), twist=0., sides=7,
-              topstitch=False, fixed=False):
+              topstitch=False, fixed=False, guides=None):
         """Parallel-transport a cord or rounded cloth tape along a centreline."""
         path=[Vector(p) for p in points]
         verts=[]
@@ -148,9 +160,13 @@ class _Pack:
         selvedges=([],[])
         uv=[] if mat=='strap' and flat else None
         distance=0.
+        closed=not flat and (path[0]-path[-1]).length_squared<1.e-12
+        if closed:path.pop()
         for i,p in enumerate(path):
-            t=(path[min(i+1,len(path)-1)]-path[max(0,i-1)]).normalized()
-            if mat=='coil' or fixed:w=Vector(axis)
+            if closed:t=(path[(i+1)%len(path)]-path[i-1]).normalized()
+            else:t=(path[min(i+1,len(path)-1)]-path[max(0,i-1)]).normalized()
+            if guides is not None:w=guides[i]
+            elif mat=='coil' or fixed:w=Vector(axis)
             u=w-t*t.dot(w)
             if u.length_squared<1e-10:u=t.orthogonal()
             w=u.normalized()
@@ -181,13 +197,20 @@ class _Pack:
                         u1=(j+1)*(4*r+4*flat)/sides
                         uv.append(((u,distance),(u1,distance),(u1,distance+step),(u,distance+step)))
             distance+=step
-        quads.extend([tuple(reversed(range(sides))),tuple(range(len(verts)-sides,len(verts)))])
+        if closed:
+            # Join the nearest pair of rings around the turned welt.
+            k=len(verts)-sides
+            start=min(range(sides),key=lambda j:(verts[j]-verts[k]).length_squared)
+            for j in range(sides):
+                quads.append((k+j,k+(j+1)%sides,(start+j+1)%sides,(start+j)%sides))
+        else:
+            quads.extend([tuple(reversed(range(sides))),tuple(range(len(verts)-sides,len(verts)))])
         self.add(verts,quads,mat,uv)
         if topstitch:
             for edge in selvedges:self.stitch(edge,.0048,.00041)
 
-    def stitch(self, path, spacing=.0059, r=.00034):
-        """Separate bar tacks following the curved panel, in metre spacing."""
+    def stitch(self, path, spacing=.0053, r=.00044):
+        """Taper both ends of the thread into the fabric at each needle hole."""
         vertices=[]
         faces=[]
         skip=.0007
@@ -200,13 +223,12 @@ class _Pack:
             v=t.cross(u)
             while skip<l:
                 k=len(vertices)
-                for s in (skip,skip+.52*spacing):
-                    p=a+s*t
-                    vertices.extend((p+u,p-.5*u+.866*v,p-.5*u-.866*v))
+                p=a+skip*t
+                half=.345*spacing*t
+                vertices.extend((p+u,p-.5*u+.866*v,p-.5*u-.866*v,p-half,p+half))
                 for j in range(3):
                     m=(j+1)%3
-                    faces.append((k+j,k+m,k+m+3,k+j+3))
-                faces.extend([(k+2,k+1,k),(k+3,k+4,k+5)])
+                    faces.extend(((k+j,k+m,k+4),(k+m,k+j,k+3)))
                 skip+=spacing
             skip-=l
         if faces:self.add(vertices,faces,'stitch')
@@ -304,11 +326,12 @@ class _Pack:
                     (.003,.008,-.006),(.003,.004,0)])
         self.sweep(_interpolate(loop,3),'zip',.00127,sides=5)
         end=side*.012
-        path=local([(-.001,.009,-.007),(side*.002-.003,.011,-.017),
-                    (end-.003,.008,-length),(end+.003,.007,-length-.003),
-                    (end+.004,.008,-length+.004),(side*.002+.003,.01,-.017),(.001,.009,-.007)])
-        self.sweep(_interpolate(path,3),'edge',.0017,sides=6)
-        self.sweep(local([(end,.009,-length+.008),(end,.008,-length-.005)]),
+        # Both free ends are crimped inside the leather pull.
+        tip=fit(end,.008,-length)
+        for sign in (-1,1):
+            path=local([(.002*sign,.009,-.007),(side*.002+sign*.003,.011,-.017)])
+            self.sweep(_interpolate(path+[tip+sign*.002*across],5),'edge',.00155,sides=6)
+        self.sweep([fit(end,.009,-length+.008),tip,fit(end,.008,-length-.005)],
                    'tab',.0049,.0022,across,sides=8)
 
     def sleeves(self):
@@ -362,42 +385,54 @@ class _Pack:
         # into tapering oblique folds, with shorter creases at the corners.
         seat=_bell((h-.071)/.104)
         heel=_bell((abs(x)-.874)/.252)
-        foot=.013*_fold((h-.084-.032*x-.016*sin(5*x+p))/.026)*_bell((x+.34)/.67)
-        foot+=.010*_fold((h-.13+.063*x+.018*sin(6*x+p))/.029)*_bell((x-.66)/.46)
+        foot=.009*_fold((h-.084-.032*x-.016*sin(5*x+p))/.029)*_bell((x+.34)/.67)
+        foot+=.008*_fold((h-.13+.063*x+.018*sin(6*x+p))/.033)*_bell((x-.66)/.46)
         foot+=.0053*seat*heel*sin(37*x+17*h+3*y+p)
-        hip=.009*_fold((h-.103-.038*y)/.036)+.006*_fold((h-.202+.111*y)/.04)
+        hip=.005*_fold((h-.103-.038*y)/.036)+.006*_fold((h-.202+.111*y)/.04)
         hip+=.005*sin(18*y+15*h+p)*seat
         shift=self.lean*h**1.75
         back=-.014*h-.01*sin(pi*h)+.004*sin(5*h+p)*h
         if warm:
             # The cinched, folded mouth flattens across the shoulders.
             # Returned side gussets tuck inward along the centre crease.
-            width=self.width*(1.-.126*h+.028*seat)
+            width=self.width*(1.-.109*h+.012*seat)
             hip-=.031*_bell((y-.071*sin(9*h))/.34)*(.17+.83*h*h)
             hip+=.008*_fold((h-.71+.18*y)/.053)*_bell((y-.42)/.72)
-            depth=.070-.021*h*h
+            # The load bears against one corner. The empty opposite side
+            # buckles under the strap and the mouth twists towards the desk.
+            fold=h-.47-.11*y+.025*sin(5*y)
+            hip+=.013*_fold(fold/.048)*_bell((x-.84)/.47)
+            back+=.026*h**3+.011*x*h
+            depth=.073-.029*h*h
             front=.008*_fold((h-.398+.155*x+.016*cos(6*x))/.053)*_bell((x-.73)/.51)
             front+=.011*_fold((h-.324-.109*x-.028*sin(5*x))/.05)*_bell((x+.75)/.36)
             front+=.005*sin(10*x+4*h)*_bell((h-.466)/.32)
             front-=.008*_bell((x+.21)/.48)*_bell((h-.61)/.32)
-            z=self.height*h-.016*x*h**2-.012*h**3*_bell((x+.26)/.37)
+            front+=.014*_fold((h-.533+.105*x+.037*cos(3*x))/.048)*_bell((x-.65)/.48)
+            front-=.011*_bell((x+.57-.48*h)/.138)*_bell((h-.546)/.24)
+            z=self.height*h-.023*x*h**2-.019*h**3*_bell((x-.18)/.38)
+            z-=.017*h*h*_bell((x-.7)/.59)
         else:
             # Soft ripstop collapses above the books. One shoulder stays up
             # against the back board, the other rolls toward the zipper.
-            width=self.width*(1.-.153*h+.042*seat)
+            width=self.width*(1.-.099*h+.021*seat)
             hip+=.012*_fold((h-.54+.153*y-.037*cos(4*y))/.059)
             hip-=.017*_bell((h-.681-.139*y)/.093)*_bell((x+.85)/.47)
             hip+=.009*_fold((h-.775+.118*y)/.046)*_bell((x-.76)/.51)
-            depth=.087-.044*h*h
-            front=-.017*_bell((x+.12)/.51)*_bell((h-.692)/.26)
-            front+=.014*_fold((h-.505-.172*x+.04*cos(4*x+1.5))/.066)*_bell((x+.34)/.59)
-            front+=.009*_fold((h-.538+.195*x+.038*sin(4*x))/.061)*_bell((x-.84)/.43)
-            front+=.011*_fold((h-.769+.116*x+.027*sin(6*x))/.045)*_bell((x-.52)/.55)
-            front+=.011*_fold((h-.724-.187*x-.046*sin(5*x))/.052)*_bell((x+.64)/.43)
-            front+=.009*_fold((x+.42-1.18*(1.-h))/.135)*_bell((h-.923)/.164)
-            front-=.01*_bell((x-.34+.83*(1.-h))/.116)*_bell((h-.855)/.133)
-            z=self.height*h+.020*x*h**1.54-.021*h*h
-            z-=.019*_bell((x+.243)/.42)*_bell((h-1.)/.23)
+            # The upper zip rolls over into the empty volume above a book.
+            # Keep its two sewn ends up and pinch the front where it folds.
+            back+=.044*h**3-.013*x*h
+            depth=.088-.037*h*h
+            front=-.027*_bell((x+.12)/.57)*_bell((h-.687)/.21)
+            front+=.016*_fold((h-.516-.158*x+.027*cos(4*x+1.5))/.044)*_bell((x+.44)/.56)
+            front+=.013*_fold((h-.566+.196*x+.036*sin(4*x))/.039)*_bell((x-.79)/.43)
+            front+=.012*_fold((h-.743+.108*x+.023*sin(6*x))/.036)*_bell((x-.56)/.43)
+            front+=.014*_fold((h-.757-.239*x-.026*sin(5*x))/.042)*_bell((x+.69)/.4)
+            front+=.014*_fold((x+.39-1.39*(1.-h))/.099)*_bell((h-.837)/.153)
+            front-=.012*_bell((x-.34+.83*(1.-h))/.093)*_bell((h-.855)/.153)
+            z=self.height*h+.023*x*h**1.54-.024*h*h
+            z-=.044*_bell((x+.24)/.39)*_bell((h-1.)/.275)
+            z-=.035*h**3*max(0.,y)
         # Small puckers only along the seams, plus a turned-under foot
         # with a real flat bearing area instead of a rounded point.
         hip+=.0023*sin(13*h+5*y+p)
@@ -425,10 +460,12 @@ class _Pack:
         """Loose patch pocket sewn around three sides of the book stack."""
         warm=self.warm
         n,m=(32,20) if warm else (46,28)
+        def track(u):
+            return .283+.088*u+.035*cos(4*u-.3)
         def pouch(u,t):
             # The open edge droops between the two end tacks. The large
             # nylon pocket is closed by a curved zipper through its face.
-            sag=(.044 if warm else .109)*(1-u*u)
+            sag=(.086 if warm else .093)*(1-u*u)
             top=(-.153 if warm else .018)-sag+.042*u+.019*sin(6*u+self.phase)
             hem=(-.677 if warm else -.748)+.058*u*u+.022*sin(4*u)
             x=u*((.733 if warm else .88)-.113*t**7)
@@ -440,11 +477,18 @@ class _Pack:
             pleat+=.006*_fold((t-.79+.21*u)/.074)*_bell((u-.519)/.344)
             pleat-=.008*_bell((u+.11)/.471)*_bell((t-.431)/.222)
             if warm:
-                pleat+=.006*_fold((abs(u)-.743+.113*t)/.078)
-                loose=.019+.005*sin(pi*t)
+                pleat+=.009*_fold((abs(u)-.743+.113*t)/.078)
+                loose=.021+.007*sin(pi*t)+.005*sin(5*u+3*t)
             else:
-                loose=(.031+.008*sin(5*u+2*t))*(1.-(1.-t)**13)**.52
+                # A doubled line of fabric just below the zipper takes
+                # the load. Short transverse folds die out at the border.
+                pleat-=.007*_bell((t-track(u))/.086)
+                pleat+=.009*_fold((t-.81+.12*u+.065*sin(5*u))/.062)*_bell(u/.72)
+                pleat+=.009*_fold((u-.7+.35*t)/.13)*_bell((t-.65)/.19)
+                loose=.029+.005*sin(5*u+2*t)
+                ease*=(1.-(1.-t)**13)**.52
             pt.y+=.0006+ease*max(.0,loose+pleat)
+            pt.z-=ease*(.006 if warm else .011)*_bell((u+.23)/.55)*(.4+.6*t)
             return pt
         self.panel(pouch,n,m,(.22,.094) if warm else (.265,.144),'shell')
         # Joined rim follows exactly the sampled vertices of the cloth.
@@ -453,14 +497,23 @@ class _Pack:
         line=[pouch(2*i/n-1,0.) for i in range(n+1)]
         bottom=[pouch(2*i/n-1,1.) for i in range(n+1)]
         self.sweep(sides[0][::-1]+bottom[1:-1]+sides[1],'edge',.00165,sides=6)
+        # The topstitch lies one grid line in from the turned edge. It
+        # rides on the same folded samples as the face of the pocket.
+        hem=[pouch(-1+2/n,j/m) for j in range(m-1)]
+        hem.extend(pouch(2*i/n-1,1.-1/m) for i in range(1,n))
+        hem.extend(pouch(1-2/n,j/m) for j in reversed(range(m-1)))
+        self.stitch([p+Vector((0.,.00024,0.)) for p in hem],.0047)
         if warm:
             self.sweep(line,'edge',.0061,.0017,(0.,0.,1.),sides=10)
             self.stitch([p+Vector((0,.0017,-.0034)) for p in line])
             self.stitch([p+Vector((0,.0017,.0034)) for p in line])
+            for s in (-1,1):
+                def patch(x,t,side=s):
+                    return pouch(side*.886+.077*x,t*(.205-.051*x*x))+Vector((0.,.0021-.0014*t,0.))
+                self.panel(patch,6,4,(.016,.02),'tab')
+                self.stitch([patch(j/5,.79)+Vector((0.,.0002,0.)) for j in range(-4,5)],.004)
             return
         self.sweep(line,'strap',.00182,sides=6)
-        def track(u):
-            return .28+.132*u+.023*cos(4*u)
         def zipline(v,dy):
             return [pouch(u,track(u)+v)+Vector((0,dy,0)) for u in us]
         us=[(i-19)*2/n for i in range(39)]
@@ -525,11 +578,12 @@ class _Pack:
             # Tension under the two leather straps. The centre and corners
             # droop in between; the free edges kick forward a little.
             slack=1.-_bell((abs(u)-.526)/.132)
-            drape=.0033+.0059*slack+.0036*sin(8*u+5*t)*slack
+            drape=.0033+.0079*slack+.0046*sin(8*u+5*t)*slack
             drape+=.0055*abs(u)**4+.003*sin(13*u+5*t)*t**5
             drape+=.005*_fold((t-.82+.16*u+.013*cos(6*u))/.075)*_bell((u+.71)/.26)
+            drape+=.005*_fold((u-.13-.4*(t-.86))/.155)*_bell((t-.91)/.106)
             p.y+=(.0004+drape*min(1.,6.*t))*v+.004*t**7
-            p.z+=drape*w**5-.003*slack*sin(pi*t)**3
+            p.z+=drape*w**5-.003*slack*sin(pi*t)**3-.009*slack*t**6
             p.x+=.012*u**5*min(1.,6.*t)
             return p
         def lid(u,t):
@@ -560,11 +614,14 @@ class _Pack:
         up=Vector((0.,0.,1.))
         x=Vector((1.,0.,0.))
         belt=[]
+        guides=[]
         for j in range(1,49):
             t=j/48
             p=lid(u,t)
-            normal=(lid(u+.01,t)-lid(u-.01,t)).cross(lid(u,t+.004)-lid(u,t-.004))
+            across=(lid(u+.01,t)-lid(u-.01,t)).normalized()
+            normal=across.cross(lid(u,t+.004)-lid(u,t-.004))
             belt.append(p+normal.normalized()*.0023)
+            guides.append(-across)
         # Set the buckle on the panel under the projecting flap.
         q=self.shape(.431*side,1,.152)
         p=q+out*.0098
@@ -572,12 +629,16 @@ class _Pack:
             return p+x*a+out*b+up*c
         foot=self.shape(.43*side,1,-.097)+out*.0012
         loop=_interpolate([foot,(p+foot)*.5-out*.002,xyz(0.,-.002,-.004),
-                xyz(0.,-.003,.001),xyz(0.,-.005,.004),xyz(0.,-.007,.002),q],3)
-        self.sweep(loop,'base',.0135,.00172,sides=12)
+                xyz(0.,-.002,.001),xyz(0.,-.006,.005),q],3)
+        self.sweep(loop,'base',.0135,.0016,sides=12,fixed=True)
         tab=xyz(.0025*side,.004,-.038)
         belt+=_interpolate([belt[-1],xyz(0.,.003,.012),xyz(0.,-.0003,.005),
                             xyz(0.,.0005,-.006),xyz(0.,.004,-.014),tab],4)[1:]
-        self.sweep(belt,'tab',.0104,.0019,(-1,0,0),sides=12,topstitch=True,fixed=True)
+        edge=guides[-1]
+        guides.extend(edge.lerp(-x,min(1.,j/6)) for j in range(1,len(belt)-len(guides)+1))
+        for j in range(46,54):
+            belt[j]=(belt[j-2]+2.*belt[j]+belt[j+2])*.25
+        self.sweep(belt,'tab',.0104,.0019,sides=12,topstitch=True,guides=guides)
         # Round the corners of the metal frame with closely spaced knots.
         corners=[(-.012,.012),(-.015,.009),(-.015,-.008),(-.012,-.011),
                  (.012,-.011),(.015,-.008),(.015,.009),(.012,.012)]
@@ -586,9 +647,9 @@ class _Pack:
         self.sweep([xyz(a,.0036,-.011) for a in (-.011,.011)],'zip',.00225,sides=10)
         self.sweep([xyz(0.,.003,.011),xyz(0.,.005,.005),xyz(0.,.005,-.001)],
                    'zip',.00104,sides=7)
-        keeper=[xyz(a,b,-.021) for a,b in ((-.012,-.005),(-.013,.004),
-                       (-.011,.007),(.011,.007),(.013,.004),(.012,-.005))]
-        self.sweep(_interpolate(keeper,3),'base',.0039,.00124,(0.,0.,1.),sides=8)
+        keeper=[xyz(a,b,-.021) for a,b in ((-.013,-.005),(-.013,.002),
+                (-.012,.006),(-.007,.007),(0,.007),(.007,.007),(.012,.006),(.013,.002),(.013,-.005))]
+        self.sweep(_interpolate(keeper,3),'base',.0039,.00124,(0.,0.,1.),sides=8,fixed=True)
         for j in (0,1,2):
             pin=tab+Vector((-.001*side,.00112,.006+j*.016))
             self.sweep([pin,pin+.00114*out],'coil',.00144,sides=8)
@@ -621,9 +682,9 @@ class _Pack:
             spread=.122+s*.014 if warm else .133+s*.006
             depth=-.132 if warm else -.141
             bottom=.056+.013*s if warm else .083-.017*s
-            arc=[start+Vector((0,.004,.005)),start+Vector((.006*s,-.014,-.022)),
-                 (.52*start.x+.049*s,depth+.009,start.z-.067),
-                 (.102*s,depth,.148 if warm else .184),
+            arc=[start+Vector((0,.004,.005)),start+Vector((.006*s,-.024,-.022)),
+                 (.52*start.x+.049*s,depth+.015,start.z-.054),
+                 (.102*s,depth,.139 if warm else .184),
                  (.92*spread*s,depth+.014,bottom+.038),
                  (spread*s,depth+.029,bottom)]
             strap=_interpolate(arc,7)
@@ -637,10 +698,11 @@ class _Pack:
             for dx in (-.015,.015):
                 self.sweep([slide+Vector((dx,-.005-.28*z,z)) for z in (-.009,.014)],
                            'zip' if warm else 'coil',.00235,sides=7)
-            path=[slide+Vector((0,-.0065,.007)),slide+Vector((0,-.006,-.003)),
-                  slide+Vector((0,.004,-.017)),end+Vector((s*.021,-.017,-.015)),
-                  end+Vector((0,-.003,0.)),end+Vector((0,.003,.023))]
-            self.sweep(_interpolate(path,4),'base',.0118,.00179,twist=.19*s,sides=10)
+            a=slide+Vector((0,-.0065,.007))
+            b=end+Vector((0,.004,.012))
+            path=[a.lerp(b,.5-.5*cos(pi*i/18))-Vector((0.,0.,.019*sin(pi*i/18)))
+                  for i in range(19)]
+            self.sweep(path,'base',.0118,.00179,twist=.19*s,sides=10,fixed=True)
             # Loose tail doubles over the lower rail and falls onto the
             # desk. Keep the last section horizontal and the edge rolled.
             x,y=slide.x,slide.y
@@ -648,7 +710,7 @@ class _Pack:
             loose=[slide+Vector((0,-.007,-.003)),slide+Vector((0,-.013,-.013)),
                    (x,y-.016,bottom*.30),(x,y-.018,.007),
                    (x,y-.022,.0026),(x,y-.026,.00165),
-                   (x,y-reach+.003,.00163),(x,y-reach,.0023)]
+                   (x,y-(reach+.026)*.5,.00163),(x,y-reach,.0023)]
             tail=_interpolate(loose,4)
             for point in tail:
                 point.z=max(.00166,point.z)
@@ -659,22 +721,21 @@ class _Pack:
             # Narrow leather handle carried behind the fold.
             a,b=(self.shape(s*.399,-.974,1.) for s in (-1,1))
             mat='tab'
-            d=.046
-            rise=.064
+            d=.063
+            rise=.041
             width=.009
         else:
             # Woven loop folded back against the padded shoulders.
             a,b=(self.shape(s*.403,-.53,1.) for s in (-1,1))
             mat='strap'
-            d=.052
-            rise=.022
+            d=.066
+            rise=.013
             width=.013
-        mid=(a+b)*.5
-        path=[a+Vector((0.,0.,-.006)),a+Vector((.002,-.003,.006)),
-              a+Vector((.009,-d*.64,rise*.74)),mid+Vector((-.026,-d,rise*.97)),
-              mid+Vector((.011,-d,rise)),b+Vector((-.016,-d*.76,rise*.72)),
-              b+Vector((-.003,-.006,.009)),b+Vector((0.,0.,-.006))]
-        self.sweep(_interpolate(path,6),mat,width,.0029,(0,1,0),.636,12,topstitch=True)
+        path=[a+Vector((0.,0.,-.006)),a+Vector((.002,-.016,.008)),
+              a+Vector((.009,-d*.64,rise*.74)),a.lerp(b,.29)+Vector((0.,-d,rise*.97)),
+              a.lerp(b,.64)+Vector((0.,-d,rise)),b+Vector((-.016,-d*.76,rise*.72)),
+              b+Vector((-.003,-.017,.008)),b+Vector((0.,0.,-.006))]
+        self.sweep(_interpolate(path,6),mat,width,.0029,(1,0,0),.38,12,topstitch=True)
 
 
 def bag(item,leather=False):
