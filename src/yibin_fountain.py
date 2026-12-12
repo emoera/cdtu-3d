@@ -101,16 +101,21 @@ def _flight(col,level,x,y,z0,paths,place):
                 arch.append((-ax*dt*dt/4,-ay*dt*dt/4,4.905*dt*dt/4))
         obj=b.flush()
         place(obj)
-        obj.shape_key_add(name='Basis')
+        basis=obj.shape_key_add(name='Basis')
         v=obj.shape_key_add(name='水滴 · 飞行方向')
         h=obj.shape_key_add(name='水滴 · 重力和横风')
         for k,(speed,bend) in enumerate(zip(travel,arch)):
             for axis in range(3):
-                v.data[k].co[axis]+=speed[axis]
-                h.data[k].co[axis]+=bend[axis]
+                # Keep the animated values off the two slider limits.
+                # Blender snaps weights within 1e-4 of 0 and 1. This is
+                # measurable as a spurious acceleration at the crest.
+                offset=(speed[axis]+bend[axis])/6
+                basis.data[k].co[axis]-=offset
+                v.data[k].co[axis]+=speed[axis]/.75-offset
+                h.data[k].co[axis]+=bend[axis]/.75-offset
         t=f'(((frame-1)/{24*dt:.9f}+{phase:.9f})%1.0)'
-        v.driver_add('value').driver.expression=t
-        h.driver_add('value').driver.expression=f'4*{t}*(1-{t})'
+        v.driver_add('value').driver.expression=f'0.125+0.75*{t}'
+        h.driver_add('value').driver.expression=f'0.125+3*{t}*(1-{t})'
         obj['cycle_s']=dt
         obj['starting_phase']=phase
 
