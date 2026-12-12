@@ -1,11 +1,21 @@
 # 成都工业学院 · 三维校园
 
-用 Blender 构建可从地面和空中观察的连续三维校园。第一阶段为**宜宾校区（大学路三段 9 号）**，完成后再开展郫都校区建模。两个校区的测绘原点、参考资料、模型和验收记录独立管理。
+[![大学路正轴，宜宾校区三维场景渲染](docs/yibin/iterations/axis.jpg)](docs/yibin/iterations.md)
 
-[制作与复核计划](docs/plan.md) · [宜宾测绘索引](data/yibin/survey/index.svg) · [WGS84 地图](data/yibin/survey/campus.geojson)
+[下载宜宾工程、电影和离线漫游包](https://github.com/emoera/cdtu-3d/releases/tag/yibin-v0.1.0) · [八个机位的前后对比](docs/yibin/iterations.md) · [建模和渲染步骤](docs/yibin/production.md)
 
-目前正在复建。校方实景、公开地图和设计资料分别标注。楼高、改建范围和遮挡面存在不确定性，本项目不能用于施工、导航或权属认定。
+## 宜宾校区
+
+大学路三段 9 号。场景由同一套三维几何贯通校门、校徽广场、图书馆、博翠湖、实验实训区、生活区和运动区。可从空中移动到地面，绕到建筑背后，从任意角度观察。全景及镜头使用 Blender 渲染。实时版减少了几何细节、树木实例和材质运算。
+
+- **漫游**　解压 Web 包，运行 `python3 start.py`。在浏览器中按数字键选择机位，拖动鼠标转向，WASD 移动。[按键、手机操作及离线使用](web/README.md)
+- **编辑**　用 Blender 5.2 LTS 打开工程。按小键盘 0 切换相机。时间线 1–1440 帧对应八个镜头。两张贴图、中文字形和楼组资料已打包。[工程接口](docs/integration.md) · [相机与轨迹](docs/yibin/camera.md)
+- **查证**　[北向地图](data/yibin/survey/index.svg) · [楼组与分翼清单](data/yibin/inventory.csv) · [空间配准](docs/yibin/survey.md) · [实景考证](docs/yibin/research.md) · [来源索引](references/yibin.csv) · [复核报告](docs/yibin/review.md)
+
+这是公开资料复建的外景模型。底图和实景可以核对若干主楼、主轴与湖岸的关系。部分楼群属于估测轮廓，遮挡面、门窗、层高、植被和车辆位置有推断成分。未按房间还原室内，也未完整建模校外街区。不能用于施工、导航或权属认定。每个校区的空间原点和资料独立管理，[制作计划](docs/plan.md)列出验收依据。
 
 ## 数据与权利
 
-地图及其派生数据库含 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) 数据，遵循 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。校方图片、实景影像和第三方底图仅用于研究比对，原图权利归各自权利人，不作为可再分发的场景贴图。学校标志及名称用来辨识复建对象。本项目为独立制作。
+地图及其派生数据库含 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) 数据，遵循 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。Produced using Copernicus WorldDEM™-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA. All rights reserved.
+
+[字体许可](assets/fonts/OFL.txt)随源代码提供。查看器使用 Three.js，离线包内含 MIT 许可。第三方照片、宣传片和底图只用于研究比对，未作为贴图分发。校名与校徽用于辨识复建对象。本项目为独立制作。
