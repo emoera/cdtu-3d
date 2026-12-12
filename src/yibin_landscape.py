@@ -82,6 +82,7 @@ class Nursery:
         o.location=(x,y,z)
         o.rotation_euler.z=self.rng.uniform(-pi,pi) if angle is None else angle
         o.scale=(scale,scale*self.rng.uniform(.95,1.03),tall if tall is not None else scale)
+        return o
 
     def row(self,kind,x,y,z,length,height=.82,*,variants=1):
         n=max(1,round(length/1.86))
@@ -214,6 +215,34 @@ def _brace(b,x,y,z,scale):
     b.cylinder((x,y,z+2.*scale),.19*scale,.132,'yb_belt',9)
 
 
+# Yibin News 171 and 252 show tiered pruning nearest the entrance and
+# broader trees beyond. Stations count outwards on each side. Tie, first
+# branch, last branch and spread are estimates in nursery metres, before
+# applying the original plant scale. Zero tiers means an open crown.
+COURT_TREES = {
+    -1: (1.01, 1.23, 3.70, .69, 6), 1: (1.09, 1.34, 3.54, .71, 5),
+    -2: (1.19, 1.45, 2.83, 1.03, 0), 2: (1.31, 1.64, 2.89, .95, 0),
+    -3: (1.26, 1.56, 2.65, 1.14, 0), 3: (1.13, 1.39, 2.97, .99, 0),
+}
+
+
+def _court_brace(b, tree, station):
+    """Seat three stakes in the planter and bind them at the stem ring."""
+    x,y,z=tree.location
+    tie=z+COURT_TREES[station][0]*tree.scale.z
+    radius=.091*max(tree.scale.xy)
+    rng=Random(8712+station)
+    start=rng.uniform(0.,tau)
+    for j in range(3):
+        a=start+j*tau/3+rng.uniform(-.18,.18)
+        u,v=cos(a),sin(a)
+        foot=rng.uniform(.86,1.08)
+        b.rod((x+u*foot,y+v*foot,z-.044),
+              (x+u*radius,y+v*radius,tie+.031),
+              rng.uniform(.032,.041),'yb_stake',9,.027)
+    b.cylinder((x,y,tie),radius,.094,'yb_belt',16)
+
+
 def _landing(b,y):
     """Two conventional broad risers, a landing and a runout back to grade.
 
@@ -317,8 +346,13 @@ def _library_steps(b,nursery):
         nursery.row('hedge',x,-47.726,.121,15.361,.602,variants=4)
         for j in range(3):
             u=side*(10.583+j*5.883)
-            nursery.plant('topiary',u,-45.363,.117,1.414,1.37,variant=j%2)
-            _brace(b,u,-45.363,.129,.864)
+            tree=nursery.plant('topiary',u,-45.363,.117,1.414,1.37,variant=j%2)
+            if b.lod<2:
+                station=side*(j+1)
+                tree['court_topiary']=station
+                _court_brace(b,tree,station)
+            else:
+                _brace(b,u,-45.363,.129,.864)
             nursery.plant('shrub',u-1.172,-45.31,.117,.931)
             nursery.plant('shrub',u+1.074,-45.638,.117,.72)
         # Two taller plantings on the open flank beyond the library entrance.
@@ -330,7 +364,9 @@ def _library_steps(b,nursery):
             xx=side*(31.5+i*7.8)
             yy=-26.8+8.4*i
             if side>0:
-                nursery.plant('camphor',xx,yy,-.125,1.042,1.1)
+                shade=nursery.plant('camphor',xx,yy,-.125,1.042,1.1)
+                if b.lod<2:
+                    shade['court_shade']=i+1
                 for j in range(4):
                     nursery.plant('shrub',xx+1.692*cos(j*1.657),yy+1.71*sin(j*1.657),-.13,1.22)
         for y in (-48.37,-43.6):

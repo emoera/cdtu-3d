@@ -391,6 +391,87 @@ class _Tree:
         return mesh
 
 
+class _CourtTree(_Tree):
+    """Library planters. Train scaffold limbs into separate pads or an open crown."""
+
+    def __init__(self, station):
+        from yibin_landscape import COURT_TREES
+
+        self.form = COURT_TREES[station]
+        super().__init__("修剪阔叶", 4826 + station * 319, root_seed=8631 + station)
+
+    def grow(self):
+        from yibin_collars import bole
+
+        tie, fork, top, spread, tiers = self.form
+        u = self.r.uniform
+        phase = u(0, tau)
+        drift = _dir(phase) * u(.07, .24)
+        # Keep the stem on the original axis through the actual tie band.
+        leader = [UP * 0., UP * .14, UP * tie]
+        radii = [.12, .093, .079]
+        levels = tiers or 10
+        cut = Random(self.seed + 4106)
+        for j in range(levels):
+            t = j / (levels - 1)
+            z = fork + (top - fork) * t
+            if tiers and 0 < j < levels - 1:
+                z += cut.uniform(-.086, .086)
+            lean = drift * t + _dir(phase + 2.4*j) * u(.012, .053)
+            leader.append(lean + UP * z)
+            radii.append(.076 - .062*t)
+        bole(self, leader, radii, .0825)
+        for j, base in enumerate(leader[3:]):
+            t = j / (levels - 1)
+            count = round(24/tiers) if tiers else self.r.choice((2, 2, 3))
+            breadth = 1.-.66*t*t if tiers else sqrt(1.-(1.48*t-.56)**2)
+            for k in range(count):
+                a = phase + j*2.4 + (k + u(-.14, .14))*tau/count
+                d, side = _dir(a), _dir(a + tau*.25)
+                reach = d * (spread * breadth * u(.69, 1.07))
+                # Vary elevation across each pad. Let the highest leaders
+                # grow through the cut and fill the top of the crown.
+                rise = UP * (u(-.01, .24) + .15*t**3 if tiers else u(.12, .53))
+                sweep = side * u(-.14, .14)
+                knee = base + .45*reach + .81*rise + sweep
+                tip = base + reach + rise + .38*sweep
+                thick = radii[j+3]*u(.33, .56)
+                self.limb([base, knee, tip], [thick, thick*.6, .006], 6)
+                # Shaded branchlets within a tier share leaf age. Let the
+                # outer shoots turn up towards the light after trimming.
+                flush = u(.74, 1.12) + .16*t
+                for i in range(6):
+                    joint = knee.lerp(tip, (i + u(.16, .87))/6)
+                    branch = joint + side * ((-1)**i*u(.13, .32)) + d*u(.05, .21)
+                    branch += UP * (u(-.135, .154) if tiers else u(-.13, .25))
+                    self.limb([joint, branch], [.01, .004], 4)
+                    for q in range(4):
+                        stem = joint.lerp(branch, (q + .75)/4)
+                        end = stem + _dir(a + q*2.4) * u(.054, .164)
+                        end += UP * (u(-.068, .105) if tiers else u(-.16, .21))
+                        self.limb([stem, end], [.0027, .0011], 3)
+                        self.twigs.append((*stem, *end, flush + u(-.073, .105)))
+
+
+def _shade_tree(station, label):
+    """Separate the low forks of the three shade trees on the open flank."""
+    from yibin_grove import Grove
+
+    tree = Grove("camphor", 8914 + 733*station)
+    mesh = tree.build(label)
+    # Bend wood, shoots and leaves together, starting above the root flare.
+    xyz = np.empty((len(mesh.vertices), 3), dtype="f")
+    mesh.vertices.foreach_get("co", xyz.ravel())
+    x, y, z = xyz.T
+    along, across = ((.079, -.057), (-.081, -.035), (.014, .087))[station-1]
+    rise = np.clip(z-.14, 0., 3.5)
+    x += along * rise + across * np.sin(1.4*rise)
+    y += across * rise - along * np.sin(1.4*rise)
+    mesh.vertices.foreach_set("co", xyz.ravel())
+    mesh.update()
+    return mesh
+
+
 def apply(scene):
     """Keep avenue specimens separate from the surrounding linked tree library."""
     from yibin_collars import bark, dress
@@ -405,6 +486,13 @@ def apply(scene):
     c, s = cos(radians(69.4)), sin(radians(69.4))
     for o in scene.objects:
         if o.type != "MESH":
+            continue
+        station = o.get("court_shade")
+        if station:
+            label = f"图书馆 · 庭荫树 · {station}"
+            o.data = bpy.data.meshes.get(label) or _shade_tree(station, label)
+            stock["camphor", station] = o.data
+            counts["camphor"] = counts.get("camphor", 0) + 1
             continue
         if o.name.startswith("中轴 · 行道树"):
             habit = "银杏"
@@ -422,6 +510,14 @@ def apply(scene):
         else:
             continue
         index = counts.get(habit, 0)
+        station = o.get("court_topiary")
+        if station:
+            label = f"图书馆 · 造型树 · {station}"
+            o.data = bpy.data.meshes.get(label) or _CourtTree(station).build(label)
+            o.data.materials[0] = bark()
+            stock["court", station] = o.data
+            counts[habit] = index + 1
+            continue
         crown = index % TYPES[habit]
         # The mirrored row begins eight pruned trees / 28 shrubs later.
         # Alternate two lower habits independently of the nursery crown.
