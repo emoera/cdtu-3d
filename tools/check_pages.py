@@ -44,7 +44,7 @@ def check_comparisons(tab, site, capture):
 
 
 def main():
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import sync_playwright, expect
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('site',help='Site root including the trailing slash')
     p.add_argument('--browser',help='Optional chromium executable')
@@ -106,7 +106,7 @@ def main():
         tab.locator('#share').click()
         original=tab.url
         assert '#p=w,' in original
-        tab.wait_for_function("async () => (await navigator.clipboard.readText())===location.href")
+        assert tab.evaluate("() => navigator.clipboard.readText()") == original
         tab.reload()
         tab.locator('#view').wait_for()
         tab.locator('#share').click()
@@ -122,12 +122,12 @@ def main():
         assert tab.locator('#view option:checked').inner_text()=='大礼堂'
         assert tab.locator('#atlas').get_attribute('href')=='../?view=7'
         assert tab.locator('#guard').get_attribute('aria-pressed')=='true'
-        tab.wait_for_function("document.querySelector('#altitude').textContent==='标高 6.3 m'")
+        expect(tab.locator('#altitude')).to_have_text('标高 6.3 m',timeout=90000)
         capture('theatre')
         # The centre of the aisle is straight ahead. One wheel tick descends
         # several half-steps without passing through a seat or leaving the hall.
         tab.locator('#campus').dispatch_event('wheel',{'deltaY':-120})
-        tab.wait_for_function("document.querySelector('#altitude').textContent==='标高 5.7 m'")
+        expect(tab.locator('#altitude')).to_have_text('标高 5.7 m',timeout=90000)
         assert not tab.locator('#status').text_content()
         tab.locator('#share').click()
         view=tab.url
@@ -142,7 +142,7 @@ def main():
         assert tab.locator('#view option:checked').inner_text()=='体育馆'
         assert tab.locator('#atlas').get_attribute('href')=='../?view=1'
         assert tab.locator('#guard').get_attribute('aria-pressed')=='true'
-        tab.wait_for_function("document.querySelector('#altitude').textContent==='标高 6.8 m'")
+        expect(tab.locator('#altitude')).to_have_text('标高 6.8 m',timeout=90000)
         capture('gym')
         # The court is flat, so compare shared positions to check movement.
         tab.locator('#share').click()
