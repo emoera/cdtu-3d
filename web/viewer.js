@@ -94,14 +94,15 @@ scene.environmentIntensity = .55;
 // Metres, +X east, +Y up, -Z north. Camera coordinates follow yibin_camera.py.
 const stadium = ['田径场', [-53, 40, -235], [-154, 0, -285]];
 const views = [
-  ['山谷全景', [895.65, 372, -156.53], [68.15, 0, 9.97]],
-  ['大学路正轴', [617.18, 84, 186.42], [143.76, 44, 10.61]],
-  ['校门题字', [393.22, 2.4, 108.65], [364.44, 3.68, 91.43], true],
-  ['校徽广场', [340.05, 1.76, 85.25], [318.22, 2.34, 75.12], true],
-  ['图书馆', [222.77, 9, 5.06], [134.99, 18.1, 8.38]],
-  ['博翠湖', [-62.36, 7.8, -128.82], [7.19, 12, -9.74]],
-  ['活动中心', [-.81, 8.2, -107.83], [-115.39, 7.5, -115.64]],
-  pages ? ['湖区回望', [-193.72, 63, 81.4], [18.53, 17, 8.41]] : stadium,
+  // pose(91 + 180*i) from yibin_camera.py. Eye, aim, walk, 36 mm-gate lens, roll.
+  ['山谷全景', [960.03336, 394.53253, -13.04901], [-10.84079, -32.25730, 154.67346], false, 29, 0.00054017],
+  ['大学路正轴', [573.83566, 68.36600, 169.86663], [99.72754, 34.31976, -5.32282], false, 37, -0.00054601],
+  ['校门题字', [390.44798, 2.25851, 103.83146], [360.19230, 3.67744, 89.36708], true, 37, 0.00056592],
+  ['校徽广场', [345.40241, 1.80564, 87.16670], [280.11770, 5.03769, 61.92917], true, 44, -0.00027841],
+  ['图书馆', [187.35951, 2.45895, 27.21832], [133.73548, 19.65723, 7.12979], false, 25, 0.00058482],
+  ['博翠湖', [-63.86460, 1.09554, -152.89703], [4.73202, 3.60521, 0.83639], false, 27, -0.00005183],
+  ['活动中心', [-34.07778, 1.99683, -95.57389], [-121.42814, 7.83225, -114.54956], false, 31, 0.00007056],
+  ['湖区回望', [-162.44100, 50.67920, 46.64056], [-51.62617, 6.14024, -10.45930], false, 24, 0.00047963],
 ];
 let campus, paths, walk = false, protect = false, dirty = true, loading = 0;
 const held = new Set();
@@ -153,9 +154,12 @@ function mode(onFoot, preserveView = false) {
   dirty = true;
 }
 function preset(index) {
-  const [, pos, target, onFoot] = views[index];
+  const [, pos, target, onFoot, lens, roll] = views[index];
   camera.position.fromArray(pos);
   camera.lookAt(...target);
+  if (lens) camera.rotation.z = roll;
+  focalLength = lens;
+  updateProjection();
   $('#view').value = String(index);
   if (pages) $('#atlas').href = '../?view=' + (index === 8 ? 6 : Math.min(8, index + 1));
   mode(Boolean(onFoot), true);
@@ -173,7 +177,7 @@ function setupSharing() {
         Math.abs(tilt)<=1.58 && Math.abs(yaw)<=3.15) {
       mode(match[1] !== 'a',true);
       camera.position.set(x,y,z);
-      camera.rotation.set(tilt,yaw,0,'YXZ');
+      camera.rotation.set(tilt,yaw,camera.rotation.z,'YXZ');
       if (walk) {
         protect = match[1]==='w' && !!paths?.available;
         updateGuard();
@@ -213,10 +217,19 @@ function setupSharing() {
     }
   };
 }
+let focalLength;
+function updateProjection() {
+  // Match the film gate on 16:9, then keep the full width on narrower
+  // screens until further expansion would give a distorted portrait view.
+  const a = camera.aspect;
+  camera.fov = focalLength
+    ? Math.min(88, 2 * THREE.MathUtils.radToDeg(Math.atan(18 / (focalLength * Math.min(a, 16/9)))))
+    : THREE.MathUtils.clamp(49 / Math.sqrt(a / 1.25), 47, 81);
+  camera.updateProjectionMatrix();
+}
 function resize() {
   camera.aspect = innerWidth / innerHeight;
-  camera.fov = THREE.MathUtils.clamp(49 / Math.sqrt(camera.aspect / 1.25), 47, 81);
-  camera.updateProjectionMatrix();
+  updateProjection();
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6, Math.sqrt(2600000 / (innerWidth * innerHeight))));
   renderer.setSize(innerWidth, innerHeight, false);
   dirty = true;
@@ -371,7 +384,7 @@ async function load(file) {
     const bridge = navigation?.bridgeView();
     views.splice(8);
     if (bridge) views.push(bridge);
-    if (pages && bridge) views.push(stadium); // Menu only. Views 1–8 mirror the gallery.
+    if (bridge) views.push(stadium); // Menu only. Views 1–8 mirror the gallery.
     $('#view').replaceChildren(...views.map(([name], i) => new Option(name, String(i))));
     paths = navigation;
     if (campus) { scene.remove(campus); release(campus); }

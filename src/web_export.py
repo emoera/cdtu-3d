@@ -4,7 +4,7 @@ Call after the Web LOD build, before assigning procedural Cycles shaders. Blende
 4.3's glTF writer converts text to a temporary triangle mesh while gathering
 the node. Linked mesh data and empty parents are deliberately left intact.
 """
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import json
 import os
 from pathlib import Path
@@ -91,6 +91,10 @@ def _compact(path, data, scene):
         return 0
     if any("sparse" in a or "bufferView" not in a for a in data["accessors"]):
         return 0
+    if scene.get("campus")=="yibin":
+        import yibin_web
+        for mat in data.get("materials", []):
+            yibin_web.glazing(mat)
     for mat in data.get('materials',[]):
         if mat.get('name','').startswith('glass_room'):
             idx=int(mat['name'][len('glass_room')])
@@ -172,7 +176,11 @@ def export(path):
     start = time.monotonic()
     with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".cdtu-web-") as td:
         tmp = Path(td) / "campus.glb"
-        with _portable_bark():
+        details=nullcontext()
+        if scene.get("campus")=="yibin":
+            import yibin_web
+            details=yibin_web.details(scene)
+        with details, _portable_bark():
             result = bpy.ops.export_scene.gltf(
                 filepath=str(tmp), check_existing=False, export_format='GLB',
                 use_active_scene=True, use_renderable=True,
@@ -190,10 +198,10 @@ def export(path):
                 export_keep_originals=False, export_unused_images=False,
                 export_unused_textures=False,
             )
-        if 'FINISHED' not in result:
-            raise RuntimeError(f"Blender glTF exporter stopped with {result}")
-        contents = _read_manifest(tmp)
-        labels = _check_references(contents, scene)
+            if 'FINISHED' not in result:
+                raise RuntimeError(f"Blender glTF exporter stopped with {result}")
+            contents = _read_manifest(tmp)
+            labels = _check_references(contents, scene)
         saved = _compact(tmp, contents, scene)
         tmp.replace(dest)
     stats = {

@@ -242,7 +242,7 @@ const mineral = /* glsl */ `
   normal = normalize(normal + mat3(viewMatrix) * vec3(pitch.x, 0., pitch.y));
 `;
 
-const lake = /* glsl */ `
+const lake = lakeSteps => /* glsl */ `
   vec2 crosswind = rotateField(wp.xz);
   vec4 ripple = patchAt(crosswind / vec2(23.,4.4));
   vec4 chop = patchAt(wp.xz / vec2(6.8,15.));
@@ -250,6 +250,11 @@ const lake = /* glsl */ `
   vec2 slope = ((ripple.gb-.5) * vec2(.088,.16) + .127*(chop.gb-.5)) * (.61 + .82*gust);
   vec2 breeze = texture2D(campusGrain, crosswind/vec2(17., 4.2), -.65).gb - .5;
   slope += breeze * vec2(.102,.197);
+  // Long shallow footprints filter away capillary waves. Recover only
+  // the much longer secondary swells, with a stable modest variance.
+  float fetch = smoothstep(11., 70., length(vViewPosition));
+  vec2 swell = textureLod(campusGrain, crosswind / vec2(87.,23.), 1.15).gb - .5;
+  slope += swell * vec2(.158, .322) * fetch;
   vec3 waveNormal = normalize(vec3(slope.x, 1., slope.y));
   normal = mat3(viewMatrix) * waveNormal;
   vec3 ray = reflect(normalize(wp-cameraPosition), waveNormal);
@@ -259,9 +264,13 @@ const lake = /* glsl */ `
   float surfaceGreen = 0.;
   vec2 delta = normalize(ray.xz + .000001);
   float rise = max(.004,ray.y)/max(.01,length(ray.xz));
-  for (int i = 1; i <= 13; ++i) {
-    float dist = .75 * float(i*i) + 1.5 + .7 * float(i);
-    float height = textureLod(campusPlan,planUV(wp.xz+dist*delta),2.).g * 50.;
+  // Spend fewer taps on a touch screen, but retain the full ray length.
+  const int steps = ${lakeSteps};
+  for (int i = 1; i <= steps; ++i) {
+    float t = float(i) * (13. / float(steps));
+    float dist = .75 * t*t + 1.5 + .7 * t;
+    vec2 tap = wp.xz + dist*delta;
+    float height = textureLod(campusPlan,planUV(tap),2. + smoothstep(13.,95.,dist) * 1.52).g * 50.;
     float mask = smoothstep(1.,12.,height - dist*rise);
     surfaceGreen = max(surfaceGreen, mask*(1.-smoothstep(7.,11.,height)));
     blocked = max(blocked, mask);
@@ -271,7 +280,7 @@ const lake = /* glsl */ `
   vec3 reflection = mix(vec3(.026,.058,.050),vec3(.009,.031,.016),surfaceGreen);
   diffuseColor.rgb = mix(deep, reflection, .85 * blocked);
   diffuseColor.rgb *= (1. + .38*(ripple.r-.5) + .29*(chop.r-.5)) * (1.-.54*nearShore);
-  roughnessFactor = .128 + .08*gust + .126*blocked;
+  roughnessFactor = .138 + .075*gust + mix(.116, .059, fetch)*blocked;
 `;
 
 const mist = /* glsl */ `
@@ -300,10 +309,11 @@ export function enhanceTerrain(THREE, root) {
   if (!hill || hill.campusGrain || hill.map || ![...materials].some(m => m.name === 'yb_sedge')) return;
   const grain = grainTexture(THREE);
   const plan = shadeTexture(THREE, root);
+  const lakeShader = lake(matchMedia('(pointer: coarse)').matches ? 8 : 12);
   for (const m of materials) {
     const kind = types[m.name];
     const foliage = kind === 'LEAVES';
-    const code = foliage ? mist : kind === 'LAKE' ? lake :
+    const code = foliage ? mist : kind === 'LAKE' ? lakeShader :
       kind === 'LAWN' || kind === 'HILL' ? vegetation : mineral;
     // Enumerable references allow the viewer to dispose these like other maps.
     m.campusGrain = grain;
