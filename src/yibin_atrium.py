@@ -181,22 +181,25 @@ def _veneer(m, grain):
 
 
 def _palette(b):
-    emission = {'lib_halo':.32,'lib_line':2.75,'lib_cove':.64}
+    emission = {'lib_halo':.029,'lib_line':1.85,'lib_cove':.51,
+                'lib_recess':.35, 'lib_warm':.44}
     for name,colour,rough in (
-        ('lib_honey','#edbd70',.46), ('lib_maple','#c8935e',.43),
+        ('lib_honey','#efc57e',.46), ('lib_maple','#c8935e',.43),
         ('lib_ash','#dcb78d',.42), ('lib_pearl','#f4efdf',.29),
         ('lib_fabric','#414f55',.8), ('lib_blue','#103779',.4),
         ('lib_halo','#fff6e8',.37), ('lib_line','#fff4d9',.28),
         ('lib_cove','#ffd7ab',.38), ('lib_bronze','#997046',.29),
-        ('lib_beech','#cbad87',.36), ('lib_inlay','#ad865e',.35),
+        ('lib_beech','#cbad87',.36), ('lib_inlay','#9c805d',.35),
+        ('lib_recess','#ffe1b5',.35), ('lib_warm','#ffdfbd',.37),
+        ('lib_plaster','#b8babf',.79), ('lib_shadow','#696562',.64),
     ):
         m = b.define(name,colour,rough)
         if name in emission:
             p = m.node_tree.nodes.get('Principled BSDF')
             p.inputs['Emission Color'].default_value = m.diffuse_color
             p.inputs['Emission Strength'].default_value = emission[name]
-    for name,colour,rough in (('lib_grey','#949497',.186),
-                              ('lib_white','#eceef0',.17),
+    for name,colour,rough in (('lib_grey','#818994',.269),
+                              ('lib_white','#e5edf4',.235),
                               ('lib_step','#888382',.27),
                               ('lib_taupe','#b4a693',.29),
                               ('lib_fawn','#b9ad9d',.28)):
@@ -264,6 +267,44 @@ def _hall(b,w,d,floors,roof):
                 b.box((x,y,z-.92),(2.45,.096,.061),'lib_line')
 
 
+def _soffit(b, level, z, n):
+    """Returned lip, set-back lens and painted underside, Y30 at 00:28.5.
+
+    The closing metal sections and lamp modules are estimates. The reveal
+    opens down and in. Leave the room side of the slab clear for the stacks.
+    """
+    r = RADIUS
+    low = z-.89
+    _ring(b,r-.003,r+.011,low-.031,z-.754,'lib_shadow',n)
+    _ring(b,r-.038,r+.023,z-.786,z-.756,'lib_beech',n)
+    _ring(b,r+.019,r+.115,low-.043,low,'lib_shadow',n)
+    _ring(b,r+.112,r+.133,low-.047,low-.039,'silver',n)
+    _ring(b,r+.219,r+.235,low-.069,low,'lib_shadow',n)
+    _ring(b,r+.235,r+.763,low-.068,low,'lib_plaster',n)
+    _ring(b,r+.764,r+.777,low-.057,low,'lib_shadow',n)
+    _ring(b,r+.778,r+1.61,low-.068,low,'lib_plaster',n)
+    # Recessed diffusers with joint clearances and a metal end cap.
+    # Tangential cuts align with the adjacent panel seams.
+    for k in range(40):
+        a = k*tau/40
+        u = a+.00066
+        v = a+tau/40-.00066
+        lens = 'lib_warm' if (k*11+level*17)%13 in (0,3,7) else 'lib_recess'
+        points = [u]+[a+j*tau/n for j in range(1,n//40)]+[v]
+        _sweep(b,[[_polar(phi,r+dr,low+h) for dr,h in (
+            (.134,-.018),(.209,-.018),(.213,-.009),(.213,-.002),(.13,-.002),(.13,-.009))]
+            for phi in points],lens,False)
+        b.box(_polar(a,r+.172,low-.018),(.078,.012,.035),'lib_shadow',a)
+        if k%2==0:
+            b.box(_polar(a,r+.929,low-.069),(1.369,.006,.004),'lib_shadow',a)
+    # Flush linear supply slots sit towards the outer edge, above the
+    # gallery. The width of the central overhead aperture stays unchanged.
+    for i in range(12):
+        a = tau*(i+.5)/12
+        for j in range(3):
+            b.box(_polar(a,r+1.31+j*.048,low-.07),(.027,.772,.006),'lib_shadow',a)
+
+
 def _gallery(b,level,z):
     n = (160,80,40)[b.lod]
     gap = tuple(i*n//160 for i in EXIT) if level==2 else None
@@ -285,8 +326,7 @@ def _gallery(b,level,z):
             a = k*PITCH
             b.box(_polar(a,RADIUS-.044,z+.125),(.01,.005,1.69),'lib_beech',a)
         _ring(b,RADIUS+.004,RADIUS+.068,z+1.06,z+1.12,'silver',n,gap)
-        # The upward view has a narrow reveal beneath the warm panels.
-        _ring(b,RADIUS+.128,RADIUS+.206,z-.898,z-.89,'lib_cove',n)
+        _soffit(b,level,z,n)
         for i in range(40):
             if gap and EXIT[0]<4*i<EXIT[1]:
                 continue
@@ -349,6 +389,14 @@ def _stair(b,z0,z1):
             _sweep(b,[[_polar(a,edge+u,z+h) for u,h in (
                 (0.,1.),(.12,1.),(.12,1.015),(.111,1.024),(.009,1.024),(0.,1.015))]
                 for a,z in reversed(route)],'lib_beech',False)
+            # Bent shadow reveal on the stair string, below the plywood
+            # returns and cap. The lower rail tracks both flat landings.
+            _sweep(b,[[_polar(a,edge+u,z+h) for u,h in (
+                (.003,-.294),(.117,-.294),(.117,-.281),(.003,-.281))]
+                for a,z in reversed(route)],'lib_inlay',False)
+            _sweep(b,[[_polar(a,edge+u,z+h) for u,h in (
+                (-.003,.936),(.123,.936),(.123,.943),(-.003,.943))]
+                for a,z in reversed(route)],'lib_inlay',False)
             radius = edge+.185 if edge==r else edge-.065
             for i,((a,z),(c,h)) in enumerate(pairwise(route)):
                 b.rod(_polar(a,radius,z+.884),_polar(c,radius,h+.884),.037,'yb_brown',9)
@@ -519,8 +567,18 @@ def _cogs(b):
         if b.lod==2:
             b.box((x,y,GROUND+.057),(1.09,.61,.114),'lib_maple')
             continue
-        b.box((x,y,GROUND+.017),(1.036,.559,.034),'yb_stacks')
-        b.box((x,y,GROUND+.049),(1.09,.61,.03),'lib_beech')
+        # Recessed foot pads below the stepped plinth. Y30 at 00:21
+        # shows a shallow layered base and a shadow line at floor level.
+        b.box((x,y,GROUND+.024),(1.046,.574,.023),'lib_inlay')
+        b.box((x,y,GROUND+.039),(1.068,.592,.007),'lib_bronze')
+        b.box((x,y,GROUND+.054),(1.09,.61,.023),'lib_beech')
+        for side in (-1,1):
+            for front in (-1,1):
+                b.cylinder((x+side*.437,y+front*.217,GROUND+.0065),.05,.013,'yb_rubber',12)
+        for i in range(12):
+            a = i*tau/12
+            b.rod((x+.452*cos(a),y-.23,z+.452*sin(a)),
+                  (x+.452*cos(a),y-.226,z+.452*sin(a)),.009,'lib_bronze',8)
         for s in (-1,1):
             u = x+s*.156
             b.box((u,y,GROUND+.082),(.135,.399,.036),'lib_inlay')
@@ -710,37 +768,8 @@ def _lounge(b):
 
 
 def _exhibition(b,z,ceiling):
-    """Curved, face-out book displays either side of the second-floor door."""
-    rng = Random(1650)
-    for first in (4,19):
-        last = first+13
-        gap = (last,first+72)
-        _ring(b,13.7,13.76,z,z+3.48,'yb_stacks',72,gap)
-        if b.lod<2:
-            # Conceal the source behind a downstand, just in front of the books.
-            _ring(b,12.89,13.21,ceiling-.026,ceiling,'lib_line',72,gap)
-            _ring(b,12.81,12.89,ceiling-.227,ceiling,'yb_ivory',72,gap)
-        for j in range(9):
-            lo = z+.049+j*.424
-            _ring(b,13.31,13.7,lo,lo+.031,'lib_maple',72,gap)
-        for i in range(first,last+1):
-            a = tau*i/72
-            b.box(_polar(a,13.5,z+1.746),(.40,.044,3.49),'lib_maple',a)
-            if i==last:
-                continue
-            count=2 if b.lod==2 else 3
-            for j in range(8):
-                for k in range(count):
-                    if rng.random()<.14:
-                        continue
-                    angle = a+tau/72*(k+rng.uniform(.38,.62))/count
-                    height = rng.uniform(.222,.317)
-                    from yibin_books import display
-                    width = rng.uniform(.163,.224)
-                    display(b,angle,z+.08+j*.424,i*24+j*3+k,width,height)
-    b.box((0,13.51,z+1.765),(2.37,.312,3.53),'yb_marble')
-    b.box((0,13.336,z+1.236),(1.31,.063,2.472),'lib_maple')
-    b.box((.51,13.266,z+1.128),(.167,.134,.056),'silver')
+    from yibin_books import exhibition
+    exhibition(b,z,ceiling)
 
 
 def _stacks(b,floors,roof,labels):

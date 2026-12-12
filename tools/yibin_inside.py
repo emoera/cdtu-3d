@@ -98,7 +98,7 @@ class InteriorKit(campuskit.Kit):
         self.private = {}
 
     def define(self, name, hexcolor, rough=.62, metal=0.):
-        if not name.startswith('room_'):
+        if not name.startswith(('room_', 'lib_')):
             return super().define(name, hexcolor, rough, metal)
         if name not in self.private:
             m = super().define(name+' · interior review', hexcolor, rough, metal)
@@ -196,6 +196,23 @@ def configure(sc, args):
     sc.render.use_persistent_data = bool(args.assembled)
 
 
+def meter(scene, kind, exposure, tilt=0.):
+    """Match a standing exposure and pull it down as the roof fills the frame.
+
+    AgX without the exterior high-contrast look keeps the undersides readable.
+    Use the same stops at the ends of the walk and at the two fixed stations.
+    An explicit --exposure locks the meter, including on an animated camera.
+    """
+    if kind == 'library':
+        scene.view_settings.look = 'None'
+        # Smooth operator iris pull between the two physical sight lines.
+        u = min(1., max(0., (tilt-.15)/.78))
+        default = 4.76 - 2.9 * u*u*(3.-2.*u)
+    else:
+        default = 2.25
+    scene.view_settings.exposure = default if exposure is None else exposure
+
+
 def camera_pose(item, window):
     _,d,h = item['size']
     if item['kind']=='library':
@@ -268,7 +285,7 @@ def review(args, item, obj, lod, window):
     cam.dof.focus_distance=3.25 if kind=='tongbo' else 4.65
     cam.dof.aperture_fstop=3.2
     cam.dof.aperture_blades=9
-    sc.view_settings.exposure = args.exposure
+    meter(sc, kind, args.exposure, float(window))
     suffix = '-skylight' if kind=='library' else '-window'
     filename = kind+(suffix if window else '')+'.png'
     sc.render.filepath = str(args.out.resolve() / filename)
@@ -327,7 +344,7 @@ if __name__ == '__main__':
     parser.add_argument('--width',type=int,default=1024)
     parser.add_argument('--lod',type=int,choices=(0,1),default=0)
     parser.add_argument('--view',choices=('tongbo','activity','library'))
-    parser.add_argument('--exposure',type=float,default=2.25)
+    parser.add_argument('--exposure',type=float,help='lock exposure in stops')
     args = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else sys.argv[1:])
     if args.saved_wing and not args.assembled:
         parser.error('--saved-wing requires --assembled')

@@ -21,7 +21,7 @@ from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from yibin_inside import ROOT, camera_pose, configure
+from yibin_inside import ROOT, camera_pose, configure, meter
 
 FPS = 24
 FRAMES = 5 * FPS
@@ -67,7 +67,10 @@ def install(source, item, args, folder):
     scene.render.motion_blur_shutter = .5
     scene.render.motion_blur_position = 'CENTER'
     scene.render.filepath = str(folder / (item['kind'] + '-####.png'))
-    scene.view_settings.exposure = args.exposure
+    meter(scene, item['kind'], args.exposure)
+    pull = item['kind'] == 'library' and args.exposure is None
+    if pull and scene.animation_data and scene.animation_data.action:
+        scene.animation_data.action = scene.animation_data.action.copy()
     # The packed compositor's Render Layers node explicitly names the movie
     # scene. Rebind a private copy so it cannot render the aerial camera.
     if source.compositing_node_group:
@@ -91,6 +94,9 @@ def install(source, item, args, folder):
     scene.collection.objects.link(cam)
     scene.camera = cam
     for frame, location, rotation in walk(item, wing):
+        if pull:
+            meter(scene, item['kind'], None, (frame-1)/(FRAMES-1))
+            scene.keyframe_insert(data_path='view_settings.exposure', frame=frame)
         cam.location, cam.rotation_euler = location, rotation
         cam.keyframe_insert(data_path='location', frame=frame)
         cam.keyframe_insert(data_path='rotation_euler', frame=frame)
@@ -225,7 +231,8 @@ def check(scene, wing, item):
                     and .03 < x < .97 and .03 < y < .97):
                 raise ValueError(f'{where}: {material} out of frame')
             uv.append((x, y))
-        records.append({'frame': frame, 'eye_m': tuple(eye), 'clearance_m': clearance,
+        records.append({'frame': frame, 'exposure_ev': scene.view_settings.exposure,
+                        'eye_m': tuple(eye), 'clearance_m': clearance,
                         'near_uv': uv[0], 'far_uv': uv[1]})
     parallax = abs((records[-1]['near_uv'][0] - records[-1]['far_uv'][0])
                    - (records[0]['near_uv'][0] - records[0]['far_uv'][0]))
@@ -264,6 +271,13 @@ def main(args):
         folder.mkdir(parents=True, exist_ok=True)
         scene, wing = install(source, item, args, folder)
         report = check(scene, wing, item)
+        exposures = [s['exposure_ev'] for s in report['samples']]
+        if view == 'library' and args.exposure is None:
+            if (abs(exposures[0]-4.76) > 1e-4 or abs(exposures[-1]-1.86) > 1e-4
+                    or any(not 0 <= a-b < .05 for a,b in zip(exposures,exposures[1:]))):
+                raise ValueError('Exposure pull did not follow the active camera')
+        elif max(exposures)-min(exposures) > 1e-4:
+            raise ValueError('Locked exposure changed during a walk')
         (folder / 'track.json').write_text(json.dumps(report, indent=2, ensure_ascii=False)+'\n', encoding='utf-8')
         print({k: v for k, v in report.items() if k != 'samples'}, flush=True)
         scenes.append(scene)
@@ -287,7 +301,7 @@ if __name__ == '__main__':
     parser.add_argument('--samples', type=int, default=24)
     parser.add_argument('--threads', type=int, default=2)
     parser.add_argument('--metal', action='store_true')
-    parser.add_argument('--exposure', type=float, default=2.25)
+    parser.add_argument('--exposure', type=float, help='lock exposure in stops')
     parser.add_argument('--start', type=int, default=49)
     parser.add_argument('--end', type=int, default=72)
     parser.add_argument('--check-only', action='store_true')
