@@ -1,7 +1,8 @@
 """Yibin athletic sites. All local rotations are relative to AEQD east.
 
 build(kit, osm_id) appends geometry to an existing kit located at the feature
-centroid. S01 and S02 are additional survey IDs. See docs/yibin/sports.md.
+centroid. S01 and S02 are additional survey IDs. See docs/yibin/sports.md
+and docs/yibin/athletics.md for the hall and grandstand.
 """
 from math import pi, sin, cos, radians, atan2, hypot, acos, sqrt, ceil
 import props
@@ -309,51 +310,86 @@ def _track_shell(b,r,z,mat):
     b.mesh(v,f,mat)
 
 
+def _seat_row(b,x,y,z,count,paint):
+    """Shallow moulded shells facing the straight. Merge neighbours for web."""
+    pitch=.52
+    step=4 if b.lod==2 else 1
+    for i in range(0,count,step):
+        n=min(step,count-i)
+        yc=y+(i+(n-count)*.5)*pitch
+        width=n*pitch-.039
+        if b.lod==2:
+            b.box((x,yc,z+.107),(.47,width,.214),paint)
+            continue
+        section=[(-.24,0),(.213,0),(.237,.117),(.19,.163),
+                 (-.144,.142),(-.202,.296),(-.264,.296)]
+        verts=[(x+u,yc+d,z+h) for d in (-width/2,width/2) for u,h in section]
+        faces=[tuple(range(7)),tuple(reversed(range(7,14)))]
+        faces.extend((j,j+7,(j+1)%7+7,(j+1)%7) for j in range(7))
+        b.mesh(verts,faces,paint)
+
+
+def _guard(b,p,q,height=1.03):
+    length=hypot(q[0]-p[0],q[1]-p[1])
+    n=ceil(length/1.74)
+    for i in range(n+1):
+        x,y,z=[u+(v-u)*i/n for u,v in zip(p,q)]
+        b.cylinder((x,y,z+height/2),.033,height,'steel',n=6)
+    for rise in (.49,height):
+        b.rod((*p[:2],p[2]+rise),(*q[:2],q[2]+rise),.039,'silver',n=6)
+
+
 def _stand(b):
-    # Readers on the playing field see C D T U, from the south towards north.
-    letters={
-        'C':(14,17,16,16,16,17,14),'D':(30,17,17,17,17,17,30),
-        'T':(31,4,4,4,4,4,4),'U':(17,17,17,17,17,17,14)}
-    b.box((-54.5,0,.261),(10.93,105.65,.762),'concrete')
-    b.box((-58.395,0,2.18),(3.13,102.65,4.35),'plaster')
+    """The raised platform displaces the front six central seating tiers."""
+    b.define('ys_yellow','#f1ce59',.55)
+    front,depth,rise=-49.65,.79,.415
+    floor=.205
+    deck=floor+6*rise
+    rear=floor+10*rise
+    b.box((-54.5,0,.03),(10.93,105.65,.35),'concrete')
+    b.box((-58.757,0,rear/2),(2.414,102.65,rear),'plaster')
     b.box((-59.978,0,2.263),(.049,99.17,2.638),'glass_dark')
     for i in range(-16,17):
         b.box((-60.026,i*3,2.263),(.114,.225,2.85),'plaster')
+    _guard(b,(-59.62,-50,rear),(-59.62,50,rear))
+
+    # Four navy rows above the pale platform and one low row at track level.
+    b.box((-52.515,0,(deck-.1)/2),(3.55,24.1,deck-.1),'plaster')
+    b.box((-52.515,0,deck-.05),(3.55,24.15,.1),'white')
+    _guard(b,(-50.82,-12,deck),(-50.82,12,deck),.91)
+    _seat_row(b,-50.12,0,floor,46,'ys_seats2')
+    for s in (-1,1):
+        _guard(b,(-50.82,12*s,deck),(-54.25,12*s,deck))
+        # Stair returns flank a recessed opening on each side of the platform.
+        for y in (13.58,16.28):
+            b.box((-51.97,s*y,deck*.5),(4.64,.16,deck),'plaster')
+            _guard(b,(-49.72,s*y,deck),(-54.23,s*y,deck))
+        b.box((-54.2,14.93*s,1.36),(.19,2.55,2.36),'glass_dark')
+        b.box((-52.4,14.93*s,deck-.1),(3.78,2.54,.2),'concrete')
+        for y in (28.05,39.82):
+            _guard(b,(front-.19,y*s,floor+rise/2),(front-7.7,y*s,rear))
     for i in range(10):
-        x,z=-49.97-i*.772,1.014+i*.371
-        b.box((x,0,z*.5),(.771,102,z),'concrete')
-        for j in range(10):
-            y=(j-4.5)*10
-            b.box((x+.193,y,z-.091),(.383,1.093,.19),'stone')
-            b.box((x-.194,y,z+.09),(.384,1.093,.186),'stone')
-        # Baked lettering in the seat colours survives export without fonts.
-        for block in range(-4,5):
-            glyph={-4:'C',-3:'D',3:'T',4:'U'}.get(block)
-            for seat in range(15):
-                column=seat//3
-                bright=glyph and 1<=i<=7 and letters[glyph][7-i]&(16>>column)
-                paint='ys_chairs' if bright else ('ys_seats' if (i+block)%3 else 'ys_seats2')
-                if b.lod==2 and seat%3:continue
-                span=3 if b.lod==2 else 1
-                y=block*10+(seat-7+(span-1)/2)*.574
-                b.box((x-.075,y,z+.088),(.477,.539*span,.175),paint)
-                if b.lod<2:b.box((x-.286,y,z+.298),(.071,.528,.316),paint)
-        if b.lod<2:
-            for s in [-1,1]:
-                for j in range(8):
-                    b.box((x-.074,s*(46.0+.551*j),z+.121),(.492,.49,.242),'ys_seats')
-    # Vertical steel balusters and segmented handrails along rear and stairways.
-    for y in range(-50,51,2):
-        b.cylinder((-59.62,y,4.925),.035,1.2,'steel',n=6)
-    for z in [4.967,5.485]:
-        b.rod((-59.62,-50,z),(-59.62,50,z),.042,'steel',n=6)
-    for y in [-45,-25,-15,15,25,45]:
-        b.rod((-49.64,y,1.951),(-57.114,y,5.519),.036,'steel',n=6)
-        for j in [0,3,6,9]:
-            b.cylinder((-49.73-.789*j,y,1.46+.371*j),.039,1.013,'steel',n=6)
-    # Cream cantilever; the leading edge is longer than the rear edge.
+        x=front-depth*(i+.5)
+        z=floor+(i+1)*rise
+        if i>=6:
+            b.box((x,0,z/2),(depth,24.1,z),'concrete')
+            _seat_row(b,x-.04,0,z,46,'ys_seats')
+        for s in (-1,1):
+            # The end blocks read as patches of blue and white. The lettering
+            # cannot be resolved in either the field shot or the 2025 aerial.
+            edge=16.36 if i<6 else 13.5
+            b.box((x,s*(51+edge)/2,z/2),(depth,51-edge,z),'concrete')
+            _seat_row(b,x,s*21.88,z,21,'ys_yellow')
+            for y in (33.95,45.65):
+                _seat_row(b,x,s*y,z,20,'white' if i in (2,7) else 'ys_seats2')
+            # Two steps per tier, leaving the centre and wing aisles clear.
+            for y in (12.78,28.05,39.82):
+                if y==12.78:
+                    b.box((x,s*y,z/2),(depth,1.44,z),'concrete')
+                if i<9:b.box((x-depth/4,s*y,z+rise/4),(.39,1.13,rise/2),'stone')
+    # Eight pairs of columns carry the flared roof above the rear passage.
     def roof(u,v):
-        return (-59.8+11.34*u,(15.83+5.35*u)*v,10.68+1.49*u+.37*u*u)
+        return (-59.8+11.34*u,(17.86+4.38*u)*v,10.68+1.49*u+.37*u*u)
     n=9
     for i in range(n):
         u=i/n
@@ -361,18 +397,14 @@ def _stand(b):
         b.mesh([(x,y,z+k) for k in (-.218,0) for x,y,z in p],
                [(3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)],'ys_membrane')
         if not b.lod:b.rod(roof(u,-1),roof(u,1),.044,'white',n=5)
-    for j in range(-3,4):
-        v=j/3
-        y=v*15.83
-        b.box((-59.17,y,7.358),(.391,.59,6.186),'white')
-        corner=(-59.15,y,9.15)
-        b.rod(corner,roof(1,v),.134,'white',n=8)
-        b.rod((-59.15,y,6.918),roof(.45,v),.134,'white',n=8)
-        if b.lod<2:
-            for i in range(6):
-                u=i/6
-                x1,y1,z1=roof(u,v)
-                b.rod((x1+.42,y1,z1-1.346*(1-u)),roof(u+.13,v),.059,'steel',n=6)
+    for j in range(8):
+        y=(j-3.5)*4.8
+        v=y/17.86
+        b.box((-58.57,y,rear+.105),(1.07,1.91,.21),'steel')
+        for d in (-.494,.494):
+            b.cylinder((-58.57,y+d,(rear+10.38)/2),.306,10.38-rear,'white',n=12)
+            b.rod((-58.57,y+d,9.36),roof(.51,v),.115,'white',n=8)
+        b.box((-58.57,y,10.42),(1.01,1.91,.454),'white')
         b.rod(roof(0,v),roof(1,v),.139,'white')
     b.rod(roof(1,-1),roof(1,1),.149,'white')
 
@@ -450,79 +482,122 @@ def _tent(b):
         b.rod((x0+3.45,19.88,9.463),(x0+3.45,0,9.903),.079,'silver')
 
 
-def _panel(frame, corners, y, thickness, material):
-    """Extrude a quadrilateral in the wall plane. Corners run CCW in XZ."""
-    vertices=[(x,d,z) for d in (y,y+thickness) for x,z in corners]
+# Y03, plan 005, gives the design height of the three-storey training centre.
+HALL_HEIGHT=22.6
+END_RAKE=4.1/HALL_HEIGHT
+
+
+def _panel(frame,corners,inset,thickness,material,rake=0):
+    """Extrude a quadrilateral, CCW in XZ. Positive rake brings the head out."""
+    vertices=[(x,d+rake*(HALL_HEIGHT-z),z)
+              for d in (inset,inset+thickness) for x,z in corners]
     frame.mesh(vertices,[(0,1,2,3),(7,6,5,4),(0,4,5,1),(1,5,6,2),(2,6,7,3),(3,7,4,0)],material)
 
 
+def _hall_end(wall,road):
+    """Raked white end, narrow pairs of inset lights and two single end slits."""
+    def strip(a,c,lo,hi,inset,thickness,material,rake=END_RAKE):
+        _panel(wall,[(a,lo),(c,lo),(c,hi),(a,hi)],inset,thickness,material,rake)
+    strip(-25.06,25.06,GROUND,22.22,.381,.172,'glass_ys_hall')
+    start=-25.5
+    for i in range(-6,7):
+        single=abs(i)==6
+        axis=i*3.63
+        half=.177 if single else .488
+        # Deep reveal across the foot of the middle bays.
+        sill=1.31 if -3<=i<=4 else GROUND
+        strip(start,axis-half,sill,HALL_HEIGHT,0,.62 if i==-6 else .407,'white')
+        if not single:
+            strip(axis-.142,axis+.142,sill,HALL_HEIGHT,.024,.393,'white')
+        start=axis+half
+        if wall.lod==2:continue
+        for centre in ([axis] if single else [axis-.315,axis+.315]):
+            for d in (-.149,.149):
+                strip(centre+d-.02,centre+d+.02,sill,22.23,.287,.118,'frame')
+            # Projecting small top-hung lights visible at two levels.
+            for z in (4.35,16.43):
+                strip(centre-.144,centre+.144,z,z+1.25,
+                      .275+.33*(HALL_HEIGHT-z-1.25),.04,'glass_light',END_RAKE-.33)
+                strip(centre-.163,centre+.163,z+1.25,z+1.33,.19,.213,'frame')
+    strip(start,25.5,GROUND,HALL_HEIGHT,0,.62,'white')
+    if road:
+        # Lettering on the SE return, next to the southwest glazed corner.
+        # Match the normal of the cladding and keep the back of each letter
+        # against it. Kit handles the embedded CJK font and the GLB export.
+        for i,char in enumerate('体育馆'):
+            z=18.82-2.23*i
+            pos=wall.xyz((-23.71,END_RAKE*(HALL_HEIGHT-z)-.046,z))
+            letter=wall.b.text(char,pos,1.87,'ys_seats2',rot=wall.angle,depth=.097)
+            letter.rotation_euler.x+=atan2(END_RAKE,1)
+
+
+def _hall_glazing(wall):
+    """Long glazed elevation behind a deep, gold-coloured perimeter frame."""
+    lintel=21.16
+    def outer(z):
+        return 33.5-END_RAKE*(HALL_HEIGHT-z)
+    def span(z):
+        return outer(z)-1.3
+    for s in (-1,1):
+        points=[(s*span(GROUND),GROUND),(s*(outer(GROUND)-.57),GROUND),
+                (s*(outer(lintel)-.57),lintel),(s*span(lintel),lintel)]
+        _panel(wall,points if s>0 else points[::-1],.052,4.38,'ys_copper')
+    _panel(wall,[(-span(GROUND),GROUND),(span(GROUND),GROUND),
+                 (span(lintel),lintel),(-span(lintel),lintel)],1.19,.29,'glass_ys_hall',.126)
+    # Keep each blade parallel and trim at the splayed jambs.
+    for j in range(-20,21):
+        x=j*1.531
+        lo=4.2 if abs(j)<=3 else max(GROUND,(abs(x)-span(0))/END_RAKE)
+        _panel(wall,[(x-.108,lo),(x+.108,lo),(x+.108,lintel),(x-.108,lintel)],
+               .655,.555,'frame',.126)
+        if wall.lod<2:
+            _panel(wall,[(x-.035,lo),(x+.035,lo),(x+.035,lintel),(x-.035,lintel)],
+                   .63,.061,'silver',.126)
+    for z in (.27,3.23,5.61,9.43,13.29,17.26,20.84):
+        w=span(z)
+        _panel(wall,[(-w,z),(w,z),(w,z+.115),(-w,z+.115)],1.049,.16,'frame',.126)
+    _panel(wall,[(-outer(lintel)+.57,lintel),(outer(lintel)-.57,lintel),
+                 (32.91,22.52),(-32.91,22.52)],.052,2.37,'ys_copper')
+    # Recessed vertical doors below the projecting canopy.
+    wall.box((0,1.98,4.245),(11.25,3.36,.256),'ys_copper')
+    wall.box((0,3.32,2.1),(9.3,.185,4.11),'glass_dark')
+    for j in range(-4,5):
+        wall.box((j*1.15,3.18,2.1),(.092,.126,4.11),'frame')
+    for z in (.18,3.05):
+        wall.box((0,3.191,z),(9.25,.111,.105),'frame')
+    if wall.lod<2:
+        for j in (-3,-1,1,3):
+            for d in (-.133,.133):
+                wall.box((j*1.15+d,3.174,1.25),(.037,.12,.58),'silver')
+
+
 def _hall(b):
-    """Y12 aerial: pale slanted cladding and deep warm frame around end glass."""
+    """Retain the surveyed footprint. The glass faces the basketball courts."""
     _base(b,67,51,'stone')
-    b.define('ys_copper','#bc865d',.37,.43)
+    b.define('ys_copper','#ca9756',.37,.43)
     b.define('glass_ys_hall','#325775',.15,.26)
-    # Repeat the visible long wall on the unobserved side.
-    for side in [-1,1]:
-        wall=_Frame(b,0,-side*24.34,0,0 if side==1 else pi)
-        wall.box((0,0,1.835),(63.66,.658,3.67),'plaster')
-        wall.box((0,-.408,1.853),(26.3,.19,3.58),'glass_dark')
-        for j in range(-8,9):
-            wall.box((1.607*j,-.537,1.853),(.099,.151,3.58),'frame')
-        wall.box((0,-.657,2.712),(26.23,.15,.143),'silver')
-        wall.box((0,-.503,3.618),(34.1,1.26,.216),'plaster')
-        wall.box((0,-.045,9.301),(63.73,.329,11.291),'glass_ys_hall')
-        for z in [6.313,10.15,13.934]:
-            wall.box((0,-.241,z),(63.74,.168,.12),'frame')
-        # Narrow pair of dark ribbons between adjacent pale panels. The upper
-        # edge leans to the west on the southwest elevation.
-        n=14
-        pitch=61.34/n
-        lower,upper=3.667,15.079
-        cuts=[-29.77+j*pitch for j in range(n+1)]
-        for j in range(n):
-            a,c=cuts[j],cuts[j+1]-.953
-            _panel(wall,[(a,lower),(c,lower),(c-1.63,upper),(a-1.63,upper)],-.927,.548,'white')
-            if j!=n-1:
-                d=c+.4765
-                _panel(wall,[(d-.079,lower),(d+.079,lower),
-                             (d+.079-1.63,upper),(d-.079-1.63,upper)],-.768,.391,'white')
-        _panel(wall,[(-32.46,lower),(cuts[0],lower),(cuts[0]-1.63,upper),(-32.46,upper)],-.927,.548,'white')
-        _panel(wall,[(cuts[-1]-.953,lower),(32.46,lower),(32.46,upper),
-                     (cuts[-1]-.953-1.63,upper)],-.927,.548,'white')
-        end=_Frame(b,31.77*side,0,0,side*pi/2)
-        end.box((0,0,7.092),(48.881,1.018,14.184),'glass_ys_hall')
-        for j in range(-15,16):
-            end.box((1.5*j,-.684,7.025),(.152,.423,14.05),'frame')
-            if b.lod<2:
-                end.box((1.5*j,-.921,7.025),(.053,.051,14.05),'silver')
-        for z in [.293,3.016,7.197,11.341,13.755]:
-            end.box((0,-.602,z),(47.77,.193,.163),'frame')
-        end.box((0,-.807,14.372),(50.48,1.689,1.173),'ys_copper')
-        for s in (-1,1):
-            points=[(s*21.56,.041),(s*25.24,.041),(s*25.24,13.793),(s*23.92,13.793)]
-            if s<0:points.reverse()
-            _panel(end,points,-1.647,1.782,'ys_copper')
-            end.box((s*25.15,-.814,7.456),(.249,1.691,14.912),'white')
-        end.box((0,-1.067,3.589),(11.25,1.146,.214),'ys_copper')
-    # Keep the linear clerestory near the SE end, not in the centre.
-    for x,w,mat in ((-10.72,45.56,'ys_roof'),(14.576,5.032,'ys_glassroof'),(25.296,16.408,'ys_roof')):
-        b.box((x,0,15.094),(w,51,.357),mat)
-    for y in [-24.72,24.72]:
-        b.box((0,y,15.346),(66.922,1.103,.199),'white')
-    for x in [12.202,16.911]:
-        b.box((x,0,15.32),(.144,50.94,.177),'silver')
-    for i in range(-10,11):
-        b.box((14.58,2.34*i,15.313),(4.792,.147,.133),'silver')
+    for side in (-1,1):
+        _hall_end(_Frame(b,33.5*side,0,0,side*pi/2),road=side==1)
+        _hall_glazing(_Frame(b,0,-side*25.5,0,0 if side==1 else pi))
+    # Narrow grids behind the glazed eaves, and a seam offset to the SE.
+    b.box((0,0,22.251),(66.1,44.74,.378),'ys_roof')
+    for s in (-1,1):
+        b.box((0,23.89*s,22.357),(66.18,3.04,.19),'ys_glassroof')
+        for d in (22.38,23.36,24.36,25.35):
+            b.box((0,d*s,22.509),(66.19,.084,.13),'silver')
+        if b.lod<2:
+            for j in range(-21,22):
+                b.box((j*1.531,23.89*s,22.487),(.062,3.05,.095),'silver')
+    b.box((14.58,0,22.514),(.189,44.74,.148),'white')
     if b.lod<2:
-        for i in range(-31,32):
-            if not 12<i<17:
-                b.box((i*1.019,0,15.288),(.063,49.18,.048),'white')
+        for j in range(-39,40):
+            b.box((0,j*.565,22.462),(66.13,.059,.05),'white')
         for i in range(-12,13):
-            b.box((i*2.37,0,13.779),(.247,46.22,.361),'ys_timber')
+            b.box((i*2.37,0,20.831),(.247,46.22,.361),'ys_timber')
         for y in (-19,-9.5,0,9.5,19):
-            b.box((0,y,14.368),(63.12,.38,.908),'white')
-            for x in (-30.41,30.41):
-                b.cylinder((x,y,7.047),.338,14.094,'white')
+            b.box((0,y,21.55),(63.12,.38,1.14),'white')
+            for s in (-1,1):
+                b.rod((s*28.31,y,GROUND),(s*31.11,y,21.46),.338,'white')
 
 
 def build(b,osm_id):

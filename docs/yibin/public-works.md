@@ -24,12 +24,12 @@ A1 的 58 万平方米为基地面积，未提供界址。A1 和 C1 都提到教
 | 图中位置及原标注 | 模型对应 | 证据的用法 |
 |---|---|---|
 | 右上「6F」「学生宿舍6」「H=23.9m」 | S16，北区西端南楼 | 配准支持将该设计编号、6 层与 23.9 米用于 S16。邻近 S09 未在此图标号，不能类推。图中楼号与校园现用门牌仍可能有差异 |
-| 左侧「3F」「体育训练中心」「H=22.6m」 | S01 | 旧版[体育模块](../../src/yibin_sports.py)的屋顶边条最高约 15.45 米。两者相差约 7.15 米，需要单独复核大跨屋面与场地高差，3 层不等于三排等高窗 |
+| 左侧「3F」「体育训练中心」「H=22.6m」 | S01 | [体育模块](athletics.md)已将旧版约 15.45 米的屋顶边条调至设计高度。大跨屋面与场地高差仍待实测，未按三排等高窗来处理 |
 | 右下「4F」「专业实验楼」「H=17.7m」 | 1280204331，即清单中仲弘楼折形组团 | 湖岸转角、斜向方院和平面位置吻合，支持 4 层。17.7 米为该处图注，未逐翼标高，不能直接判定每个翼楼檐口都在 17.7 米 |
 | 中部「学生活动中心」「H=20.2M」，外围标 3F，北侧窄条「H=9.45m 2F」，南侧平台「H=4.98m 1F」 | 1280204340 | 高度随体量变化。20.2 米标在中央礼堂屋顶轮廓内，图上没有指向整圈外檐的尺寸线。北、南两处局部高度也不可当成全楼的层高表 |
 | 左下虚线「学生宿舍（规划）」6F、「食堂（规划）」3F，食堂旁另有 1F | S03、S04、S05 方向 | 只作二期设计意图。后续 C1、C2 给出实际发包范围，未给出竣工层数 |
 
-[剖面示意图 025](https://oss.gooood.cn/uploads/2025/07/025-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg)把高出大屋面的中央体量、挑空前厅和近水局部吊层分开画出。[入口侧照片 004](https://oss.gooood.cn/uploads/2025/07/004-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg)、[近路照片 009](https://oss.gooood.cn/uploads/2025/07/009-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg)及[正对湖面照片 027](https://oss.gooood.cn/uploads/2025/07/027-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg)都能看到较低的外围屋面和抬起的中央体量。核对时，[原活动中心生成逻辑](../../src/yibin_facades.py)的主屋面参数为 15 米，最高一段压顶达到约 19.63 米（15 + 4.57 + 0.112 ÷ 2）。若把主屋面参数直接改为 20.2 米，会把局部加高重复计算。图 025 不含竖向尺寸链。
+[剖面示意图 025](https://oss.gooood.cn/uploads/2025/07/025-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg)把高出大屋面的中央体量、挑空前厅和近水局部吊层分开画出。[入口侧照片 004](https://oss.gooood.cn/uploads/2025/07/004-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg)、[近路照片 009](https://oss.gooood.cn/uploads/2025/07/009-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg)及[正对湖面照片 027](https://oss.gooood.cn/uploads/2025/07/027-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg)都能看到较低的外围屋面和抬起的中央体量。核对时，[原活动中心生成逻辑](https://github.com/emoera/cdtu-3d/blob/8219697/src/yibin_facades.py)的主屋面参数为 15 米，最高一段压顶达到约 19.63 米（15 + 4.57 + 0.112 ÷ 2）。若把主屋面参数直接改为 20.2 米，会把局部加高重复计算。图 025 不含竖向尺寸链。[当前实现](../../src/yibin_facades.py)保留 15 米外围屋面，只把礼堂上段的压顶调至 20.2 米。
 
 ### 复算图 005 的楼栋对应
 
