@@ -41,3 +41,11 @@ blender -b --factory-startup -t 1 --python-exit-code 1 -P tools/verify_yibin_cou
 ```
 
 [庭院检查](../../tools/verify_yibin_court.py)在已拼接的场地网格上取 3,589 个样点核查开口，检测上层步道两端的接续。在三档西翼模型上分别量取五个横断面的间距，沿梯段两侧和中线逐级检查踏面、平台及 2.10 米头顶净空，并检查 16 丛竹子的着地位置和古树基部。检查针对三维几何，未模拟行人碰撞或自动上下楼。
+
+## 旧黄桷树的分叉与露根
+
+[设计方图 006](https://oss.gooood.cn/uploads/2025/07/006-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg) 的图注区分了黄桷树与旁边的香樟。[施工回访](https://sc.cri.cn/n/20210407/cbc7b73f-c19c-4caf-506d-16f6a911bb23.html) 还记录了为保树调整连桥的经过。对照图 032、033 与 [035 的根颈近景](https://oss.gooood.cn/uploads/2025/07/035-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg)，第一处分叉约在可见树高的 16% 至 19%。以模型约 12.8 米的树高估算，旧版两枝距草面 3.44 和 3.84 米，偏高约 1.4 米。
+
+R40 在三档几何中把这两处降至 2.10 和 2.41 米，重做五枝转向、十二条根脊与树皮连接。保留树池、冠缘、叶片和整树外包框。影片档从 5,694 面增至 7,293 面。枝根数量、树高及邻树位置仍待测量，不能从照片推知准确树龄。运行 `tools/verify_yibin_court.py` 可检查三档几何。
+
+![同机位树根和主枝，左为旧版，右为 R40，背景为临时对照墙](realism/fig-40.jpg)

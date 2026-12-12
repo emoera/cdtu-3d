@@ -243,35 +243,111 @@ def _end_wall(b, f):
 
 
 def _fig(b):
-    """A fluted base and spreading scaffold limbs over the retained lawn."""
+    """Retained fig in Y03 006, 032, 033 and 035. Keep the original crown."""
+    from math import cos, exp, sin
+
+    from mathutils.geometry import interpolate_bezier
+
     from botany import Plant, UP, axis
     from campuskit import Kit
 
     class Fig(Plant):
-        def limb(self, knots, radii, sides, main=False):
-            if not main:
-                return super().limb(knots, radii, sides)
-            super().limb(
-                knots,
-                [r * gain for r, gain in zip(radii, (1.76, 1.92, 1.48, 1.24, 1.1, 1.0, 1.0, 1.0))],
-                sides,
-                True,
-            )
+        # Fractions of full height, basal radii and outward bend of the low leaders.
+        # In 006 and the April 2021 construction views the first heavy lateral
+        # fork starts at roughly a sixth of the height of the tree.
+        leaders = (
+            (0.205, 0.172, 0.15), (0.167, 0.224, 0.39), (0.191, 0.213, 0.21),
+            (0.287, 0.131, 0.13), (0.233, 0.172, 0.19),
+        )
+
+        def _stem(self, knots, radii):
+            # One undulating bark surface from below ground to the top leader.
+            # Vary each buttress's direction, reach, breadth, height and sweep.
             rng = Random(332)
-            for i in range(11):
-                a = i * tau / 11
-                d = axis(a)
-                ankle = knots[1] + d * rng.uniform(0.32, 0.42)
-                toe = d * rng.uniform(0.61, 0.88)
-                fork = knots[2].lerp(knots[3], rng.uniform(0.0, 0.63))
-                points = [
-                    toe + UP * 0.023,
-                    ankle,
-                    ankle.lerp(fork, 0.29) + axis(a + 0.93) * 0.12,
-                    fork + d * 0.19,
-                    knots[3],
-                ]
-                super().limb(points, [0.022, 0.145, 0.132, 0.11, 0.056], (8, 6, 4)[self.lod])
+            ribs = [
+                (
+                    (i + rng.uniform(-0.28, 0.28)) * tau / 12,
+                    rng.uniform(0.22, 0.41),
+                    rng.uniform(0.075, 0.153),
+                    rng.uniform(1.32, 2.36),
+                    rng.uniform(-0.37, 0.37),
+                )
+                for i in range(12)
+            ]
+            core = [
+                (0.0, 0.397), (0.07, 0.37), (0.18, 0.344), (0.36, 0.32), (0.59, 0.304),
+                (0.84, 0.292), (1.13, 0.31), (1.36, 0.324), (1.58, 0.35), (1.83, 0.357), (2.1, 0.298),
+            ]
+            rings = [(knots[2] * (h / knots[2].z), r) for h, r in core]
+            rings.extend(zip(knots[2:], radii[2:]))
+            sides = (96, 60, 32)[self.lod]
+            verts, faces, uv = [], [], []
+            prev = 0.347
+            for j, (center, radius) in enumerate(rings):
+                h = center.z
+                advance = 0.347 + 0.61 * h / knots[-1].z  # unpainted part of the bark atlas
+                for i in range(sides):
+                    a = i * tau / sides
+                    r = radius * (1 + 0.055 * cos(3 * a + 1.14 * h) + 0.031 * sin(5 * a - 0.76 * h))
+                    for angle, length, width, top, sweep in ribs:
+                        t = h / top
+                        if t >= 1:
+                            continue
+                        # Folds spread into the grass, wind up the stem and
+                        # fade at different levels beneath the branch collars.
+                        offset = a - angle - sweep * t - 0.072 * sin(4 * h + 2 * angle)
+                        flank = exp((cos(offset) - 1) / (width * width))
+                        r += length * flank * (0.24 * exp(-5 * h) + 0.76 * (1 - t * t)**2)
+                    verts.append(center + axis(a) * r)
+                    if j:
+                        k, n = (j - 1) * sides + i, (j - 1) * sides + (i + 1) % sides
+                        faces.append((k, n, n + sides, k + sides))
+                        u, v = i / sides, (i + 1) / sides
+                        uv.extend(((u, prev), (v, prev), (v, advance), (u, advance)))
+                prev = advance
+            faces.extend((tuple(reversed(range(sides))), tuple(range(len(verts) - sides, len(verts)))))
+            uv.extend([(0.5, 0.5)] * (2 * sides))
+            self.mesh(verts, faces, uv, self.wood)
+
+        def _center(self, h):
+            for a, b in zip(self.trunk, self.trunk[1:]):
+                if h <= b.z:
+                    return a.lerp(b, (h - a.z) / (b.z - a.z))
+            return self.trunk[-1]
+
+        def limb(self, knots, radii, sides, main=False):
+            if main:
+                self._stem(knots, radii)
+                self.trunk = [knots[0], *knots[2:]]
+                self.forks = []
+                return
+            origin = knots[0]
+            if origin.z < 0.5:
+                return  # surface roots are part of the fluted stem
+            if len(knots) == 3 and len(self.forks) < len(self.leaders):
+                if (origin - self._center(origin.z)).length < 1e-5:
+                    self.forks.append((knots[1], knots[2], radii[-1]))
+                    return
+            super().limb(knots, radii, sides)
+
+        def finish(self):
+            # Plant normalises each LOD to the same height. Set the forks once
+            # its leaf extent is known, preserving every elbow and twig anchor.
+            top = max(v[2] for v in self.b.v)
+            for (height, width, bend), (elbow, tip, end) in zip(self.leaders, self.forks):
+                foot = self._center(height * top)
+                outward = (elbow - foot).xy.to_3d().normalized()
+                turn = UP.cross(outward)
+                # One broad, low-reaching arm and a steeper opposite fork.
+                p = foot.lerp(elbow, 0.36) + outward * bend + turn * 0.17
+                q = foot.lerp(elbow, 0.72) + outward * 0.09 - turn * 0.12
+                p.z = foot.z + (elbow.z - foot.z) * (0.41 - bend)
+                q.z = foot.z + (elbow.z - foot.z) * 0.49
+                count = (9, 6, 4)[self.lod]
+                arm = interpolate_bezier(foot, p, q, elbow, count)
+                taper = [width * (1 - 0.48 * (i / (count - 1))**1.4) for i in range(count)]
+                super().limb([*arm, tip], [*taper, end], (15, 10, 6)[self.lod])
+            return super().finish()
 
     # Keep the shared botany atlas UVs and smooth limb normals on a separate mesh.
     kit = Kit('西翼 · 保留黄桷树', b.collection, lod=b.lod, parent=b.parent, uv=False)
