@@ -1,9 +1,14 @@
 """A single connected sheet with the colour boundaries cut into the weave."""
-from campuskit import Kit
-from math import atan2, cos, pi, radians, sin
+from math import atan2, cos, pi, radians, sin, tau
 
+import numpy as np
 from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
+
+from campuskit import Kit
+
+
+_WIDTH, _HEIGHT = 2.88, 1.92  # metres of cloth before draping
 
 
 def _pattern(level):
@@ -20,14 +25,21 @@ def _pattern(level):
         for i in range(10):
             a = angle+pi*i/5
             radius = r*(sin(radians(18))/sin(radians(54)) if i%2 else 1.)
-            points.append(len(vertices))
-            vertices.append(Vector((x+radius*sin(a),y-radius*cos(a))))
-        stars.append(points)
+            points.append(Vector((x+radius*sin(a),y-radius*cos(a))))
+        # Subdivide along each straight edge at the weave spacing. A single
+        # chord on the large star would bridge up to 21 cm of folded cloth.
+        seam=[]
+        for v,w in zip(points,points[1:]+points[:1]):
+            n=round((w-v).length*scale)
+            for j in range(n):
+                seam.append(len(vertices))
+                vertices.append(v.lerp(w,j/n))
+        stars.append(seam)
     pts, _, faces, _, _, groups = delaunay_2d_cdt(vertices, [], stars, 0, .00005)
     return pts, faces, groups
 
 
-def cloth(kit, position):
+def _cloth(kit, vertices, faces, groups):
     for name, colour in (('carmine', '#c21820'), ('yb_printed_yellow', '#ffda36')):
         mat = kit.define(name, colour, .67)
         mat['soft_fabric'] = True
@@ -50,8 +62,6 @@ def cloth(kit, position):
         out=next(n for n in nt.nodes if n.type=='OUTPUT_MATERIAL')
         out.location=(442,-20)
         nt.links.new(mix.outputs[0],out.inputs['Surface'])
-    pts, faces, groups = _pattern(kit.lod)
-    vertices=[position(x/30, y/20) for x,y in pts]
     # The image ordinate points down, opposite the mesh's Z coordinate.
     kit.mesh(vertices, [tuple(reversed(face)) for face in faces], 'carmine')
     kit.slots['yb_printed_yellow']=1
@@ -59,18 +69,94 @@ def cloth(kit, position):
     return kit.flush()
 
 
+def _bend(arc, turn, angle):
+    """Bend radial strips, preserving the arc length between them.
+
+    The direction of each strip traces a unit-speed curve on a unit sphere.
+    turn steers that curve out of the starting plane. Integrate both angles
+    together so folding into depth also takes up width in the cloth.
+    """
+    def integrate(rate):
+        return np.r_[0., np.cumsum((rate[1:]+rate[:-1]) * (.5*arc[1]))]
+
+    tilt=integrate(np.sin(turn))
+    sweep=integrate(np.cos(turn)/np.cos(tilt))
+    return np.interp(angle,arc,tilt), np.interp(angle,arc,sweep)
+
+
+def _pose(x, h, t):
+    """Kinematic drape in material coordinates, t in radians per wind cycle."""
+    # Gravity gathers the slack below the top attachment into unequal folds.
+    # The first radial strip is the stationary hoist. The last lies back in
+    # its starting plane and carries the wind-loaded part of the sheet.
+    a=np.linspace(0,1,513)
+    gather=.70+.048*sin(2*t+.7)
+    turn=(1.415+.115*sin(3*t+.68))*np.sin(tau*(2*a+.08*np.sin(tau*a)))
+    tilt,sweep=_bend(a*gather,turn,np.arctan2(x,h))
+
+    # A more distant centre gives the travelling crests a much broader fan.
+    # Measure distance from the last hanging fold, then propagate a gust and
+    # two shorter waves along the fabric. Wind speed varies over the cycle.
+    across=x*cos(gather)-h*sin(gather)
+    along=x*sin(gather)+h*cos(gather)
+    span=3.5+.58*sin(2*t+.35)
+    radius=np.hypot(across,along+span)
+    angle=np.arctan2(across,along+span)
+    arc=np.linspace(0,.81,513)
+    b=span*arc
+    phase=6*t+.68*sin(2*t)
+    wave=.74*np.sin(6.4*b-phase+.23*np.sin(3*b+t))
+    wave+=.29*np.sin(15.4*b-9*t+.3)
+    wave+=.191*np.sin(31*b-13*t+.57*np.sin(5*b+2*t))
+    wind=(.11+.22*sin(3*t+.3)+(.47+.55*b)*wave)*(1.-np.exp(-6*b))
+    curl,bearing=_bend(arc,wind,angle)
+
+    # Small crosswise ripples grow towards the free edges. Perturb along
+    # the local normal so these millimetres follow the larger rolling folds.
+    fly=x/_WIDTH
+    hem=(h/_HEIGHT)**5 + (1.-h/_HEIGHT)**5
+    crest=5.4*h+3*x-4*t
+    flutter=(.002+.003*fly+.005*hem)*np.sin(20*x+6*h-13*t+1.1*np.sin(crest))
+    flutter+=.006*fly**3*np.sin(17*h+11*x-10*t+.65*np.sin(4*x))
+    flutter+=.013*fly**2*np.sin(6*h+8*x-7*t+.65*np.sin(5*h+4*x-4*t))
+    twist=flutter*(1.-np.exp(-3*np.maximum(0,across)))**2/radius
+    tangent=np.interp(angle,arc,wind)
+    bearing-=twist*np.sin(tangent)/np.cos(curl)
+    curl+=twist*np.cos(tangent)
+
+    # The two fans meet along across=0 with a common position and tangent.
+    u=radius*np.cos(curl)*np.sin(bearing)
+    v=radius*np.sin(curl)
+    length=np.where(across>0.,radius*np.cos(curl)*np.cos(bearing)-span,np.hypot(x,h))
+    dx=length*np.cos(tilt)*np.sin(sweep)+u*np.cos(sweep)
+    dy=length*np.sin(tilt)+v
+    dz=length*np.cos(tilt)*np.cos(sweep)-u*np.sin(sweep)
+    yaw=-.21+.12*sin(2*t)+.08*sin(3*t)
+    return np.column_stack((.1+dx*cos(yaw)-dy*sin(yaw),
+                            -46+dy*cos(yaw)+dx*sin(yaw),18.55-dz)).astype('f')
+
+
 def build(plan,col,level):
     b=Kit('升旗台 · 旗面',col,lod=level)
-
-    def flagpt(t,q):
-        return (.1+t*2.88,-46+sin(10*t+1.1*q)*(.075+.18*t),18.55-q*1.92-.35*t*t+.064*sin(12*t)*t)
-    o=cloth(b,flagpt);o.location=(*plan['origin'],0);o.rotation_euler.z=radians(plan['yaw'])
+    pts,faces,groups=_pattern(level)
+    x,h=np.asarray(pts).T*(_WIDTH/30)
+    count,step=64,3
+    obj=_cloth(b,_pose(x,h,-tau/count),faces,groups)
+    obj.location=(*plan['origin'],0)
+    obj.rotation_euler.z=radians(plan['yaw'])
+    obj['yb_draped']=True  # yibin_landscape must not drape this sheet twice.
     if level!=2:
-        o.shape_key_add(name='Basis')
-        key=o.shape_key_add(name='微风')
-        for p in key.data:
-            t=p.co.x/3
-            p.co.y+=.27*t*sin(t*11+p.co.z*.45)
-            p.co.z+=.14*t*cos(t*9)
-        key.driver_add('value').driver.expression='0.5+0.45*sin(frame*0.115)'
-    return o
+        # Absolute Blender keys are spaced 10 evaluation units apart. Pad
+        # the eight-second loop by one pose at both ends for equal position
+        # and velocity across the wrap, including motion-blur subframes.
+        basis=obj.shape_key_add(name='Basis')
+        keys=obj.data.shape_keys
+        keys.use_relative=False
+        basis.interpolation='KEY_CATMULL_ROM'
+        for k in range(count+2):
+            key=obj.shape_key_add(name='风纹 %d'%k,from_mix=False)
+            key.data.foreach_set('co',_pose(x,h,k*tau/count).ravel())
+            key.interpolation='KEY_CATMULL_ROM'
+        driver=keys.driver_add('eval_time').driver
+        driver.expression=f'10+10*(frame/{step}-{count}*floor(frame/{count*step}))'
+    return obj

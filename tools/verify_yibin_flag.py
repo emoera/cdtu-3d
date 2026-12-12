@@ -1,15 +1,81 @@
 """Check the printed five-star field and its moving silhouette in Blender."""
 from pathlib import Path
 import sys
-from math import sin, radians
+from math import degrees, sin, radians
 
 import bpy
 import bmesh
+import numpy as np
+from mathutils import Euler, Matrix
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'src'))
 import campuskit
+import yibin_camera
 import yibin_flag
 import yibin_landscape
+
+
+def lower_span(frame,world,outline):
+    """Intersect the UHD silhouette with a scanline 25 px above its low point."""
+    pos,rotation,lens=yibin_camera.pose(frame)
+    camera=Matrix.Translation(pos) @ Euler(rotation).to_matrix().to_4x4()
+    view=np.asarray(camera.inverted() @ world)
+    p=outline @ view[:3,:3].T+view[:3,3]
+    x,y=(p[:,:2]*(-3840*lens/36/p[:,2:])).T
+    scan=y.min()+25.
+    crossing=(y[:-1]>scan)!=(y[1:]>scan)
+    t=(scan-y[:-1][crossing])/np.diff(y)[crossing]
+    return np.ptp(x[:-1][crossing]+t*np.diff(x)[crossing])
+
+
+def check_motion(sc,flag,points,faces,tags,star_area):
+    """Check all of shot five, including the wrap in the cloth animation."""
+    uv=np.asarray(points)
+
+    def edge(axis,value):
+        ids=np.flatnonzero(uv[:,axis]==value)
+        return ids[np.argsort(uv[ids,1-axis])]
+
+    pole,fly=edge(0,0),edge(0,30)
+    top,bottom=edge(1,0),edge(1,20)
+    border=np.r_[pole[:0:-1],top[:-1],fly[:-1],bottom[::-1]]
+    i,j,k=np.asarray(faces).T
+    yellow=np.array([bool(t) for t in tags])
+    pinned=np.column_stack((np.full(len(pole),.1),np.full(len(pole),-46.),
+                            18.55-uv[pole,1]*.096))
+    coords=np.empty((len(points),3),'f')
+    motion,spans,areas=[],[],[]
+    for frame in range(721,901):
+        sc.frame_set(frame)
+        obj=flag.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        obj.data.vertices.foreach_get('co',coords.ravel())
+        assert np.max(np.abs(coords[pole]-pinned))<1.e-5,frame
+        # Test actual deformed lengths and areas, including the star seams.
+        for indices,rest in ((top,2.88),(bottom,2.88),(fly,1.92)):
+            length=np.linalg.norm(np.diff(coords[indices],axis=0),axis=1).sum()
+            assert abs(length/rest-1)<.025,(frame,length)
+        normals=np.cross(coords[j]-coords[i],coords[k]-coords[i])
+        area=np.linalg.norm(normals,axis=1)*.5
+        assert area.min()>1e-11 and abs(area.sum()/(2.88*1.92)-1)<.01,frame
+        assert abs(area[yellow].sum()/star_area-1)<.015,frame
+        areas.append(area.sum())
+        spans.append(lower_span(frame,obj.matrix_world,coords[border]))
+        motion.append(coords[fly])
+    assert min(spans)>15.,min(spans)
+    # Check that the fly bends locally throughout the shot. Sample every
+    # 9.6 cm and measure deviation from the midpoint of the adjoining chord.
+    samples=np.asarray(motion)[:,::(len(fly)-1)//20]
+    bend=.5*np.linalg.norm(np.diff(samples,n=2,axis=1),axis=2)
+    assert bend.max(axis=1).min()>.005
+    # Require a moving fly without single-frame jumps.
+    speed=np.linalg.norm(np.diff(motion,axis=0),axis=2)
+    accel=np.linalg.norm(np.diff(motion,n=2,axis=0),axis=2)
+    assert speed.mean()>.01 and speed.max()<.16 and accel.max()<.05
+    assert all(f.driver.is_valid and f.driver.is_simple_expression
+               for f in flag.data.shape_keys.animation_data.drivers)
+    print(f'  180 frames, area {min(areas):.3f}–{max(areas):.3f} m², '
+          f'lower span min {min(spans):.2f} px, frame 805 {spans[805-721]:.2f} px, '
+          f'peak fly step {speed.max():.3f} m, min bend {bend.max(axis=1).min()*1000:.1f} mm')
 
 
 def check(level):
@@ -27,7 +93,8 @@ def check(level):
     unit = 5*sin(radians(36))*sin(radians(18))/sin(radians(54))
     for v,k in zip(area,(9,1,1,1,1)):
         assert abs(v-k*unit)<.002, (v,k*unit)
-    yibin_flag.build(dict(origin=(0.,0.),yaw=0.),sc.collection,level)
+    plan=dict(origin=yibin_camera.ORIGIN[:2],yaw=degrees(yibin_camera.YAW))
+    yibin_flag.build(plan,sc.collection,level)
     yibin_landscape._drape_flag()
     flag=sc.objects['升旗台 · 旗面']
     assert len(flag.data.polygons) == len(tags)
@@ -46,6 +113,8 @@ def check(level):
         assert all(f.area>1e-11 for f in m.polygons)
         hoist=[v.co for v in m.vertices if abs(v.co.x-.1)<1e-5]
         assert len(hoist)>=21 and max(abs(p.y+46.) for p in hoist)<1e-5
+    if level!=2:
+        check_motion(sc,flag,points,faces,tags,sum(area)*.096**2)
     print('Flag', level, len(tags), 'triangles, printed areas', [round(v,3) for v in area])
 
 

@@ -83,12 +83,18 @@ class Nursery:
         o.rotation_euler.z=self.rng.uniform(-pi,pi) if angle is None else angle
         o.scale=(scale,scale*self.rng.uniform(.95,1.03),tall if tall is not None else scale)
 
-    def row(self,kind,x,y,z,length,height=.82):
+    def row(self,kind,x,y,z,length,height=.82,*,variants=1):
         n=max(1,round(length/1.86))
+        # Each clipped crown can face either way along the bed. Shuffle the
+        # pairs locally so the nursery keeps every subsequent tree placement.
+        trays=list(range(2*variants))
+        if variants>1 and self.owner.lod<2:
+            Random(f'{kind}:{x}:{y}').shuffle(trays)
         for j in range(n):
+            variant,turn=divmod(trays[j%len(trays)],2)
             self.plant(kind,x+length*((j+.5)/n-.5),y,z,
                        length/n*.537,height*self.rng.uniform(.914,1.049),
-                       pi*(j%2)+self.rng.uniform(-.041,.041))
+                       pi*turn+self.rng.uniform(-.041,.041),variant)
 
 
 def _band(b, x, y, width, rows, warm=False):
@@ -307,8 +313,8 @@ def _library_steps(b,nursery):
         # ribbons and sculpted trees follow the daytime forecourt photograph.
         x=side*16.427
         _bed(b,x,-46.173,15.827,4.229,.128)
-        nursery.row('purplehedge',x,-46.746,.117,15.456,.768)
-        nursery.row('hedge',x,-47.726,.121,15.361,.602)
+        nursery.row('purplehedge',x,-46.746,.117,15.456,.768,variants=4)
+        nursery.row('hedge',x,-47.726,.121,15.361,.602,variants=4)
         for j in range(3):
             u=side*(10.583+j*5.883)
             nursery.plant('topiary',u,-45.363,.117,1.414,1.37,variant=j%2)
@@ -329,6 +335,9 @@ def _library_steps(b,nursery):
                     nursery.plant('shrub',xx+1.692*cos(j*1.657),yy+1.71*sin(j*1.657),-.13,1.22)
         for y in (-48.37,-43.6):
             _band(b,side*16.71,y,17.589,1)
+        # The 30 low hedge sections per side in site.json run from 15 to
+        # 62.56 m. Bed the existing stems just above paving, clear of the lamps.
+        _bed(b,side*38.78,-57.8,50.0,1.20,.061)
         for j in range(3):
             _garden_light(b,side*(26.23+13.9*j),-57.013,1.15)
         _band(b,side*26.771,-54.128,52.363,2)
