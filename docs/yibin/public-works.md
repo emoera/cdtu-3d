@@ -65,6 +65,8 @@ Y03 第 02 节[布局示意 008](https://oss.gooood.cn/uploads/2025/07/008-Stude
 - [031 下沉庭院](https://oss.gooood.cn/uploads/2025/07/031-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg)可辨外廊木铺面、白色踏石、深色砾石、竹丛与贴墙钢梯。
 - [032 保留树](https://oss.gooood.cn/uploads/2025/07/032-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg)和[033 庭院夜景](https://oss.gooood.cn/uploads/2025/07/033-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg)可辨树干与挡墙、英文字窗带和楼梯之间的关系。
 
+[西翼庭院复核](court.md)按下层门面至挡土墙 9 米布置开口、树池与楼梯。下挖深度和上层出挑为剖面估计。
+
 ## 补充证据和未取得的图纸
 
 [天津大学出版社《高校学生宿舍建筑典型案例图集》馆藏目录](https://opac.usx.edu.cn/space/searchDetailLocal/m98a50aa8180a9df63c0ae876006ca073)（2024，ISBN 978-7-5618-7781-4，270 页）收录「成都工业学院宜宾产教融合实训基地学生宿舍」。条目在成都中医药大学温江校区第 18 栋学生公寓之后、宜宾职业技术学院南溪校区生活组团之前。未见案例正文，无法据此分配楼号、推定床具尺寸或标注房间。采购部分详见[室内采购与实拍](fitout-sources.md)。

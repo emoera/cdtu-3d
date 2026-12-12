@@ -2,13 +2,15 @@
 Run outside Blender. See docs/yibin/ for the distinction between surveyed and inferred data.
 """
 from pathlib import Path
-from math import sin,cos,radians,degrees,atan2,hypot,pi,tau
+from math import sin,cos,radians,degrees,atan2,hypot,tau
 import shapely as sh
 from shapely.geometry import Polygon as Poly, LineString as Line, Point, box, shape
 from shapely.affinity import translate,rotate,scale
 from shapely.ops import unary_union as union, nearest_points
-import csv, json, random
+import csv, json, random, sys
 ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'src'))
+import yibin_court  # noqa: E402
 DATA=ROOT/'data/yibin'
 SRC=DATA/'survey'
 rng=random.Random(1913)
@@ -91,7 +93,10 @@ arch(1280204331,'仲弘楼 · 南端','waterside',-31.825,123.494,36,15.4,17.7,4
 arch(1280204331,'仲弘楼 · 北院','waterside',-39.818,190.752,42.4,36.5,17.7,4,-23.4,(13,13),source='Y03 图005 专业实验楼 4F H=17.7 m',note='北立面长边由西向东递减，内庭尺寸推定')
 # Lake-facing glazing parallel to the south-east edge of the activity centre.
 arch(1280204340,'学生活动中心','activity',31,268.5,66.3,42,15,3,22.3,source='Y03 图005 礼堂最高处 20.2 m，三层主檐估高',note='1F 平台和 2F 北带的设计标注只适用于局部。')
-arch(1280204340,'学生活动中心 · 西翼','office',-7.2,291.4,41,26,10,2,-25)
+west=(-7.2,291.4,-25)
+arch(1280204340,'学生活动中心 · 西翼','office',*west[:2],*yibin_court.SIZE,2,west[2],
+     source='Y03 图001、002、005、031–033 及第05节',
+     note='多功能厅端面。下层庭院净距按设计取 9 m，下沉深度和上层悬挑估计。沿用 office 模板的长边。')
 for i,g in geom('building').items():
     if not isinstance(i,str) or i in ('S01','S02'):continue
     x,y,w,d,a=oriented(g)
@@ -238,7 +243,14 @@ def surface(name,mat,g,z,bottom=None,*,prepared=False):
     plan['surfaces'].append(dict(label=name,mat=mat,z=z,bottom=bottom,v=coords,f=inds,rings=sides))
 # Terrain extends beyond the boundary as a continuous ground, with wells under water.
 flat=union([site.buffer(59,quad_segs=6),street.buffer(10)])
-surface('草地与市政退界','grass',flat.difference(water).difference(cut),0)
+# The sunken court below the projecting end of the multifunction hall.
+# Use the same rectangle in the lawn and upper walk, including under the soffit.
+def in_west(g):
+    return translate(rotate(g,west[2],(0,0)),*west[:2])
+sunken=in_west(box(*yibin_court.CUT))
+assert sunken.disjoint(union([water,street,sport]))
+lawn=simplified(flat.difference(water).difference(cut))
+surface('草地与市政退界','grass',lawn.difference(sunken),0,prepared=True)
 surface('活动中心前 · 岸台基座','concrete',activity_cut,-1.1,-2.95)
 surface('仲弘楼亲水圆台','stone',landing,-.73,-2.85)
 surface('亲水步道','paving',line([(12,146),(5,146),(-15,150)],3.2).difference(landing).difference(walkway.buffer(.03)),.124,.015)
@@ -335,7 +347,12 @@ court_finish=simplified(foot_finish).union(simplified(hall_paving)).difference(
     hall_islands.union(simplified(hall_lawn)))
 hall_rims=hall_islands.buffer(.19,quad_segs=2).difference(hall_islands)
 surface('车行路','asphalt',road_finish,.074,-.025)
-surface('石材广场及步道','paving',court_finish,.134,.008,prepared=True)
+# Preserve the original walks at both sides. The outer edge turns behind
+# the guardrail, and the stair opens onto the northern return.
+bypass=in_west(box(yibin_court.WALL-2.32,-15.41,yibin_court.END+.02,15.41))
+assert bypass.disjoint(road_finish) and bypass.distance(in_west(Point(*yibin_court.TREE)))>2.5
+upper_walk=court_finish.union(bypass).difference(sunken)
+surface('石材广场及步道','paving',upper_walk,.134,.008,prepared=True)
 surface('仲弘楼 · 种植池压边石','kerb',hall_rims,.207,.118,prepared=True)
 surface('花池','grass',union(beds),.215,.01)
 surface('校徽下植被','grass',egg(1.8,-221,6.74),.342,.2)
@@ -777,6 +794,10 @@ def unique_luminaire(item):
     lamp_bases.append((x,y))
     return True
 plan['props']=[p for p in plan['props'] if unique_luminaire(p)]
+# Keep the seeded placements elsewhere unchanged. Bamboo starts on the low
+# planting beds. The multistemmed fig belongs to the wing's geometry.
+for i,(x,y,scale0) in enumerate(yibin_court.planting()):
+    prop('bamboo',*offset(*west,x,y),i*137,scale0,yibin_court.FLOOR+.134+.075,1,variant=i%3)
 (DATA/'site.json').write_text(json.dumps(plan,ensure_ascii=False,separators=(',',':'))+'\n')
 print(len(B),'architecture',len(plan['props']),'instances',Counter(o[0] for o in plan['props']))
 print('terrain',len(plan['surfaces']),'layers,',sum(len(s['f']) for s in plan['surfaces']),'surface triangles')

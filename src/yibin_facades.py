@@ -8,6 +8,7 @@ from math import pi, sin, cos
 from random import Random
 
 import yibin_rooms as rooms
+import yibin_court
 
 KINDS = ('tongbo','pengbo','teaching','waterside','lab','office','dorm',
          'apartment','canteen','gym','bridge','service','activity','rotunda')
@@ -970,6 +971,9 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
         _gallery(b,hole,pitch,floors,gallery,gap)
     for i,f in enumerate(sides):
         rng = Random(f'{seed}|{i}')
+        if kind=='office' and (w,d,h)==yibin_court.SIZE and floors==2 and i==3:
+            yibin_court.build(b,f)
+            continue
         if arcaded:
             _arcade(f,i,pitch,ground,main,gap,entrance,rng,roomed)
         n = floors-int(arcaded)
