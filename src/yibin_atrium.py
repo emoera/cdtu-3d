@@ -293,6 +293,8 @@ def _hall(b,w,d,floors,roof):
     for y in (-22.,-11.,0.,11.,22.):
         column(b,23.5,y,.69,g,z-.89,'yb_marble')
     if b.lod<2:
+        from yibin_library_foyer import entrance_bay
+        entrance_bay(b,g,z-.89)
         for x in (-13.,-6.,0.,6.,13.,21.):
             for y in (-25.,-20.,-16.,15.,19.,24.):
                 b.box((x,y,z-.92),(2.45,.096,.061),'lib_line')
@@ -838,7 +840,9 @@ def _cogs(b):
 
 def _plants(b):
     from yibin_library_hall import plants
+    from yibin_library_foyer import planter_detail
     plants(b,GROUND)
+    planter_detail(b,GROUND)
 
 
 def _reception(b,labels):
