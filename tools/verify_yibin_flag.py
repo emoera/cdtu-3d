@@ -33,6 +33,14 @@ def lower_span(outline):
     return np.ptp(x[:-1][crossing]+t*np.diff(x)[crossing])
 
 
+def fold_bend(panel):
+    """RMS deviation from 27 cm chords across and along the rolling folds."""
+    centre=panel[1:-1,1:-1]
+    roll=.5*(panel[2:,:-2]+panel[:-2,2:])-centre
+    flutter=.5*(panel[2:,2:]+panel[:-2,:-2])-centre
+    return np.sqrt(np.mean(np.sum(np.square([roll,flutter]),axis=-1),axis=(1,2)))
+
+
 def check_screen_motion(dimensions,relative):
     """Check every one-second window, not just the middle of each take.
 
@@ -70,6 +78,14 @@ def check_motion(sc,flag,points,faces,tags,star_area):
     pole,fly=edge(0,0),edge(0,30)
     top,bottom=edge(1,0),edge(1,20)
     border=np.r_[pole[:0:-1],top[:-1],fly[:-1],bottom[::-1]]
+    # Both animated meshes share the 9.6 cm construction grid. Sample the
+    # open field clear of the hanging folds, star seams and loose edges.
+    woven=np.all(uv==np.rint(uv),axis=1)
+    grid=np.full((31,21),-1)
+    grid[tuple(uv[woven].astype(int).T)]=np.flatnonzero(woven)
+    panel=grid[17:30,1:20]
+    assert panel.min()>=0
+    folds=[]
     i,j,k=np.asarray(faces).T
     yellow=np.array([bool(t) for t in tags])
     pinned=np.column_stack((np.full(len(pole),.1),np.full(len(pole),-46.),
@@ -96,8 +112,15 @@ def check_motion(sc,flag,points,faces,tags,star_area):
         relative.append(xy[fly]-xy[pole[0]])
         if frame>=721:
             spans.append(lower_span(xy[border]))
+            # Comparable bending along both diagonals creates a quilted
+            # surface. Keep the transverse RMS below 20% of the main roll.
+            roll,flutter=fold_bend(coords[panel])
+            assert flutter<.2*roll,(frame,roll,flutter)
+            folds.append((roll,flutter))
         motion.append(coords[fly])
     check_screen_motion(dimensions,relative)
+    roll,flutter=np.mean(folds,axis=0)*1000
+    print(f'  Shot 5 mean roll {roll:.2f} mm, transverse bend {flutter:.2f} mm')
     assert min(spans)>15.,min(spans)
     # Check that the fly bends locally throughout the shot. Sample every
     # 9.6 cm and measure deviation from the midpoint of the adjoining chord.

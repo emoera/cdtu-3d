@@ -133,7 +133,7 @@ def _bend(arc, turn, angle):
     return np.interp(angle,arc,tilt), np.interp(angle,arc,sweep)
 
 
-def _pose(x, h, t):
+def _pose(x, h, t, *, animated=True):
     """Kinematic drape in material coordinates, t in radians per wind cycle."""
     # Gravity gathers the slack below the top attachment into unequal folds.
     # The first radial strip is the stationary hoist. The last lies back in
@@ -173,6 +173,11 @@ def _pose(x, h, t):
     flutter=(.002+.003*fly+.005*hem)*np.sin(20*x+6*h-13*t+1.1*np.sin(crest))
     flutter+=.006*fly**3*np.sin(17*h+11*x-10*t+.65*np.sin(4*x))
     flutter+=.013*fly**2*np.sin(6*h+8*x-7*t+.65*np.sin(5*h+4*x-4*t))
+    if animated:
+        # Tension damps transverse flutter in the loaded interior. Let it
+        # arrive in bursts at the hems and fly so the crossing waves do
+        # not emboss a regular diamond pattern across the whole sheet.
+        flutter*=(.055+.38*hem+.46*fly**6)*(.72+.28*np.sin(crest))
     twist=flutter*(1.-np.exp(-3*np.maximum(0,across)))**2/radius
     tangent=np.interp(angle,arc,wind)
     bearing-=twist*np.sin(tangent)/np.cos(curl)
@@ -197,7 +202,7 @@ def build(plan,col,level):
     pts,faces,groups=_pattern(level)
     x,h=np.asarray(pts).T*(_WIDTH/30)
     count,step=64,3
-    obj=_cloth(b,_pose(x,h,-tau/count),faces,groups)
+    obj=_cloth(b,_pose(x,h,-tau/count,animated=(level!=2)),faces,groups)
     obj.location=(*plan['origin'],0)
     obj.rotation_euler.z=radians(plan['yaw'])
     obj['yb_draped']=True  # yibin_landscape must not drape this sheet twice.
