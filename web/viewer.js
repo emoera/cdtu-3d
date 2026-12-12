@@ -168,12 +168,11 @@ function preset(index) {
   focalLength = lens;
   updateProjection();
   $('#view').value = String(index);
-  if (pages) $('#atlas').href = '../?view=' + (index === 8 ? 6 : index === 10 ? 5 : index === 11 ? 1 : Math.min(8, index + 1));
+  if (pages) $('#atlas').href = '../?view=' + ([6,8,5,1,7][index-8] ?? index+1);
   mode(Boolean(onFoot), true);
 }
 // URL fragments stay in the browser. Explicitly copying a view never posts it.
-function setupSharing() {
-  const hash = location.hash;
+function setupSharing(hash) {
   const format = /^#p=([afw]),([-0-9.,]+)$/;
   const match = hash.length < 96 && hash.match(format);
   if (match) {
@@ -395,6 +394,9 @@ async function load(file) {
     const hall = navigation?.libraryView();
     if (hall) views.push(hall);
     if (views.length === 11 && gltf.scene.getObjectByName('S07C_·_实训楼_·_连廊与屋面')) views.push(training);
+    const theatre = views.length === 12 && navigation?.theatreView();
+    if (theatre) views.push(theatre);
+    $('#theatre-guide').hidden = !theatre;
     $('#view').replaceChildren(...views.map(([name], i) => new Option(name, String(i))));
     paths = navigation;
     if (campus) { scene.remove(campus); release(campus); }
@@ -407,9 +409,12 @@ async function load(file) {
       + ' MB · ' + primitives.toLocaleString() + ' 个图元合并为 '
       + campus.children.length.toLocaleString() + ' 个绘制对象';
     const start = pages ? Number($('#atlas').dataset.start) - 1 : 0;
-    preset(views[start] ? start : 0);
+    // A cached model may predate the auditorium. Stay outside the activity
+    // centre and ignore indoor coordinates until the newer GLB is available.
+    const missingTheatre = start === 12 && !theatre;
+    preset(missingTheatre ? 6 : views[start] ? start : 0);
     if (pages) {
-      setupSharing();
+      setupSharing(missingTheatre ? '' : location.hash);
       message.textContent = '正在渲染首帧…';
     }
     else {

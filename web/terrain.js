@@ -567,6 +567,99 @@ function enhanceAtrium(T, root, grain, options) {
   }
 }
 
+// The enclosed auditorium receives no direct sunlight. Shade in metres from
+// the audience floor, including the repeated chairs after GPU instancing.
+function enhanceTheatre(T, root, grain, options) {
+  let floor;
+  const chairs = [], materials = new Set();
+  root.traverse(obj => {
+    if (!obj.isMesh || !obj.material.isMeshStandardMaterial) return;
+    const tag = obj.material.name;
+    if (!/^(theatre_|stage_|yb_seat_)/.test(tag) || !/礼堂/.test(obj.name + obj.parent?.name)) return;
+    materials.add(obj.material);
+    if (tag === 'theatre_carpet') floor = obj;
+    if (tag.startsWith('yb_seat_velour')) chairs.push(obj);
+  });
+  if (!floor || !chairs.length) return;
+  const inverse = floor.matrixWorld.clone().invert();
+  // Project the seat centres onto the carpet once, not on each camera move.
+  const sheet = document.createElement('canvas');
+  sheet.width = sheet.height = 512;
+  const c = sheet.getContext('2d',options);
+  c.setTransform(16,0,0,16,320,256);
+  const p = new T.Vector3();
+  for (const chair of chairs) {
+    p.setFromMatrixPosition(chair.matrixWorld).applyMatrix4(inverse);
+    const z = p.z + 4.614;
+    const shade = c.createRadialGradient(p.x,z,0,p.x,z,.72);
+    shade.addColorStop(0,'#fff');
+    shade.addColorStop(.48,'rgba(255,255,255,.81)');
+    shade.addColorStop(1,'rgba(255,255,255,0)');
+    c.fillStyle = shade;
+    c.fillRect(p.x-.72,z-.72,1.44,1.44);
+  }
+  const seats = new T.CanvasTexture(sheet);
+  seats.flipY = false;
+  for (const m of materials) {
+    const tag = m.name;
+    const finish = tag === 'theatre_carpet' ? 1 : /^(theatre_oak|stage_panel)/.test(tag) ? 2 :
+      tag === 'stage_maple' ? 3 : tag.startsWith('yb_seat') ? 4 : 0;
+    m.campusGrain = grain;
+    m.theatreSeats = seats;
+    m.customProgramCacheKey = () => 'yibin-theatre';
+    m.onBeforeCompile = shader => {
+      shader.uniforms.campusGrain = { value: grain };
+      shader.uniforms.theatreSeats = { value: seats };
+      shader.uniforms.theatreInverse = { value: inverse };
+      shader.uniforms.finish = { value: finish };
+      shader.vertexShader = 'varying float localHeight;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\nlocalHeight = position.y;');
+      shader.fragmentShader = `
+        uniform sampler2D campusGrain, theatreSeats;
+        uniform mat4 theatreInverse;
+        uniform int finish;
+        varying float localHeight;
+      ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
+        mat3 axes = mat3(theatreInverse)*transpose(mat3(viewMatrix));
+        vec3 n = normalize(axes*normal);
+        vec3 v = normalize(axes*vViewPosition);
+        vec3 p = (theatreInverse*vec4(cameraPosition,1.)).xyz - axes*vViewPosition;
+        p.z += 4.614;
+        // Broad warm ceiling banks, a cooler reflected fill and a falloff
+        // into the side curtains. Light follows the room, never the camera.
+        vec3 key = normalize(vec3(-.36,.89,-.28));
+        float side = abs(p.z);
+        float high = smoothstep(2.,14.,p.y);
+        float lit = .37 + .59*max(0.,dot(n,key)) + .16*n.y;
+        lit += high*(.36+.21*cos(.96*p.x)*cos(1.43*p.z));
+        lit *= 1.-.31*smoothstep(10.,13.8,side);
+        lit *= .66+.34*smoothstep(-18.8,-15.,p.x);
+        lit += .32*exp(-.04*pow(abs(p.x-11.),2.))*(1.-high);
+        lit *= 1.-smoothstep(12.,24.,p.x)*(.46+.34*smoothstep(6.,9.,side));
+        vec3 base = diffuseColor.rgb;
+        if (finish==1) {
+          float contact = texture2D(theatreSeats,(p.xz+vec2(20.,16.))/32.).r;
+          lit *= 1.-.78*contact;
+          base *= .93+.14*texture2D(campusGrain,p.xz*.53).a;
+        } else if (finish==2 || finish==3) {
+          vec2 wood = finish==2 ? vec2(p.x+p.z,p.y) : p.zx;
+          base *= .79+.37*texture2D(campusGrain,wood*vec2(.084,1.4)).r;
+          if (finish==3) {
+            float strip = wood.y/.123;
+            base *= .91+.09*fract(floor(strip)*.628);
+            lit *= 1.-.23*(1.-smoothstep(0.,.028+fwidth(strip),abs(fract(strip)-.5)));
+          }
+        } else if (finish==4) {
+          lit *= .19+.81*smoothstep(.05,1.05,localHeight);
+          base += .044*pow(1.-clamp(dot(n,v),0.,1.),3.);
+        }
+        outgoingLight = base*lit*vec3(1.08,.94,.83) + .24*reflectedLight.indirectSpecular
+          + totalEmissiveRadiance;
+        #include <opaque_fragment>`);
+    };
+  }
+}
+
 const types = {
   mountain: 'HILL', grass: 'LAWN', yb_sedge: 'LAWN',
   paving: 'PAVING', asphalt: 'TARMAC', kerb: 'ROCK', sandstone: 'ROCK',
@@ -590,6 +683,7 @@ export function enhanceTerrain(THREE, root, software = false) {
   const options = { alpha: false };
   if (software) options.willReadFrequently = true;
   enhanceAtrium(THREE, root, grain, options);
+  enhanceTheatre(THREE, root, grain, options);
   const plan = shadeTexture(THREE, root, options);
   const lakeShader = lake(matchMedia('(pointer: coarse)').matches ? 8 : 12);
   for (const m of materials) {

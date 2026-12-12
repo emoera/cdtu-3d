@@ -1,18 +1,17 @@
 <!doctype html>
-<html lang="zh-CN" data-pages="yibin">
+<html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; connect-src 'self' data: blob:; img-src 'self' data: blob:; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#123d39">
   <title>宜宾校区漫游 · 成都工业学院</title>
-  <link rel="icon" href="./mark.svg" type="image/svg+xml">
+  <link rel="icon" href="../pages/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./viewer.css?v=cdtu">
   <script type="importmap">
     {
       "imports": {
-        "three": "./vendor/three/build/three.module.min.js",
-        "three/addons/": "./vendor/three/examples/jsm/"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
       }
     }
   </script>
@@ -21,7 +20,7 @@
   <main>
     <canvas id="campus" tabindex="0" aria-label="三维校园。拖动转向，使用 WASD 键移动"></canvas>
     <header>
-      <div class="title"><img src="./mark.svg" alt="" width="28" height="28"><strong>成都工业学院</strong><span>宜宾校区</span></div>
+      <div class="title"><img src="../pages/mark.svg" alt="" width="28" height="28"><strong>成都工业学院</strong><span>宜宾校区</span></div>
       <div class="actions">
         <button id="open" type="button">打开 GLB</button>
         <input type="file" accept=".glb,model/gltf-binary" id="file" hidden>
@@ -69,6 +68,7 @@
         <dt>触摸屏</dt><dd>拖动转向，按住方向按钮移动</dd>
       </dl>
       <p>选「图书馆中庭」，沿左侧弧梯上二楼。二楼以上的楼梯位置为推定。选「博翠湖拱桥」可走到对岸。步行默认避开楼体、湖面和桥栏。点「防穿越」可自由穿行，再开启时会移到附近可行走的位置。模型按公开资料重建，部分区域为推定。</p>
+      <p id="theatre-guide" hidden>选「大礼堂」，按 W 沿过道下台阶，按 S 退回后排。使用机位菜单离开礼堂。台阶高度和室内装饰为推定。</p>
       <p id="sharing" hidden>点「复制机位」可分享当前视点。链接保存位置、方向和漫游方式，接收者的屏幕比例可能不同。</p>
       <p id="stats"></p>
       <small id="credit"></small>
@@ -78,12 +78,12 @@
     // Install the link before any 3D module import or WebGL context creation.
     if (document.documentElement.dataset.pages === 'yibin') {
       const requested = new URLSearchParams(location.search).get('view');
-      const view = /^(?:[1-9]|1[012])$/.test(requested) ? Number(requested) : 1;
+      const view = /^(?:[1-9]|1[0-3])$/.test(requested) ? Number(requested) : 1;
       const back = document.createElement('a');
       back.id = 'atlas';
       back.textContent = '返回图集';
       back.dataset.start = view;
-      back.href = '../?view=' + (view === 9 ? 6 : view === 11 ? 5 : view === 12 ? 1 : Math.min(view,8));
+      back.href = '../?view=' + ([6,8,5,1,7][view-9] ?? view);
       document.getElementById('open').replaceWith(back);
       document.getElementById('file').remove();
     }
@@ -97,8 +97,8 @@
         return;
       }
       document.querySelector('#message').textContent = location.protocol === 'file:'
-        ? '请用解压目录中的 start.py 打开离线查看器。'
-        : '三维引擎加载失败，请确认已完整解压并检查浏览器的 WebGL 2 支持。';
+        ? '请用本地 HTTP 服务打开 web/ 目录，步骤见 README。'
+        : '三维引擎加载失败，请检查网络和浏览器的 WebGL 2 支持。';
     });
   </script>
 </body>
