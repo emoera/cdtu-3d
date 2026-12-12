@@ -7,6 +7,8 @@ See docs/yibin/facades.md for evidence and limitations.
 from math import pi, sin, cos
 from random import Random
 
+import yibin_rooms as rooms
+
 KINDS = ('tongbo','pengbo','teaching','waterside','lab','office','dorm',
          'apartment','canteen','gym','bridge','service','activity','rotunda')
 
@@ -23,6 +25,7 @@ _COLOURS = {
 
 
 def _palette(b):
+    rooms.palette(b)
     for name, colour in _COLOURS.items():
         metal = .48 if name in ('copper', 'screen', 'zinc', 'bronze') else 0.
         b.define('cdtuf_' + name, colour, .43 if metal else .76, metal)
@@ -49,7 +52,7 @@ class _Wall:
             self.b.box(self.pt(u, out, z), (w, d, h), m, self.a)
 
     def sheet(self, u, out, z, w, h, m, lean=0.):
-        # Positive lean pulls the bottom edge out. Glass always has backing.
+        # Positive lean pulls the bottom edge out. Single-sheet glazing.
         a, b, c, d = u-w/2, u+w/2, z-h/2, z+h/2
         self.b.face([self.pt(a, out+lean, c), self.pt(b, out+lean, c),
                      self.pt(b, out, d), self.pt(a, out, d)], m)
@@ -310,8 +313,16 @@ def _arcade(f, side, level, depth, axis, gap, entrance, rng):
         if side==0 and entrance and i==(count//2 + (1 if gap else 0)):
             _portal(f,u,span-.05,level-.04,depth-.075)
             continue
-        m = 'glass_dark' if rng.random()<.6 else 'glass'
-        f.sheet(u,-depth+.016,level*.5,span-.045,level-.19,m)
+        if axis and f.lod<2:
+            for j in range(4):
+                x = u+span*((j+.5)/4-.5)
+                f.sheet(x,-depth+.016,level*.5,span/4-.008,level-.117,
+                        rooms.glass(rng.choice((0,1,2,2,3))))
+            f.box(u,-depth+.073,.172,span,.14,.344,'room_base')
+            f.box(u,-depth+.081,1.422,span,.038,.041,'room_shade0')
+        else:
+            m = 'glass_dark' if rng.random()<.6 else 'glass'
+            f.sheet(u,-depth+.016,level*.5,span-.045,level-.19,m)
         if f.lod<2:
             f.grid(u,-depth+.041,level*.5,span-.045,level-.19,4,2,'frame',.052)
             f.box(u,-depth*.62,level-.04,.55,.17,.055,'light')
@@ -331,15 +342,20 @@ def _glazed_front(f, kind, h, pitch, count):
     z = pitch
     f.box(side*(length-margin)*.5,-.167,(h+z)*.5,margin,.42,h-z,'cdtuf_panel')
     f.box(-side*(length-jamb)*.5,-.17,(h+z)*.5,jamb,.425,h-z,'cdtuf_panel')
-    header = .16 if left else pitch*.49
+    header = .16 if left else pitch*.193
     top = h-header
     f.box(u,-.163,top+header*.5,span,.44,header,'cdtuf_panel')
-    f.sheet(u,-.30,(z+top)*.5,span,top-z,'glass_dark')
+    if f.lod==2:
+        f.sheet(u,-.30,(z+top)*.5,span,top-z,'glass_dark')
+    else:
+        # Full-height rooms are behind the curtain wall. Opaque headers
+        # conceal the actual slab edges rather than floating in the glass.
+        rng = Random(kind+'/front')
     panels = 9 if left else 14
     bay = span/panels
-    stride = (top-z)/(count-1)
     for i in range(1,count):
-        base = z+(i-1)*stride
+        base = z+(i-1)*pitch
+        stride = min(pitch,top-base)
         f.box(u,-.202,base+.22,span,.265,.44,'cdtuf_gasket')
         if left:
             f.box(u,.089,base+.032,span,.57,.15,'cdtuf_sunshade')
@@ -349,10 +365,13 @@ def _glazed_front(f, kind, h, pitch, count):
                 f.box(pos-bay*.5,-.225,base+stride*.5,.061,.155,stride,'frame')
                 if left:
                     f.box(pos,-.236,base+stride*.5,.055,.14,stride,'frame')
-                if not f.lod and (j+3*i)%7==0:
-                    f.sheet(pos-bay*.25,-.268,base+stride*.75,bay*.36,stride*.38,'glass',.22)
-                if not f.lod and (j+i)%4==0:
-                    f.sheet(pos+bay*.14,-.283,base+stride*.41,bay*.33,stride*.65,'glass')
+                half_width = bay*.5
+                for s in (-1,1):
+                    x = pos+s*bay*.25
+                    rooms.light(f,x,base+stride*.5,half_width,stride,-.30,rng,
+                                clerestory=True,curtain=not (left and i==1))
+                if not left:
+                    f.box(pos,-.205,base+stride*.5,.048,.145,stride,'frame')
             # Zaoqing has a high-contrast alternating stack of short piers.
             # The opposite elevation has more, narrower, aligned blades.
             if left and i==1:
@@ -361,15 +380,22 @@ def _glazed_front(f, kind, h, pitch, count):
             xfin = pos+delta
             width = min(.71,.21*bay) if left else min(.47,.23*bay)
             xfin = min(xfin,u+span/2-width*.52)
-            f.box(xfin,.048,base+stride*.51,width,.72,stride*.93,'cdtuf_sunshade')
+            endfin = .561 if not left and i==count-1 else .978
+            low = .026 if left else .016
+            f.box(xfin,.048,base+stride*(endfin+low)*.5,width,.72,
+                  stride*(endfin-low),'cdtuf_sunshade')
+            if f.lod<2:
+                # Individual sheet-metal returns and angle brackets.
+                f.box(xfin,.044,base+stride*endfin,width+.041,.761,.051,'room_flash')
+                f.box(xfin,-.237,base+stride*(low+.059),width*.69,.483,.131,'frame')
         if f.lod<2:
-            f.box(u,-.213,base+stride*.76,span,.127,.061,'frame')
-    if not f.lod:
-        for xmid,block in ((side*(length-margin)/2,margin),(-side*(length-jamb)/2,jamb)):
-            for x in _centers(block,max(1,round(block/1.72))):
-                f.sheet(xmid+x,.052,(z+h)*.5,.012,h-z,'concrete')
-            for y in _centers(h-z,max(2,round((h-z)/1.10))):
-                f.sheet(xmid,.056,(z+h)*.5+y,block,.012,'concrete')
+            f.box(u,-.213,base+stride*.732,span,.127,.061,'frame')
+            f.box(u,-.208,base+stride*.154,span,.131,.073,'frame')
+            f.box(u,-.19,base+stride*.039,span,.166,.215,'room_guide')
+    for xmid,block in ((side*(length-margin)/2,margin),(-side*(length-jamb)/2,jamb)):
+        rooms.cladding(f,xmid,.046,(z+h)*.5,block,h-z,(kind,xmid))
+    if header>.6:
+        rooms.cladding(f,u,.063,top+header*.5,span,header,kind)
     if not left:
         f.box(u,-.05,z+.04,span,.66,.38,'white')
         for x in _centers(span,7):
@@ -383,7 +409,9 @@ def _glazed_front(f, kind, h, pitch, count):
         # Avoid closing the open centre passage.
         for x in _centers(span*.22,9):
             f.box(u-.364*span+x,.89,soffit*.5,.237,.49,soffit,'white')
-def _academic(f, side, kind, z0, step, n, rng):
+
+
+def _academic(f, side, kind, z0, step, n, rng, roomed=False):
     """Tall punctured elevations on the central lawn with a deep white reveal."""
     length, h = f.length, step*n
     central = (kind,side) in (('tongbo',1),('pengbo',3))
@@ -391,9 +419,15 @@ def _academic(f, side, kind, z0, step, n, rng):
     glass_end = min(length*.16,8.4) if central and not copper else 0
     if glass_end:
         x = -(length-glass_end)*.5
-        f.sheet(x,-.289,z0+h*.5,glass_end,h,'glass')
+        if roomed:
+            for j in range(n):
+                for i in range(7):
+                    rooms.light(f,x+glass_end*(i-3)/7,z0+step*(j+.5),
+                                glass_end/7,step,-.289,rng,curtain=False)
+        else:
+            f.sheet(x,-.289,z0+h*.5,glass_end,h,'glass')
         f.grid(x,-.272,z0+h*.5,glass_end,h,7,n*3,'frame',.071)
-        if not f.lod:
+        if not f.lod and not roomed:
             for j in range(n):
                 for i in (1,3,5):
                     f.sheet(x+glass_end*(i-3)/7,-.248,z0+step*(j+.47),
@@ -412,7 +446,12 @@ def _academic(f, side, kind, z0, step, n, rng):
         z = base+step*.485
         f.box(center,-.171,base+step*.061,avail,.366,step*.122,'cdtuf_panel')
         f.box(center,-.174,base+step*.924,avail,.369,step*.152,'cdtuf_panel')
-        if not f.lod:
+        if roomed:
+            f.sheet(center,.015,base+step*.93,avail,.022,'room_grout')
+            f.box(center,.028,base+step*.043,avail,.096,.052,'room_flash')
+            if not i:
+                f.box(center,.047,base+.121,avail,.119,.202,'room_course')
+        elif not f.lod:
             f.sheet(center,.016,base+step*.93,avail,.013,'stone')
         for j,p in enumerate(_centers(avail-2*strip,bays)):
             x = p+center
@@ -435,8 +474,18 @@ def _academic(f, side, kind, z0, step, n, rng):
                 continue
             for sign in (-1,1):
                 f.box(x+sign*(opening+span)*.25,-.17,z,(span-opening)*.5,.351,height,stone)
-            glass = rng.choices(['glass','glass_dark','glass_light'],[5,4,1])[0]
-            f.sheet(x,-.294,z,opening,height,glass)
+            if roomed:
+                rooms.light(f,x,z,opening,height,-.294,rng)
+                rooms.frame_trim(f,x,-.294,z,opening,height)
+                if j%3==0:
+                    f.sheet(x-span*.5,.018,base+step*.5,.018,step,'room_grout')
+                if (j+3*i)%13==1:
+                    f.box(x,.01,base+step*.062,opening*.76,.125,step*.074,'room_filter')
+                    for t in range(4):
+                        f.box(x,.085,base+step*(.034+t*.018),opening*.771,.076,.027,'room_flash')
+            else:
+                glass = rng.choices(['glass','glass_dark','glass_light'],[5,4,1])[0]
+                f.sheet(x,-.294,z,opening,height,glass)
             if f.lod<2:
                 f.box(x,-.247,z+height*.232,opening,.114,.071,'frame')
                 f.box(x,-.211,z-height*.27,opening,.21,height*.08,'frame')
@@ -450,7 +499,7 @@ def _academic(f, side, kind, z0, step, n, rng):
                             f.box(x,-.084,z-height*.351+g,opening,.081,.021,'steel')
                 if j%4==1 and i%3:
                     f.box(x,-.223,z,.053,.084,height,'frame')
-                if f.lod==0:
+                if f.lod==0 and not roomed:
                     for s in (-1,1):
                         f.box(x+s*opening*.475,-.254,z,.055,.116,height,'frame')
                     chance = rng.random()
@@ -636,10 +685,24 @@ def _bridge(b,w,d,h,n):
     for x in _centers(w,max(1,round(w/8))):
         for s in (-1,1):
             b.box((x,d*s*.35,h*.493),(.65,.6,h*.986),'plaster')
-    b.box((0,0,(h+start)*.5),(w,d-.16,h-start),'glass_dark')
+    if b.lod==2:
+        b.box((0,0,(h+start)*.5),(w,d-.16,h-start),'glass_dark')
+    else:
+        b.box((0,0,(h+start)*.5),(w,1.23,h-start),'room_paint')
+        for s in (-1,1):
+            b.box((s*(w-.2)*.5,0,(h+start)*.5),(.208,d-.222,h-start),'room_paint')
     for i in range(max(1,n-1)):
-        z = start+i*(h-start)/max(1,n-1)
+        step = (h-start)/max(1,n-1)
+        z = start+i*step
         b.box((0,0,z),(w,d,.33),'cdtuf_panel')
+        if b.lod<2:
+            for side,f in enumerate(_sides(b,w,d)[::2]):
+                count = max(2,round(w/1.52))
+                for j,x in enumerate(_centers(w,count)):
+                    f.sheet(x,-.101,z+step*.5,w/count,step,rooms.glass((j//3+2*i+side)%3+1))
+                rooms.floor_zone(f,0,z,step,d*.5-.799,i+side,start=-.181,office=True)
+                f.box(0,-.092,z+step*.728,w,.105,.083,'frame')
+                f.box(0,-.091,z+.422,w,.114,.289,'room_guide')
     for f in _sides(b,w,d)[::2]:
         f.grid(0,-.044,(h+start)*.5,w,h-start,max(2,round(w/1.52)),max(n-1,1),'frame')
         for x in _centers(w,max(1,round(w/4))):
@@ -778,10 +841,29 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
     inset = .394 if kind=='dorm' else .353
     ground = min(3.18 if main else 1.58,w*.162,d*.162)
     z0 = pitch if arcaded else 0.
+    # Keep the court and the through-passage clear. In the detailed modes
+    # the backing is a recessed core, with actual occupied perimeter floor area.
+    roomed = main and b.lod<2 and min(w,d)>22
+    core_limit = .5*min(w-inner[0],d-inner[1])-.39 if inner else min(w,d)*.43
+    roomed = roomed and core_limit>ground+1.86
+    upper_core = min(core_limit,6.47) if roomed else inset
+    lower_core = min(core_limit,ground+4.914) if roomed else ground
     if arcaded:
-        _ring(b,w-2*ground,d-2*ground,inner,0,pitch,'cdtuf_shadow',gap)
+        _ring(b,w-2*lower_core,d-2*lower_core,inner,0,pitch,
+              'room_paint' if roomed else 'cdtuf_shadow',gap)
         _ring(b,w,d,inner,pitch-.072,pitch+.031,'cdtuf_ceiling')
-    _ring(b,w-2*inset,d-2*inset,inner,z0,h,'cdtuf_soffit')
+    _ring(b,w-2*upper_core,d-2*upper_core,inner,z0,h,
+          'room_paint' if roomed else 'cdtuf_soffit')
+    if roomed:
+        for j in range(floors):
+            base = pitch*j
+            _ring(b,w-.712,d-.712,inner,base-.061,base+.092,'room_tile')
+            _ring(b,w-.727,d-.727,inner,base+pitch-.186,base+pitch-.074,'room_ceiling')
+        # Close the two returns of the open entrance passage.
+        if gap:
+            for sign in (-1,1):
+                sides[0].box(sign*(gap+.16)*.5,-(ground+lower_core)*.5,pitch*.5,
+                             .161,lower_core-ground+.095,pitch,'room_paint')
     if hole:
         _gallery(b,hole,pitch,floors,gallery,gap)
     for i,f in enumerate(sides):
@@ -789,12 +871,21 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
         if arcaded:
             _arcade(f,i,pitch,ground,main,gap,entrance,rng)
         n = floors-int(arcaded)
+        if roomed:
+            rooms.floor_zone(f,i,0,pitch,lower_core-ground,seed,
+                             start=-ground,office=True,gap=gap if i==0 else 0)
+            for j in range(1,floors):
+                rooms.floor_zone(f,i,pitch*j,pitch,upper_core-.35,seed,
+                                 office=(j==1 and i==0))
         if kind=='dorm':
             _residence(f,i,pitch,n,seed,entrance)
         elif main and i==0:
             _glazed_front(f,kind,h,pitch,floors)
         elif main or kind in ('teaching','office'):
-            _academic(f,i,kind,z0,pitch,n,rng)
+            _academic(f,i,kind,z0,pitch,n,rng,roomed)
+            if roomed:
+                for u in (-f.length*.485,f.length*.485):
+                    rooms.riser(f,u,h,pitch)
             if kind=='office' and floors==6 and i in (2,3):
                 # The road-facing corner lies west of this block in Y22.
                 _office_corner(f,i-2,h,pitch)
@@ -809,6 +900,8 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
             if i==0 and not arcaded and entrance and w>6:
                 _porch(f,0,min(4.9,w*.56),pitch)
     _roof(b,w,d,h,hole,seed,kind)
+    if roomed:
+        rooms.roof_services(sides,h,hole,seed)
     if kind=='dorm':
         _residence_roof(b,w,d,h,seed)
 

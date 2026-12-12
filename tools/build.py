@@ -53,12 +53,18 @@ def collection(name,parent=None):
     c=bpy.data.collections.new(name);(parent or sc.collection).children.link(c);return c
 cols=[collection(c) for c in ('01 · 地形 水岸 广场','02 · 图书馆 校门 纪念园' if pidu else '02 · 图书馆 校门 校徽','03 · 教学 实验 活动','04 · 食堂 宿舍 公寓','05 · 运动场馆','06 · 行道树 林木','07 · 花境 草木','08 · 车辆 非机动车','09 · 路灯 公告 休憩','10 · 城市背景' if pidu else '10 · 校外林地')]
 kit.base_palette()
+if not pidu:
+    import yibin_life,yibin_outskirts
+    yibin_outskirts.prepare(plan)
+    sc['cover']='Derived from ESA WorldCover 2021 v200 © ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. https://doi.org/10.5281/zenodo.7254221 CC BY 4.0.'
+    yibin_life.build(plan,cols[8],lod)
 site.surfaces(plan,cols[0],lod)
 if pidu:
     site.city(plan,cols[9],lod)
     site.axis(plan,cols[1],lod)
 else:
     site.axis(plan,cols[0],lod)
+    yibin_outskirts.build(plan,cols[9],lod)
 report('Terrain and material coordinates')
 for j,part in enumerate(plan['buildings']):
     label=part['name'];what=part['kind'];x,y,a=part['pose'];w,d,h=part['size'];n=part['floors']
@@ -101,6 +107,9 @@ def asset(kind,level,seed):
         cache[key]=b.objects
     return cache[key]
 for i,(kind,x,y,z,a,s,level,seed) in enumerate(plan['props']):
+    if not pidu and kind in botany.KINDS:
+        if z>4 and kind in botany.TREES:continue
+        if not web:seed=(i*5+seed)%7
     if web and abs(z)>6 and i%3:continue
     if kind in botany.TREES:cc=9 if z>5 else 5
     elif kind in botany.KINDS:cc=6
@@ -130,6 +139,9 @@ if not web:
     import render_yibin
     render_yibin.configure(sc,args)
     lookdev.apply(sc,quality=args.quality,hour=args.hour)
+    if not pidu:
+        import photography
+        photography.apply(sc,quality=args.quality,hour=args.hour)
     sc.frame_set(271)
     for area in (bpy.context.screen.areas if bpy.context.screen else ()):
         if area.type=='VIEW_3D':
@@ -138,6 +150,9 @@ if not web:
             space.shading.color_type='MATERIAL'
     txt=bpy.data.texts.new('读我 · README')
     txt.write(f'成都工业学院{name}校区 | CDTU {code}\nBlender · 米制 · +X 东 +Y 北 +Z 高\nNumpad 0 切换电影相机，Shift + 反引号进入漫游。按时间线标记选镜头。\n工程含公开数据与推定，不能用于测绘。建筑层数为估计。\nhttps://github.com/emoera/cdtu-3d\n'+sc['attribution']+'\n'+sc['dem'])
+    if not pidu:
+        txt.write('\n'+sc['cover']+'\n光照与实拍扫描材质来自 Poly Haven，按 CC0 发布。')
+        bpy.data.texts.new('材质 · Poly Haven.json').write((ROOT/'assets/realism/sources.json').read_text())
     bpy.data.texts.new('分翼资料 · Inventory.csv').write((directory/'inventory.csv').read_text())
     bpy.data.texts.new('许可 · Noto OFL 1.1').write((ROOT/'assets/fonts/OFL.txt').read_text())
     if args.save:
@@ -147,7 +162,9 @@ if not web:
                 f.filepath='//assets/fonts/'+Path(f.filepath).name
         for image in bpy.data.images:
             if image.packed_file:
-                image.filepath_raw='//assets/botany/'+Path(image.filepath_raw).name
+                asset_name=Path(image.filepath_raw).name
+                asset_folder='realism' if (ROOT/'assets/realism'/asset_name).exists() else 'botany'
+                image.filepath_raw=f'//assets/{asset_folder}/{asset_name}'
                 for item in image.packed_files:
                     item.filepath=image.filepath_raw
         for screen in bpy.data.screens:

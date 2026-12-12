@@ -18,7 +18,7 @@ _PALETTE = {
     'yb_shadow': ('#8e8779', .68, 0),
     'yb_clay': ('#b96337', .54, .03),
     'yb_copper': ('#db8a56', .32, .47),
-    'yb_brass': ('#eaba58', .26, .56),
+    'yb_brass': ('#efad3e', .184, .802),
     'yb_oxide': ('#452d26', .71, .24),
     'yb_brown': ('#503e32', .51, .15),
     'glass_yb_blue': ('#264755', .13, .35),
@@ -38,9 +38,170 @@ _PALETTE = {
 }
 
 
+_ROOMS = {**{'glass_room'+str(i): (c,.16,.33) for i,c in
+             enumerate(('#8aa8af','#73969f','#62838e','#486978','#365766'))},
+          'yb_stacks': ('#614d3a',.66,0),
+          'yb_wall': ('#90887b',.74,0),
+          'yb_floor': ('#898680',.37,.07),
+          'yb_drape': ('#b7b4a4',.79,0),
+          'yb_blackout': ('#726659',.87,0),
+          'yb_pale': ('#c1c2b8',.81,0),
+          'yb_book1': ('#8e4031',.79,0),
+          'yb_book2': ('#466353',.73,0),
+          'yb_book3': ('#294554',.74,0),
+          'yb_warm': ('#ffdea2',.39,.11),
+          'yb_cool': ('#deefff',.36,.11),
+          'yb_screen': ('#69b7ca',.24,.27),
+          'yb_diode': ('#78e8a5',.37,.1),
+          'yb_rubber': ('#1c2728',.63,.08),
+          'yb_canopy': ('#9e522e',.47,.46),
+          'yb_soffit': ('#c1aa91',.32,.28),
+          'yb_edge': ('#736b60',.51,.08),
+          'yb_strata': ('#e5e1d8',.42,.03),
+          'yb_petal': ('#eca139',.75,0),
+          'yb_hardy': ('#273d16',.84,0),
+          'yb_chartreuse': ('#a4ad43',.86,0),
+          'yb_olive': ('#687735',.81,0),
+          'yb_bud': ('#c4630b',.81,0),
+          'yb_goldedge': ('#9f671f',.34,.64),
+          'yb_coin': ('#be8151',.35,.57)}
+
+
 def _palette(b):
-    for k, spec in _PALETTE.items():
-        b.define(k, *spec)
+    for k,spec in {**_PALETTE,**_ROOMS}.items():
+        mat=b.define(k,*spec)
+        if k in ('yb_warm','yb_cool','yb_screen','yb_diode') and b.lod<2:
+            p=mat.node_tree.nodes.get('Principled BSDF')
+            if p:
+                p.inputs['Emission Color'].default_value=mat.diffuse_color
+                p.inputs['Emission Strength'].default_value={
+                    'yb_warm':3.6,'yb_cool':4.4,'yb_screen':.85,'yb_diode':1.74}[k]
+
+
+def _travertine(b):
+    """Gate and medallion stone with mineral bands, fine pores and vertical runoff."""
+    if b.lod>=2:
+        return
+    from lookdev import Graph
+    m=b.mat('yb_strata')
+    p=m.node_tree.nodes.get('Principled BSDF')
+    if not p or p.inputs['Base Color'].is_linked:
+        return
+    g=Graph(m.node_tree)
+    pos=g.node('TexCoord',-2070,330,'米制石板坐标').outputs['Object']
+    xyz=g.node('SeparateXYZ',-1870,-650)
+    g.set(xyz.inputs[0],pos)
+    stone=g.vec('MULTIPLY',pos,(.48,.67,2.27),-1800,480)
+    bands=g.noise(stone,1.48,5.2,-1530,560,'矿脉与晶粒')
+    face=g.mix((.562,.543,.496,1),(.936,.925,.883,1),
+               g.remap(bands,.239,.766,.01,1,-1290,590),-969,600)
+    stain=g.vec('MULTIPLY',pos,(3.32,2.87,.46),-1790,20)
+    drips=g.noise(stain,2.45,4,-1520,-90,'檐口雨痕')
+    streak=g.remap(drips,.414,.735,.0165,.28,-1190,-20)
+    foot=g.remap(xyz.outputs['Z'],.28,1.29,1.36,.397,-1300,-494,'石脚积尘')
+    weather=g.op('MULTIPLY',streak,foot,-870,-75)
+    face=g.mix(face,(.28,.211,.174,1),weather,-637,381,'MULTIPLY','自然风化')
+    grain=g.noise(pos,86,2.9,-931,-490,'细微石孔')
+    bump=g.bump(grain,.34,.0018,-371,-480,'石材微表面')
+    g.set(p.inputs['Base Color'],face)
+    g.set(p.inputs['Normal'],bump)
+    g.set(p.inputs['Roughness'],g.remap(bands,.218,.85,.219,.568,-441,-86))
+
+
+def _pane(f,a,c,bot,top,depth,mat=1,splay=0):
+    """Thin panes: one interface only, to avoid doubling optical density."""
+    if c<=a+.002:
+        return
+    name='glass_room'+str(mat) if isinstance(mat,int) else mat
+    f.b.face([f.pt(a,depth,bot),f.pt(c,depth+splay,bot),
+              f.pt(c,depth+splay,top),f.pt(a,depth,top)],name)
+
+
+def _bookcase(f,x,y,z,w,h,rng):
+    shelves=max(3,round(h/.396))
+    f.box(x,y+.147,z+h*.5,w,.055,h,'yb_blackout')
+    for s in (-1,1):
+        f.box(x+s*(w*.5-.025),y,z+h*.5,.051,.391,h,'yb_stacks')
+    for i in range(shelves):
+        z0=z+i*h/shelves
+        f.box(x,y,z0+.023,w,.407,.047,'yb_stacks')
+        count=9 if f.b.lod==0 else 4
+        for j in range(count):
+            if rng.random()<.17:
+                continue
+            height=rng.uniform(.19,min(.32,h/shelves-.03))
+            material=rng.choice(('yb_book1','yb_book2','yb_book3','yb_pale','yb_wall','yb_blackout'))
+            f.box(x+(w-.13)*((j+.5)/count-.5),y-.03,z0+.042+height/2,
+                  (w-.15)/count,.204+rng.random()*.071,height,material)
+    f.box(x,y,z+h+.005,w,.438,.059,'yb_wall')
+
+
+def _workstation(f,x,y,z,seed,office=False):
+    rng=Random(seed)
+    for sign in (-1,1):
+        f.box(x+.726*sign,y,z+.39,.062,.692,.721,'steel')
+    f.box(x,y,z+.771,1.76,.795,.082,'yb_stacks')
+    f.box(x+.134,y+.758,z+.416,.544,.468,.139,'yb_rubber')
+    f.box(x+.134,y+.981,z+.69,.54,.094,.61,'yb_frame')
+    f.box(x+.134,y+.758,z+.214,.084,.084,.418,'steel')
+    f.box(x+.134,y+.758,z+.068,.508,.438,.081,'yb_frame')
+    if office or rng.random()>.47:
+        f.box(x+.127,y,z+.947,.098,.063,.297,'steel')
+        f.box(x+.127,y,z+1.217,.664,.117,.398,'yb_rubber')
+        f.box(x+.127,y-.064,z+1.217,.612,.018,.343,'yb_screen' if seed%3 else 'yb_frame')
+        f.box(x+.103,y-.212,z+.829,.475,.167,.027,'yb_rubber')
+    for j in range(2+seed%3):
+        f.box(x-.537,y+.031*j,z+.836+j*.044,.292,.296,.043,
+              'yb_pale' if j%2 else 'yb_book2')
+    if office or f.b.lod==0:
+        f.b.cylinder(f.pt(x+.593,y-.144,z+.891),.047,.166,'yb_pale',8)
+        f.b.cylinder(f.pt(x+.593,y-.144,z+.981),.05,.024,'yb_frame',8)
+
+
+def _reading(f,a,c,z0,z1,depth,office=False):
+    """Physical floor, varied interior lighting and furnished near-window bays."""
+    if abs(f.c)<.15 and not office:
+        # Keep the perpendicular glazed corner open at either end.
+        a=max(a,-22.58)
+        c=min(c,22.58)
+    if f.b.lod>=2 or c-a<1.41:
+        return
+    seed=round(a*13+c*19+z0*100+123*f.angle)
+    rng=Random(seed)
+    front=depth+.128
+    back=depth+(3.78 if office else 4.36)
+    width=c-a
+    h=z1-z0
+    center=(a+c)*.5
+    f.box(center,back,z0+h*.5,width,.146,h,'yb_wall')
+    f.box(center,(front+back)/2,z0+.082,width,back-front,.164,'yb_floor')
+    f.box(center,(front+back)/2,z1-.187,width,back-front,.216,'yb_pale')
+    n=max(1,round(width/5.02))
+    for i in range(n):
+        x=a+(i+.5)*width/n
+        q=rng.random()
+        light='yb_warm' if q<.27 else 'yb_cool' if q<.63 else 'yb_pale'
+        f.box(x,front+1.17,z1-.252,1.469,.281,.079,light)
+        f.box(x,front+2.94,z1-.249,1.399,.263,.065,
+              'yb_cool' if i%2 else 'yb_pale')
+        if width/n>3:
+            xp=x-width/(2*n)+.26
+            f.box(xp,front+1.176,z0+h*.5,.37,.416,h,'yb_lime')
+            if i%3==0:
+                f.box(xp,front+2.47,z0+h*.5,.179,2.91,h,'yb_wall')
+        if not office and h>2.29 and width/n>3.4:
+            _bookcase(f,x+.521,back-.324,z0+.17,2.28,min(h-.62,2.171),rng)
+        if h>2.45 and (office or q>.32):
+            _workstation(f,x-.288,front+1.104,z0+.166,i+seed,office)
+        if i%4==2 and h>2.3:
+            f.box(x+1.13,front+.541,z0+1.34,.361,.313,2.48,'yb_clay')
+            f.box(x+1.13,front+.373,z0+1.67,.283,.031,.479,'yb_screen')
+        # Vary the depth and colour of real roller blinds, never over doors.
+        if not office and z0>1.25 and q<.41:
+            drop=rng.uniform(.27,.75)*h
+            f.box(x,front+.086,z1-.186-drop*.5,width/n*.7,.042,drop,
+                  'yb_drape' if q>.16 else 'yb_blackout')
+            f.box(x,front+.086,z1-.192-drop,width/n*.7,.069,.044,'silver')
 
 
 # Right handed local (u, v, z) frame, -v points toward the observer.
@@ -68,86 +229,135 @@ class _Side:
                          self.pt(x1, face, z1), self.pt(x0, face, z1)], mat)
 
 
-def _ribbon(side, a, b, z0, z1, step=1.33, recess=.22, tint='glass_yb_blue',
-            doors=(), lit=False):
-    """Continuous glazing including transoms, returns, fins and door pulls."""
-    block = side.extents
-    atrium = z1-z0 > 7.1
-    if atrium:
-        tint = 'glass_yb_lake'
-    block(a, b, recess+.06, z0, z1, .12, tint)
-    for x in (a, b):
-        side.box(x, recess*.5, (z0+z1)/2, .1, recess+.1, z1-z0, 'yb_frame')
-    for z in (z0+.06, z1-.06):
-        side.box((a+b)/2, recess*.5, z, b-a, recess+.08, .12, 'yb_shadow')
+def _ribbon(side,a,b,z0,z1,step=1.33,recess=.22,tint='glass_yb_blue',
+            doors=(),lit=False,office=False):
+    """Glazed openings. Keep web bands opaque, use single panes in movie views."""
+    atrium=z1-z0>7.1
+    if side.b.lod>=2:
+        side.extents(a,b,recess+.06,z0,z1,.12,'glass_yb_lake' if atrium else tint)
+    for x in (a,b):
+        side.box(x,recess*.5,(z0+z1)/2,.102,recess+.1,z1-z0,'yb_frame')
+    for z in (z0+.06,z1-.06):
+        side.box((a+b)/2,recess*.5,z,b-a,recess+.08,.12,'yb_shadow')
     if lit:
-        side.box((a+b)/2, .065, z1-.085, b-a, .10, .046, 'light')
-    if side.b.lod >= 2:
+        side.box((a+b)/2,.065,z1-.085,b-a,.10,.046,'yb_warm')
+    if side.b.lod>=2:
         return
-    count = max(2, round((b-a)/step))
-    bays = max(1, round((z1-z0)/3.9))
-    for i in range(count+1):
-        x = a+(b-a)*i/count
-        mullion = (.157 if i%4 == 0 else .114) if atrium else .076
-        side.box(x, recess-.07, (z0+z1)/2, mullion, .24 if atrium else .17,
-                 z1-z0, 'yb_fins' if atrium else 'yb_frame')
-        if i < count and i % 5 == 1:
-            side.panel(x+.04, x+(b-a)/count-.04, z0+.10, z1-.10, .008,
-                       'glass_yb_pale' if atrium else 'glass_yb_tea', recess-.01)
+    count=max(2,round((b-a)/step))
+    bays=max(1,round((z1-z0)/3.9))
+    rng=Random(round(a*79+b*46+z0*345))
+    frames=[a+i*(b-a)/count for i in range(count+1)]
+    if doors:
+        frames=[x for x in frames if not any(abs(dx-x)<2.15 for dx in doors)]
+        frames+= [x+d for x in doors for d in (-1.88,-1.13,0,1.13,1.88)
+                  if a<x+d<b]
+        frames=sorted(set([a,b,*frames]))
+    for i,x in enumerate(frames):
+        mullion=(.155 if i%4==0 else .111) if atrium else .078
+        side.box(x,recess-.07,(z0+z1)/2,mullion,.244 if atrium else .17,z1-z0,'yb_frame')
+        side.box(x,recess-(.193 if atrium else .161),(z0+z1)/2,
+                 mullion*.32,.021,z1-z0,'yb_fins')
     for i in range(bays):
-        for t, th in ((.72, .046), (.98, .108)):
-            z = z0+(z1-z0)*(i+t)/bays
-            side.box((a+b)/2, recess-.04, z, b-a, .108, th, 'yb_frame')
-    if side.b.lod < 2 and atrium:
-        for i in range(1,bays):
-            floor = z0+(z1-z0)*i/bays
-            side.box((a+b)/2,recess-.025,floor-.31,b-a,.063,.48,'glass_yb_tea')
-            for j in range(count):
-                if (j*7+i*11)%13 < 4:
-                    x = a+(b-a)*(j+.5)/count
-                    tint = 'glass_yb_pale' if (j+i)%3 else 'glass_yb_smoke'
-                    side.box(x,recess-.032,floor-.92,(b-a)/count-.14,.039,.65,tint)
+        bottom=z0+(z1-z0)*i/bays
+        height=(z1-z0)/bays
+        top=bottom+height
+        _reading(side,a,b,bottom,top,recess,office=office)
+        transom=min(bottom+2.81,top-.241) if doors else bottom+height*.786
+        for z,th in ((transom,.082),(top-.073,.114)):
+            side.box((a+b)/2,recess-.04,z,b-a,.159,th,'yb_frame')
+        for j,(lo,hi) in enumerate(zip(frames,frames[1:])):
+            t=rng.choice((0,0,1,1,2) if doors else (0,1,1,1,2,2,3))
+            if office:
+                t=0
+            # Very slight variations in glazing normals break repeated highlights.
+            delta=rng.uniform(-.013,.013)
+            _pane(side,lo,hi,bottom,transom,recess,t,delta)
+            _pane(side,lo,hi,transom,top,recess,2 if j%5 else 3,delta*.7)
+            if atrium and rng.random()<.26:
+                drop=rng.uniform(.163,.698)*height
+                side.box((lo+hi)/2,recess+.236,top-drop*.5,hi-lo,.042,drop,'yb_drape')
+        if i:
+            side.box((a+b)/2,recess-.026,bottom+.04,b-a,.092,.458,'glass_yb_tea')
     for x in doors:
-        for dx in (-1.88, -1.13, 0, 1.13, 1.88):
-            side.box(x+dx, recess-.15, z0+1.40, .093, .12, 2.80, 'silver')
-        for z in (.10, 2.8):
-            side.box(x, recess-.16, z0+z, 3.76, .12, .13, 'silver')
-        for dx in (-.17, .17):
-            side.box(x+dx, recess-.26, z0+1.23, .036, .065, .72, 'yb_brass')
+        for dx in (-1.88,-1.13,0,1.13,1.88):
+            if not a<=x+dx<=b:
+                continue
+            side.box(x+dx,recess-.15,z0+1.378,.093,.12,2.735,'silver')
+        for z in (.102,2.741):
+            side.box(x,recess-.16,z0+z,3.76,.12,.13,'silver')
+        for dx in (-.17,.17):
+            side.box(x+dx,recess-.26,z0+1.23,.036,.065,.72,'yb_brass')
+            for z in (.903,1.567):
+                side.box(x+dx,recess-.211,z0+z,.038,.163,.037,'yb_brass')
+        side.box(x,recess-.048,z0+.407,2.21,.031,.261,'yb_fins')
+        side.box(x,recess-.019,z0+1.432,3.715,.022,.092,'yb_pale')
+        side.box(x,recess-.018,z0+1.364,3.715,.023,.028,'yb_canopy')
+        side.box(x,recess-.087,z0+2.927,.627,.071,.49,'yb_frame')
+        side.box(x,recess-.149,z0+2.927,.494,.042,.217,'yb_diode')
+        if not office:
+            side.box(x,recess-.591,z0+.083,2.731,.858,.043,'yb_rubber')
 
 
-def _tiles(side, a, b, z0, rows, pitch, course, rng, phase=0, margin=1.6):
-    """Staggered silver-white panels in front of recessed strip glazing."""
-    if b <= a+.1 or rows < 1:
+def _tiles(side,a,b,z0,rows,pitch,course,rng,phase=0,margin=1.6):
+    """Ceramic rainscreen running in front of separate, inset clerestories."""
+    if b<=a+.1 or rows<1:
         return
-    block = side.extents
-    h = rows*course
-    block(a, b, .29, z0, z0+h, .10, 'glass_yb_blue')
-    margin = min((b-a)/3, margin)
-    for lo, hi in ((a, a+margin), (b-margin, b)):
-        block(lo, hi, .113, z0, z0+h, .232, 'yb_lime')
-    start, finish = a+margin, b-margin
+    margin=min((b-a)/3,margin)
+    h=rows*course
+    front=side.b.lod<2
+    if not front:
+        side.extents(a,b,.29,z0,z0+h,.10,'glass_yb_blue')
+    start,finish=a+margin,b-margin
+    # Deep aperture plane, glass joints independent from the stonework.
+    for lo,hi in ((a,start),(finish,b)):
+        side.extents(lo,hi,.109,z0,z0+h,.231,'yb_lime')
+        if front:
+            for j in range(rows):
+                side.box((lo+hi)/2,-.009,z0+j*course,hi-lo,.022,.014,'yb_edge')
+            n=max(1,round((hi-lo)/1.69))
+            for j in range(1,n):
+                side.box(lo+j*(hi-lo)/n,-.011,z0+h*.5,.017,.021,h,'yb_edge')
+    is_gate=pitch<.81
+    if front and not is_gate:
+        rooms=max(1,round(h/3.81))
+        for i in range(rooms):
+            bot=z0+i*h/rooms
+            _reading(side,start,finish,bot,bot+h/rooms,.546)
     for j in range(rows):
-        bot, top = z0+j*course, z0+(j+1)*course
-        if side.b.lod == 0:
-            for lo, hi in ((a, start), (finish, b)):
-                side.box((lo+hi)*.5, -.005, bot, hi-lo, .012, .014, 'yb_shadow')
-        # Only the cladding alternates. Slender supports remain behind it.
-        x = start - ((j+phase) % 2)*pitch
-        while x < finish:
-            x0, x1 = max(start, x), min(finish, x+pitch*1.15)
-            if x1 > x0+.025:
-                side.panel(x0+.005, x1-.005, bot+.008, top-.008, .246,
-                           rng.choice(_FACE))
-            lo, hi = max(start, x+pitch*1.15), min(finish, x+2*pitch)
-            if hi > lo+.07 and side.b.lod < 2:
-                if rng.random() < .45:
-                    side.b.face([side.pt(lo, .235, bot), side.pt(hi, .235, bot),
-                                 side.pt(hi, .235, top), side.pt(lo, .235, top)],
-                                rng.choice(_GLASS))
-                if side.b.lod == 0 and j % 6 == 0:
-                    side.box((lo+hi)/2, .156, bot+.022, hi-lo, .17, .041, 'yb_frame')
-            x += 2*pitch
+        bot,top=z0+j*course,z0+(j+1)*course
+        x=start-((j+phase)%2)*pitch
+        if front:
+            side.box((start+finish)/2,.31,bot,finish-start,.372,.058,'yb_edge')
+        while x<finish:
+            x0,x1=max(start,x),min(finish,x+pitch*1.089)
+            if x1>x0+.025:
+                side.panel(x0+.005,x1-.005,bot+.009,top-.009,.246,rng.choice(_FACE))
+                if front and not is_gate:
+                    side.box((x0+x1)*.5,-.021,bot+.016,x1-x0,.073,.025,'yb_sand')
+            lo,hi=max(start,x+pitch*1.089),min(finish,x+2*pitch)
+            if hi>lo+.07 and front:
+                mid=(lo+hi)*.5
+                depth=.277 if is_gate else .482
+                light=rng.random()
+                mat=0 if is_gate else rng.choice((0,1,1,2,2,3,3,4))
+                _pane(side,lo,hi,bot,top,depth,mat,rng.uniform(-.011,.011))
+                side.box(mid,depth-.03,(bot+top)/2,.042,.104,course,'yb_frame')
+                if not is_gate:
+                    # A continuous bevelled sill and cast shadow beneath each tile.
+                    side.box(mid,.199,bot+.021,hi-lo,.541,.048,'yb_fins')
+                    side.box(mid,.32,top-.034,hi-lo,.34,.065,'yb_frame')
+                    for k in (lo,hi):
+                        side.box(k,.34,(bot+top)*.5,.063,.331,course,'yb_edge')
+                    if light<.161:
+                        side.box(mid,depth+.159,(bot+top)*.5,hi-lo,.053,course,
+                                 'yb_drape' if light<.103 else 'yb_warm')
+                    if side.b.lod==0 and .17<light<.226:
+                        side.b.face([side.pt(lo,.326,bot+.08),side.pt(mid,.326,bot+.08),
+                                     side.pt(mid,.47,top-.047),side.pt(lo,.47,top-.047)],
+                                    'glass_yb_smoke')
+                    if .28<light<.396:
+                        side.box(mid,.175,bot+.063,(hi-lo)*.648,.072,.048,'yb_warm')
+            x+=2*pitch
 
 
 def _line(side, path, width, face, depth, mat):
@@ -351,6 +561,53 @@ def _annex(b, w, d, plinth):
             s.box(a+(c-a)*j/4,depth-.25,h*.5,.48,.42,h,'concrete')
 
 
+def _entrance(f,ledge):
+    # Suspended edge channels, discreet glass vestibule, book return and directories.
+    b=f.b
+    for yy in (-2.678,-2.765):
+        f.box(6.197,yy,ledge+.112,41.284,.047,.147,'yb_canopy')
+    for i in range(26):
+        f.box(-13.781+i*1.606,-1.253,ledge-.063,.041,2.693,.089,'yb_soffit')
+    for z in (ledge+.249,ledge+.292):
+        f.box(6.241,-2.746,z,41.44,.073,.058,'yb_brown')
+    f.box(6.235,-2.765,ledge+.051,41.386,.061,.141,'yb_canopy')
+    for i,xx in enumerate((-4.422,.584,5.487,10.654,18.736,25.027)):
+        f.box(xx,.781,1.807,.674,.154,.996,'yb_frame')
+        f.box(xx,.692,1.807,.596,.032,.918,'yb_pale')
+        f.box(xx,.666,2.157,.59,.034,.146,'yb_clay' if i%2 else 'yb_book3')
+        for j in range(5):
+            f.box(xx,.663,1.981-j*.104,.429-.03*(j%3),.028,.037,'yb_wall')
+    for xx in (12.314,13.031):
+        f.box(xx,-.118,.843,.687,.683,1.356,'yb_lime')
+        f.box(xx,-.474,1.109,.576,.064,.688,'yb_rubber')
+        f.box(xx,-.517,1.218,.433,.054,.327,'yb_screen')
+        f.box(xx,-.54,.94,.445,.031,.088,'yb_frame')
+        f.box(xx,-.541,.672,.411,.031,.076,'yb_diode')
+    for x in (-8.,21.941):
+        for s in (-1,1):
+            f.box(x+s*.523,-.823,.081,.123,.629,.157,'yb_frame')
+            f.box(x+s*.523,-.823,.845,.081,.092,1.536,'yb_frame')
+        f.box(x,-.823,1.396,1.132,.164,1.233,'yb_stacks')
+        f.box(x,-.916,1.387,.987,.063,1.098,'yb_pale')
+        f.box(x,-.967,1.826,.968,.057,.188,'yb_book2')
+        for i in range(5):
+            f.box(x,-.958,1.602-i*.158,.785-(i%2)*.165,.038,.041,'yb_shadow')
+    for x in (-16.477,24.365):
+        for j in range(2):
+            px=x+j*.548
+            f.box(px,-.452,.592,.531,.518,.904,'yb_frame')
+            f.box(px,-.452,.965,.523,.559,.091,'yb_book2' if j else 'yb_book3')
+            f.box(px,-.736,.877,.417,.043,.129,'yb_rubber')
+            f.box(px,-.452,1.071,.562,.566,.054,'silver')
+            f.box(px,-.731,.491,.233,.027,.167,'yb_pale')
+    # Paired short rails with an unobstructed main entry.
+    for xx in (-5.299,20.461):
+        for yy in (-2.24,.485):
+            b.rod(f.pt(xx,yy,.088),f.pt(xx,yy,1.127),.044,'silver',8)
+        for h in (.57,1.128):
+            b.rod(f.pt(xx,-2.24,h),f.pt(xx,.485,h),.043,'steel',8)
+
+
 def library(b, w=54.0, d=58.0, h=40.2, floors=8):
     """Build around the centre of the tall block. The podium extends to its left.
 
@@ -376,8 +633,8 @@ def library(b, w=54.0, d=58.0, h=40.2, floors=8):
     rear = _Side(b,(0,back),pi)
     baseleft = _Side(b,(west,0),-pi/2)
     # Shadowed masses close the envelope even at grazing angles.
-    b.box(((west+c)/2,0,(z1-.16)/2), (c-west-2.95,d-3.1,z1-.16), 'yb_frame')
-    b.box((0,0,(z1+h-1.1)/2), (w-5.2,d-4.9,h-1.1-z1), 'yb_frame')
+    b.box(((west+c)/2,0,(z1-.16)/2), (c-west-(12 if b.lod<2 else 2.95),d-(12 if b.lod<2 else 3.1),z1-.16), 'yb_frame')
+    b.box((0,0,(z1+h-1.1)/2), (w-(13.8 if b.lod<2 else 5.2),d-(13.8 if b.lod<2 else 4.9),h-1.1-z1), 'yb_frame')
     b.box(((west+c)/2,0,.095), (c-west-.14,d-.14,.19), 'yb_sand')
     b.box(((west+c)/2,0,-.077), (c-west-.25,d-.25,.17), 'concrete')
     b.box((west-2.17,-back+15.72,-.077), (4.25,28.61,.17),'concrete')
@@ -463,6 +720,8 @@ def library(b, w=54.0, d=58.0, h=40.2, floors=8):
     _terrace(b,west,back,a,-back,plinth)
     _annex(b,w,d,plinth)
     _roof(b,w,d,h)
+    if b.lod<2:
+        _entrance(f,ledge)
 
 
 # Brush centrelines measured against the front stone. Each tuple is x,y,width
@@ -554,7 +813,155 @@ def _brush(side, x, z, size, strokes):
         side.b.mesh(verts,[tuple(reversed(f)) for f in faces],'yb_brass')
 
 
-def _hedge(b, x, y, w, d, side=0):
+def _hedge(b,x,y,w,d,side=0):
+    """Clipped boxwood edge, loose flowering stems and marigold heads."""
+    if b.lod>=2:
+        _web_hedge(b,x,y,w,d,side)
+        return
+    rng=Random(4101+side)
+    b.box((x,y,.062),(w-.226,d-.227,.151),'soil')
+    # Individual kerbstones around the lowered planting bed.
+    for s in (-1,1):
+        n=round(w/.77)
+        for j in range(n):
+            px=x+w*((j+.5)/n-.5)
+            b.box((px,y+s*(d/2-.054),.052),(w/n-.009,.101,.133),
+                  'yb_edge' if rng.random()<.15 else 'stone')
+        n=round((d-.234)/.64)
+        for j in range(n):
+            py=y+(d-.226)*((j+.5)/n-.5)
+            b.box((x+s*(w/2-.056),py,.052),(.106,(d-.23)/n-.009,.133),'stone')
+    def leaf(px,py,z,theta,rise,size,tone):
+        c,s=cos(theta),sin(theta)
+        q=size*.294
+        a=(px,py,z)
+        e=(px+size*c,py+size*s,z+rise)
+        m=(px+size*.5*c,py+size*.5*s,z+rise*.5+size*.168)
+        p=(m[0]-q*s,m[1]+q*c,m[2]+size*.084)
+        t=(m[0]+q*s,m[1]-q*c,m[2]+size*.12)
+        b.mesh([a,e,m,p,t],[(0,2,3),(2,1,3),(0,4,2),(2,4,1)],tone)
+    def flower(px,py,z,rg):
+        hue=rng.choice(('red','yb_clay','yb_petal') if side else (
+            'yb_marigold','yb_marigold','yb_yellow','yb_petal','yb_petal'))
+        a0=rng.uniform(0,6.283)
+        if not side or b.lod==0:
+            verts=[(px,py,z+.012)]
+            faces=[]
+            for k in range(10):
+                a=a0+pi*.2*k
+                r=rg*(1 if k%2 else .64)
+                verts.append((px+r*cos(a),py+r*sin(a),z+(.021 if k%2 else -.001)))
+                faces.append((0,k+1,1+(k+1)%10))
+            b.mesh(verts,faces,hue)
+            if not b.lod:
+                b.sphere((px,py,z+.017),(.012,.012,.011),'yb_bud',5,2)
+        else:
+            b.sphere((px,py,z),(rg,rg,.027),hue,5,2)
+    # Dense staggered cores are screened by folded, twisted leaves.
+    nx=max(3,round(w/.221))
+    ny=max(3,round(d/.209))
+    for i in range(nx):
+        for j in range(ny):
+            px=x+(w-.55)*(i/(nx-1)-.5)+rng.uniform(-.042,.042)
+            py=y+(d-.56)*(j/(ny-1)-.5)+rng.uniform(-.04,.04)
+            edge=min(i,nx-i-1,j,ny-j-1)<2
+            h=.236+.039*sin(i*.72+j*.36)+rng.uniform(-.039,.041)
+            tone=rng.choice(('yb_hedge','yb_hardy','yb_leaf') if edge else
+                            ('yb_leaf','yb_hardy','yb_olive','yb_hedge'))
+            b.sphere((px,py,h),(.196,.188,.137),tone,6,3)
+            for _ in range((11 if b.lod==0 else 6)+(3 if edge else 0)):
+                a=rng.random()*2*pi
+                colour=rng.choice((tone,'yb_leaf','yb_hedge','yb_olive',
+                                   'yb_leaftip' if edge else 'yb_chartreuse'))
+                r=rng.uniform(.039,.159)
+                dz=rng.uniform(-.006,.124)
+                leaf(px+r*cos(a),py+r*sin(a),h+dz,a,rng.uniform(.03,.128),
+                     rng.uniform(.067,.161),colour)
+            if j==0:
+                for _ in range(13):
+                    theta=-pi*.5+rng.uniform(-.96,.96)
+                    leaf(px+rng.uniform(-.101,.101),py-.098,h-.028,theta,
+                         rng.uniform(-.078,.118),rng.uniform(.081,.182),
+                         rng.choice(('yb_leaf','yb_hardy','yb_hedge','yb_olive')))
+            if edge or rng.random()<.046:
+                continue
+            for k in range(3 if b.lod==0 else 2):
+                angle=rng.uniform(0,2*pi)
+                fx=px+rng.uniform(.019,.142)*cos(angle)
+                fy=py+rng.uniform(.04,.15)*sin(angle)
+                top=h+.219+rng.uniform(-.042,.123)
+                b.rod((px,py,h+.056),(fx,fy,top),.007,'yb_leaf',4)
+                leaf(fx,fy,top-.062,angle+.362,.065,.093,'yb_leaftip')
+                flower(fx,fy,top,rng.uniform(.036,.061))
+    if not side:
+        # Low adjustable floodlights, visible in the white gate reference.
+        for i in range(6):
+            px=x+(i-2.5)*w*.124
+            py=y+d*.29
+            b.cylinder((px,py,.355),.028,.452,'yb_frame',8)
+            b.box((px,py,.548),(.326,.143,.143),'yb_frame')
+            b.box((px,py+.071,.56),(.287,.018,.083),'yb_warm')
+            for s in (-1,1):
+                b.box((px+s*.154,py,.526),(.025,.089,.181),'yb_rubber')
+
+
+def _slab(b,x,width,h,tone):
+    """Stone block with shallow bevels, continuous returns and ashlar joints."""
+    if b.lod>=2:
+        b.box((x,0,(h+.36)*.5),(width,1.92,h-.36),tone)
+        return
+    rings=[]
+    for z,inset in ((.361,.021),(.378,0),(h-.021,0),(h,.021)):
+        u=width/2-inset
+        v=.961-inset
+        r=.021
+        rings.extend([(x+px,py,z) for px,py in
+                      ((-u+r,-v),(u-r,-v),(u,-v+r),(u,v-r),
+                       (u-r,v),(-u+r,v),(-u,v-r),(-u,-v+r))])
+    faces=[tuple(reversed(range(8))),tuple(range(24,32))]
+    for i in range(3):
+        for j in range(8):
+            k=i*8+j
+            m=i*8+(j+1)%8
+            faces.append((k,m,m+8,k+8))
+    b.mesh(rings,faces,tone)
+    b.box((x,0,h+.003),(width-.048,.019,.015),'yb_edge')
+
+
+def _booth(b,x,s,width,d,low):
+    """Shaded office, passage-side service window, shelves and desk fixtures."""
+    center=x+s*width*.186
+    depth=width*.527
+    b.box((center,0,.096),(depth+.114,d-.882,.194),'yb_floor')
+    b.box((center,0,low-.097),(depth+.114,d-.89,.179),'yb_pale')
+    b.box((center+s*(depth*.5-.052),0,low/2),(.205,d-.926,low),'yb_wall')
+    f=_Side(b,(x-s*.091*width,0),-s*pi/2)
+    f.box(0,.165,.496,d-.845,.235,.991,'yb_shadow')
+    f.box(0,.191,low-.199,d-.822,.31,.397,'yb_lime')
+    for i in range(7):
+        step=(d-.898)/6
+        u=(i-3)*step
+        f.box(u,.041,1.715,.095,.196,1.736,'yb_frame')
+        if i<6 and i!=2:
+            _pane(f,u,u+step,.932,low-.346,.088,0)
+        if i==2:
+            f.box(u+.5*step,-.113,.99,step+.38,.69,.114,'yb_stacks')
+            f.box(u+.5*step,-.196,1.235,.412,.162,.391,'yb_rubber')
+            f.box(u+.5*step,-.282,1.235,.352,.016,.314,'yb_screen')
+    for j in (-1,0,1):
+        _workstation(f,2.37*j,1.014,.178,32+j+s,True)
+        _bookcase(f,2.572*j,depth-.528,.192,2.145,2.165,Random(18+j*s))
+        f.box(j*2.42,1.484,low-.214,1.191,.36,.061,'yb_cool' if j+s else 'yb_pale')
+    for k in (-1,1):
+        t=_Side(b,(x,-k*d/2),0 if k==1 else pi)
+        a,c=sorted((-.086*width*s*k,.457*width*s*k))
+        _pane(t,a,c,.133,low,.494,0)
+        for i in range(6):
+            t.box(a+(c-a)*i/5,.48,low/2,.091,.124,low,'yb_frame')
+        t.box((a+c)/2,.421,low-.051,c-a,.293,.14,'yb_lime')
+
+
+def _web_hedge(b, x, y, w, d, side=0):
     b.box((x,y,.095),(w,d,.19),'soil')
     b.box((x,y,.195),(w-.04,d-.04,.21),'yb_hedge')
     rng = Random(110+side)
@@ -594,15 +1001,23 @@ def _wicket(b, center, direction, width, d, h, rng):
     for k in (-1,1):
         side = _Side(b,(x+k*width*.5,0),k*pi*.5)
         side.extents(-d*.5,d*.5,.19,0,h,.39,'yb_lime')
+    if b.lod<2:
+        for i in range(5):
+            b.box((x+s*(width*.5-.22),-d*.033,h*(i+1)/6),
+                  (.37,d-.091,.044),'yb_shadow')
     for z in (edge,h):
         b.box((x,0,z-.10),(width,d,.20),'yb_sand')
-    b.box((x+s*width*.215,0,low*.5), (width*.48,d-1,low),'glass_yb_tea')
+    if b.lod<2:
+        _booth(b,x,s,width,d,low)
+    else:
+        b.box((x+s*width*.215,0,low*.5), (width*.48,d-1,low),'glass_yb_tea')
     for k in (-1,1):
         f = _Side(b,(x,-k*d*.5),0 if k==1 else pi)
         u = s*k
         # Offset glazed guard room tucked behind the open canopy.
         i,j = sorted((-.08*width*u,.46*width*u))
-        _ribbon(f,i,j,.09,low,1.14,.45,doors=(u*width*.16,))
+        if b.lod>=2:
+            _ribbon(f,i,j,.09,low,1.14,.45,doors=(u*width*.16,))
         f.box(.42*width*u,.21,h*.5,width*.16,.45,h,'yb_marble')
         i,j = sorted((-u*width*.5,u*width*.36))
         fascia = sorted((-u*width*.10,u*width*.36))
@@ -645,7 +1060,7 @@ def _concertina(b, s, length):
         b.box((x,0,.17),(.065,.53,.058),'yb_frame')
         for k in (-1,1):
             y = .237*k
-            b.box((x,y,.764),(.044,.043,1.30),'silver')
+            b.box((x,y,.764),(.058,.059,1.30),'silver')
             b.rod((x,y,.113),(x,y+.081*k,.113),.108,'rubber',10)
             if b.lod < 2:
                 b.rod((x,y+.082*k,.113),(x,y+.090*k,.113),.057,'steel',8)
@@ -654,9 +1069,9 @@ def _concertina(b, s, length):
                 nextx = x+s*spacing
                 for a in (-1,1):
                     offset = y+k*(.035+a*.013)
-                    b.rod((x,offset,.686-a*.301),(nextx,offset,.686+a*.301),
-                          .014,'steel',5)
-                if b.lod == 0:
+                    b.rod((x,offset,.686-a*.301),(nextx,offset,.686+a*.319),
+                          .023,'steel',5)
+                if b.lod < 2:
                     mid = (x+nextx)*.5
                     b.rod((mid,y+k*.017,.686),(mid,y+k*.078,.686),.028,'steel',8)
     xx = s*(origin+length+.175)
@@ -690,6 +1105,7 @@ def _gate_floor(b,w,d):
 def gate(b, w=62, d=10, h=6.0):
     """Yibin south-east entrance including the eight-slab white name stone."""
     _palette(b)
+    _travertine(b)
     rng = Random(913)
     _gate_floor(b,w,d)
     sw = 14.5
@@ -697,9 +1113,8 @@ def gate(b, w=62, d=10, h=6.0):
     b.box((0,0,.18),(sw+.06,2.04,.36),'yb_sand')
     b.box((0,0,1.25),(sw-.20,1.79,1.77),'yb_shadow')
     for i in range(8):
-        tone = 'yb_ivory' if i in (1,5) else 'yb_marble'
-        b.box(((i-3.5)*sw/8,0,(height+.36)*.5),
-              (sw/8-.017,1.92,height-.36),tone)
+        tone='yb_ivory' if i in (1,5) else 'yb_strata'
+        _slab(b,(i-3.5)*sw/8,sw/8-.017,height,tone)
     f = _Side(b,(0,-.962))
     for i,strokes in enumerate(_NAME):
         _brush(f,(i-2.5)*sw/8,1.28,1.24,strokes)
@@ -768,6 +1183,7 @@ def _medal_letters(b, point, text, r, span, height, z, top=False):
 def emblem(b, diameter=8.0):
     """Inclined freestanding school badge on the garden axis; soil at z=0."""
     _palette(b)
+    _travertine(b)
     angle = .278
     scale = diameter/8
     ca,sa = cos(angle),sin(angle)
@@ -791,9 +1207,31 @@ def emblem(b, diameter=8.0):
         b.mesh(verts,[(0,3,2,1),(4,5,6,7),(0,1,5,4),(1,2,6,5),
                       (2,3,7,6),(3,0,4,7)],mat)
     b.cylinder((0,0,.70*scale),1.17*scale,1.4*scale,'stone',32)
-    b.rod(p(0,0,-.26),p(0,0,.025),diameter/2,'yb_marble',96)
+    b.rod(p(0,0,-.26),p(0,0,.025),diameter/2,'yb_strata',96)
     ring(3.94,4.0,.02,.065,'yb_ivory')
     ring(2.61,2.70,.02,.071,'yb_ivory')
+    if b.lod<2:
+        # Pale rim, recessed seams between stone segments and tarnished lower bead.
+        ring(3.933,3.964,-.019,.127,'yb_lime')
+        ring(3.977,4.014,-.271,.043,'yb_sand')
+        ring(2.594,2.697,.087,.049,'yb_strata')
+        for i in range(24):
+            a=i*pi/12
+            for r0,r1 in ((2.71,3.94),(.14,2.56)):
+                b.rod(p(r0*cos(a),r0*sin(a),.022),p(r1*cos(a),r1*sin(a),.022),
+                      .006*scale,'yb_edge',4)
+            b.rod(p(4*cos(a),4*sin(a),-.244),p(4*cos(a),4*sin(a),.062),
+                  .007*scale,'yb_edge',4)
+        for r in (.95,1.08,1.21,1.34):
+            for i in range(24):
+                u=(-.618+i*1.236/24)*pi
+                v=u+1.236*pi/24
+                b.rod(p(r*sin(u),-.29-r*cos(u),.099),p(r*sin(v),-.29-r*cos(v),.099),
+                      .059*scale,'yb_lime',8)
+        for i in range(12):
+            a=i*pi/6
+            b.rod(p(1.13*cos(a),1.13*sin(a),-.46),
+                  p(2.4*cos(a),2.4*sin(a),-.283),.047*scale,'yb_fins',8)
     # Low-relief laurel sprays curve up to both wings of the badge.
     for k in (-1,1):
         for j in range(29):
@@ -806,7 +1244,7 @@ def emblem(b, diameter=8.0):
     bar(-.71,.71,-.77,-.48,.02,.187)
     bar(-.13,.13,-.54,.05,.02,.187)
     bar(-.72,.72,-.04,.18,.02,.187)
-    bar(-.073,.073,-2.12,-.77,.115,.201)
+    bar(-.073,.073,-2.12,-.77,.044,.201)
     # The hand forms the upper part of the 工, with four raised fingers.
     bar(-.15,.16,.15,.42,.027,.187)
     bar(-.295,.266,.36,1.06,.027,.174,'yb_copper')

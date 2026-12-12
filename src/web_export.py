@@ -91,6 +91,14 @@ def _compact(path, data, scene):
         return 0
     if any("sparse" in a or "bufferView" not in a for a in data["accessors"]):
         return 0
+    for mat in data.get('materials',[]):
+        if mat.get('name','').startswith('glass_room'):
+            idx=int(mat['name'][len('glass_room')])
+            mat.update(alphaMode='BLEND',doubleSided=True)
+            pbr=mat.setdefault('pbrMetallicRoughness',{})
+            pbr['baseColorFactor']=[.145,.251,.306,.22+idx*.113]
+            pbr['metallicFactor']=.39
+            pbr['roughnessFactor']=.123
     used = set()
     for mesh in data["meshes"]:
         for prim in mesh["primitives"]:

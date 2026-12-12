@@ -207,65 +207,59 @@ def _glass(g, p, uv):
 
 
 def _ridge(g, p, quality):
-    # World-space 3D noise keeps the forest continuous across steep slopes,
-    # including the point at which a planar-UV projection changes its axis.
-    xyz = g.node("NewGeometry", -2370, 490, "山体世界坐标").outputs["Position"]
-    sep = g.node("SeparateXYZ", -2190, 840)
-    g.set(sep.inputs[0], xyz)
-    low = g.remap(sep.outputs["Z"], -6.0, 120.0, 1.0, 0.0, -1910, 860, "坡脚低地")
-    zone = g.noise(xyz, 0.0085, 4.0, -2140, 450, "林班")
-    extent = g.op("MULTIPLY", low, 0.106, -1670, 890)
-    zone = g.op("ADD", zone, extent, -1430, 760)
-    canopy = g.remap(zone, 0.31, 0.69, 0.0, 1.0, -1200, 730, "山地常绿林")
-    colour = g.mix((0.0054, 0.019, 0.009, 1), (0.044, 0.104, 0.028, 1), canopy, -950, 720)
-    edge = g.remap(zone, 0.61, 0.745, 0.0, 1.0, -1200, 474, "林缘嫩叶")
-    colour = g.mix(colour, (0.117, 0.182, 0.036, 1), edge, -740, 650)
-    cell = g.node("TexVoronoi", -2120, -70, "约 7 米林冠")
-    cell.voronoi_dimensions = "3D"
-    cell.feature = "F1"
-    cell.inputs["Scale"].default_value = 0.139
-    g.set(cell.inputs["Vector"], xyz)
-    lobes = g.remap(cell.outputs["Distance"], 0.035, 0.74, 1.28, 0.4, -1760, -30)
-    shoots = g.noise(xyz, 0.26, 2.0 if quality == "preview" else 3.6, -1770, 380, "枝叶与灌木")
-    shoots = g.remap(shoots, 0.28, 0.68, 0.38, 1.68, -1520, 310)
-    crowns = g.op("MULTIPLY", shoots, lobes, -1270, 205)
-    colour = g.mix(colour, crowns, 0.83, -500, 570, "MULTIPLY", "林冠亮暗")
-    forest_normal = g.bump(crowns, 0.54, 1.24, -660, 140, "坡面林冠凹凸")
-    # Attenuate reflected light once, add a cool scattering term once. A
-    # second, paler layer only appears beyond the nearest hills.
-    distance = g.node("CameraData", -1660, -480).outputs["View Distance"]
-    extinction = g.op("MULTIPLY", distance, -0.000245, -1440, -480)
-    trans = g.op("POWER", 2.71828183, extinction, -1230, -460)
-    fog = g.op("SUBTRACT", 1.0, trans, -1000, -440)
-    blue = g.remap(distance, 980.0, 3600.0, 0.0, 1.0, -1280, -720, "叠山远雾")
-    air = g.mix((0.027, 0.07, 0.115, 1), (0.228, 0.364, 0.512, 1), blue, -780, -680, label="林区空气层")
-    # The campus is a flat cutout at Z=0 with world XY as its metric UV.
-    # Match all material channels at the edge, then blend into the hillside.
-    # Below datum, bring in a weaker woodland mix on low-lying terrain.
-    height = sep.outputs["Z"]
-    high = g.remap(height, 3.0, 18.0, 0.0, 1.0, -1660, 1480, "坡脚到林地 3 至 18 米")
-    valley = g.remap(height, -16.0, -3.0, 0.65, 0.0, -1660, 1180, "低洼绿地")
-    high.node.interpolation_type = "SMOOTHERSTEP"
-    valley.node.interpolation_type = "SMOOTHERSTEP"
-    weight = g.op("MAXIMUM", high, valley, -1300, 1360)
-    xy = g.vec("MULTIPLY", xyz, (1.0, 1.0, 0.0), -1900, -1230)
-    low_colour, blades = _meadow(g, xy, quality, -1740)
-    low_normal = xyz.node.outputs["Normal"]
-    if quality == "final":
-        low_normal = g.bump(blades, 0.22, 0.007, -540, -1720)
-    delta = g.vec("SUBTRACT", forest_normal, low_normal, -690, -900)
-    delta = g.vec("SCALE", delta, weight, -465, -780)
-    normal = g.vec("ADD", low_normal, delta, -250, -505)
-    unit = g.node("VectorMath", -72, -505, "坡脚连续法线")
-    unit.operation = "NORMALIZE"
-    g.set(unit.inputs[0], normal)
-    g.set(p.inputs["Normal"], unit.outputs[0])
-    colour = g.mix(colour, (0.0, 0.0, 0.0, 1.0), fog, -270, 540)
-    g.set(p.inputs["Base Color"], g.mix(low_colour, colour, weight, -70, 840, label="草地与林区"))
-    g.set(p.inputs["Roughness"], g.remap(weight, 0.0, 1.0, 0.90, 0.96, -470, 1420))
-    g.set(p.inputs["Specular IOR Level"], g.remap(weight, 0.0, 1.0, 0.5, 0.085, -240, 1420))
-    g.set(p.inputs["Emission Color"], air)
-    g.set(p.inputs["Emission Strength"], g.op("MULTIPLY", fog, weight, -310, -1020))
+    # R tree cover, G lowland class, B crown exposure, A outside-campus blend.
+    # Both substrate and raised forest lobes carry the same physical coordinates.
+    cover = g.node("Attribute", -2550, 1240, "ESA WorldCover 2021 · 宜宾 10 米")
+    cover.attribute_name = "YB_cover"
+    rgb = g.node("SeparateXYZ", -2310, 1220)
+    g.set(rgb.inputs[0], cover.outputs["Color"])
+    outside = cover.outputs["Alpha"]
+    xyz = g.node("NewGeometry", -2440, 330, "山地世界坐标").outputs["Position"]
+
+    # Vary stand age and the amount of exposed substrate at subpixel boundaries.
+    stands = g.noise(xyz,.016,4.,-2070,770,"林班与开阔地")
+    local = g.noise(xyz,.181,3.0 if quality=="preview" else 4.1,-2070,355,"林冠空隙")
+    edge = g.remap(local,.22,.75,-.23,.23,-1760,770)
+    density = g.op("ADD",rgb.outputs["X"],edge,-1500,1060)
+    canopy = g.remap(density,.095,.86,0.,1.,-1250,1060,"乔木覆盖率")
+    canopy.node.interpolation_type = "SMOOTHERSTEP"
+    age = g.remap(stands,.245,.79,0.,1.,-1770,520,"常绿乔木与嫩梢")
+    forest = g.mix((.006,.020,.012,1),(.057,.104,.019,1),age,-1450,490)
+    # A muted avocado understory and a scattering of fresh, brighter leaves.
+    sunleaf = g.remap(local,.52,.78,0.,.54,-1520,200)
+    forest = g.mix(forest,(.122,.19,.035,1),sunleaf,-1220,505)
+    light = g.remap(rgb.outputs["Z"],.10,.86,.28,1.37,-1660,1370,"枝叶上下明暗")
+    rough = g.remap(local,.26,.76,.36,1.66,-1230,262)
+    relief = g.op("MULTIPLY",light,rough,-943,509)
+    forest = g.mix(forest,relief,.94,-710,540,"MULTIPLY","林中遮蔽")
+
+    # Warm earth, darker cultivated ground and a desaturated urban fringe.
+    open_land = g.mix((.035,.082,.021,1),(.152,.177,.048,1),age,-1550,-225)
+    earth = g.remap(rgb.outputs["Y"],.37,.71,0.,1.,-1810,-480,"低植被与裸土")
+    gravel = g.remap(rgb.outputs["Y"],.73,.935,0.,1.,-1790,-712,"建设用地")
+    low = g.mix(open_land,(.244,.145,.082,1),earth,-1250,-244)
+    low = g.mix(low,(.153,.142,.105,1),gravel,-1020,-233)
+    low = g.mix(low,rough,.44,-780,-175,"MULTIPLY")
+    terrain = g.mix(low,forest,canopy,-440,345,label="林地边界")
+
+    # The campus edge interpolates into the very same lawn material at Z=0.
+    xy = g.vec("MULTIPLY",xyz,(1.,1.,0.),-2110,-1410)
+    grass, blades = _meadow(g,xy,quality,-1970)
+    colour = g.mix(grass,terrain,outside,-173,387,label="绿地过渡")
+    height = g.op("MULTIPLY",local,canopy,-949,-514)
+    height = g.mix(blades,height,outside,-670,-516)
+    g.set(p.inputs["Normal"],g.bump(height,.46,.51,-297,-505,"林冠枝叶层次"))
+    g.set(p.inputs["Specular IOR Level"],g.remap(canopy,.0,1.,.24,.082,-687,807))
+    g.set(p.inputs["Roughness"],.934)
+
+    # The compositor handles atmospheric scattering for the entire scene.
+    # Only fade the terrain limit where its detailed relief ends, 1.8–3.6 km.
+    dist = g.node("CameraData",-1370,-847).outputs["View Distance"]
+    far = g.remap(dist,1740.,3620.,0.,.83,-918,-887,"最外层山脊")
+    far.node.interpolation_type = "SMOOTHERSTEP"
+    g.set(p.inputs["Base Color"],g.mix(colour,(0.,0.,0.,1.),far,55,395))
+    g.set(p.inputs["Emission Strength"],far)
+    g.set(p.inputs["Emission Color"],(.222,.337,.46,1.))
 
 
 def _shore(g, p, quality):

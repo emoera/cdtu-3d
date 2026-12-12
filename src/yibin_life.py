@@ -1,0 +1,455 @@
+"""Small-scale Yibin site dressing. Metres in the existing survey frame.
+
+Spatial anchors are the lake polyline, actual stair treads, tree wells and
+garden edge. Day-to-day movable objects and leaves are illustrative, not a
+claim about individual students or a specific date. No camera-facing planes.
+"""
+from math import cos, sin, radians, hypot, pi, tau, ceil, sqrt
+from random import Random
+
+from campuskit import Kit
+import props
+
+
+def _palette(b):
+    for key, color in {
+        'wet': '4f5345', 'river': '746f62', 'lichen': '66704a', 'shale': '928d81',
+        'rush': '405328', 'rush2': '637434', 'tip': '829348', 'reed': '958153',
+        'leaf': 'ac7a38', 'leaf2': '82753b', 'dry': '8d582f', 'tan': 'd2ae67',
+        'oak': '473e2e', 'silt': '77766b', 'scuff': '94928a', 'damp': '66675e',
+        'bag': '253647', 'flax': 'd3c199', 'binding': 'ba5830', 'mint': '5d937c',
+        'safety': 'ce4925', 'petal': 'dfb437', 'bloom': 'f4d058', 'clay': '86463b',
+    }.items():
+        b.define('life_'+key, '#'+color, .81)
+
+
+def _leaf(b, rng, x, y, z, size=1., floating=False):
+    a = rng.random()*tau
+    u, v = cos(a), sin(a)
+    r = size*rng.uniform(.055, .157)
+    breadth = r*rng.uniform(.155, .35)
+    skew = r*rng.uniform(-.22, .22)
+    lift = r*rng.uniform(.016, .048 if floating else .143)
+    def p(t, q, k):
+        dx, dy = t*r, q*breadth+t*t*skew
+        return x+dx*u-dy*v, y+dx*v+dy*u, z+lift*k
+    tint = rng.choice(('life_leaf','life_leaf2','life_tan','life_dry','life_oak'))
+    b.mesh([p(-.58,0,.44), p(-.17,-.91,.26), p(.16,-.84,.13), p(.5,0,.89),
+            p(.12,.72,.1), p(-.21,1.,.42), p(0,0,.52)],
+           [(6,i,(i+1) % 6) for i in range(6)], tint)
+
+
+def _gravel(b, rng, x, y, z, r, wet):
+    """Low, irregular, stratified shoreline stone with a broken top rim."""
+    n = 6 if b.lod < 2 else 5
+    shape = [(i*tau/n+rng.uniform(-.18,.18), rng.uniform(.76,1.18)) for i in range(n)]
+    dx, dy = rng.uniform(-.23,.23), rng.uniform(-.15,.15)
+    pts = []
+    for h, scale in ((-.86,.77),(-.04,1.),(.38,.71)):
+        for a, q in shape:
+            pts.append((x+r*(q*scale*cos(a)+h*dx), y+r*(q*scale*sin(a)*.77+h*dy),
+                        z+r*(h+rng.uniform(-.086,.086))))
+    faces = [(k+i, k+(i+1)%n, k+n+(i+1)%n, k+n+i)
+             for k in (0,n) for i in range(n)]
+    faces.extend([tuple(reversed(range(n))), tuple(range(2*n,3*n))])
+    b.mesh(pts, faces, rng.choice(('life_wet','life_lichen','life_river') if wet else
+                                  ('life_river','life_shale','life_lichen')))
+
+
+def _tuft(b, rng, x, y, z, height, count, damp=False):
+    """Asymmetric arching iris / sedge blades, bent midrib in the near LODs."""
+    groups = {}
+    lean = rng.uniform(-.29,.08)*height
+    for _ in range(count):
+        a = rng.random()*tau
+        u, v = cos(a), sin(a)
+        h = height*rng.uniform(.47,1.14)
+        width = h*rng.uniform(.025,.073)
+        reach = rng.uniform(.13,.93)*h
+        droop = reach*rng.uniform(.10,.67)
+        color = rng.choices(('life_rush','life_rush2','life_tip','life_reed'),
+                            weights=(6,4,2,2) if damp else (5,6,3,1))[0]
+        verts, faces = groups.setdefault(color, ([], []))
+        base = len(verts)
+        steps = 1 if b.lod == 2 else 2 if b.lod else 3
+        for j in range(steps):
+            t = j/steps
+            px = x+u*reach*(.12+t*t*.72)+lean*t
+            py = y+v*reach*(.12+t*t*.72)
+            pz = z+h*t-droop*t*t*t
+            w = width*(1-.22*t)
+            verts.extend([(px+w*v,py-w*u,pz), (px-w*v,py+w*u,pz+w*.3)])
+            if j:
+                k = base+2*j
+                faces.append((k-2,k-1,k+1,k))
+        verts.append((x+u*reach+lean,y+v*reach,z+h-droop))
+        k = base+steps*2
+        faces.append((k-2,k-1,k))
+    for color, (verts, faces) in groups.items():
+        b.mesh(verts, faces, color)
+
+
+def _wateredge(b, plan):
+    # Shore ring can have many short segments near bends. Cluster density
+    # depends on arc length and exposure, not the number of vertices.
+    rng = Random(21082023)
+    for outline in plan['shore']:
+        segments = list(zip(outline, outline[1:]))
+        winding = 1 if sum(p[0]*q[1]-p[1]*q[0] for p,q in segments) < 0 else -1
+        dist, next_patch = 0., 1.36
+        for station, ((x0,y0), (x1,y1)) in enumerate(segments):
+            length = hypot(x1-x0, y1-y0)
+            if length < .00001:
+                continue
+            u, v = (x1-x0)/length, (y1-y0)/length
+            def pt(t,r,h):
+                return x0+t*u+r*v*winding, y0+t*v-r*u*winding, h
+            x, y, _ = pt(.5*length,0,0)
+            protected = (abs(x+89.1) < 9.61 and abs(y-105.9) < 15.6) or hypot(x+21.44,y-64.30)<7.66
+            if not protected:
+                # Partially submerged, undulating dark wet line under bank.
+                n = max(1, ceil(length/2.39))
+                points = []
+                def normal(point, neighbor):
+                    dx,dy=point[0]-neighbor[0], point[1]-neighbor[1]
+                    scale=hypot(dx,dy) or 1.
+                    return dx/scale,dy/scale
+                before = normal((x0,y0), segments[station-1][0])
+                after = normal(segments[(station+1)%len(segments)][1], (x1,y1))
+                for i in range(n+1):
+                    t = length*i/n
+                    variation = .096*sin((dist+t)*.72)+.065*sin((dist+t)*1.8)
+                    tangent = before if i == 0 else after if i == n else (u,v)
+                    sx,sy = v+tangent[1], -u-tangent[0]
+                    edge = .203*winding/max(1.45,1.+u*tangent[0]+v*tangent[1])
+                    px, py = x0+t*u+edge*sx, y0+t*v+edge*sy
+                    points.extend([(px,py,-1.647), (px,py,-1.25+variation)])
+                faces = [(i,i+2,i+3,i+1) for i in range(0,2*n,2)]
+                b.mesh(points, faces if winding == 1 else [q[::-1] for q in faces], 'life_wet')
+            while next_patch < dist+length:
+                t = next_patch-dist
+                x, y, _ = pt(t,0.,0.)
+                near = -139 < x < 44 and 39 < y < 149
+                next_patch += rng.uniform(1.2,4.33) if near else rng.uniform(6.6,19.3)
+                if b.lod == 2 and rng.random() > .57:
+                    continue
+                if protected or (abs(x+89.1) < 10.8 and abs(y-106.) < 16.2):
+                    continue
+                if hypot(x+21.44,y-64.30) < 8.25 or (b.lod == 2 and not near):
+                    continue
+                size = rng.uniform(.61,1.46)
+                for _ in range(1 if b.lod == 2 else rng.randrange(2,6)):
+                    a, c, _ = pt(t+rng.uniform(-1.28,1.28), rng.uniform(.21,1.28), 0.)
+                    r = size*rng.uniform(.135,.67)
+                    _gravel(b, rng, a, c, -1.5+r*.16, r, True)
+                if rng.random() > .8:
+                    continue
+                count = rng.randint(3,8) if b.lod < 2 else 3
+                for _ in range(count):
+                    a, c, _ = pt(t+rng.uniform(-1.54,1.54), rng.uniform(.47,1.72), 0.)
+                    _tuft(b,rng,a,c,-1.64,size*rng.uniform(.39,1.18),
+                          (18,12,7)[b.lod],True)
+                # Scatter pockets of taller grasses down the retaining wall.
+                for _ in range(2 if b.lod == 2 else rng.randint(3,7)):
+                    a, c, _ = pt(t+rng.uniform(-1.52,1.52), rng.uniform(-.73,.03), 0.)
+                    _tuft(b,rng,a,c,-.013,size*rng.uniform(.21,.75),
+                          (14,10,6)[b.lod], True)
+                if b.lod < 2:
+                    for _ in range(rng.randrange(3,13)):
+                        a,c,_ = pt(t+rng.uniform(-2,2),rng.uniform(.86,3.25),0.)
+                        _leaf(b,rng,a,c,-1.574,1.43,True)
+            dist += length
+
+
+def _satchel(b,x,y,z,tint):
+    b.sphere((x,y,z+.214),(.178,.128,.223),tint,12,7)
+    b.sphere((x,y-.077,z+.143),(.141,.091,.12),tint,10,5)
+    for sign in (-1,1):
+        for a,c in (((.078,.06,.391),(.147,.16,.201)),
+                    ((.147,.16,.201),(.131,.03,.046))):
+            p = x+sign*a[0], y+a[1], z+a[2]
+            q = x+sign*c[0], y+c[1], z+c[2]
+            b.rod(p,q,.017,'life_oak',n=5)
+    b.box((x,y-.167,z+.162),(.079,.009,.038),'life_flax')
+    b.rod((x-.051,y,z+.41),(x,y,z+.475),.009,'black',n=5)
+    b.rod((x+.051,y,z+.41),(x,y,z+.475),.009,'black',n=5)
+
+
+def _bottle(b,x,y,z):
+    b.cylinder((x,y,z+.104),.041,.208,'glass_light',n=10)
+    b.cylinder((x,y,z+.222),.041,.029,'glass_light',n=10,r2=.023)
+    b.cylinder((x,y,z+.249),.022,.025,'life_mint',n=10)
+    b.cylinder((x,y,z+.132),.042,.061,'white',n=10)
+
+
+def _book(b,x,y,z):
+    b.box((x,y,z+.014),(.208,.293,.024),'life_flax',-.12)
+    b.box((x,y,z+.029),(.217,.301,.006),'life_binding',-.12)
+    b.box((x,y-.052,z+.033),(.139,.035,.003),'paving',-.12)
+
+
+def _stairs(b):
+    # Follow _water_stairs() tread heights rather than a projected slope.
+    rng = Random(10546)
+    for i in range(18):
+        y = -25.-(i+.5)*.81
+        z = 1.7-(i+1)*2.69/18
+        dx = {3:2.91,6:-5.5,9:5.4,12:-.51}.get(i)
+        if dx is not None:
+            bench = 4.69 if i == 12 else 6.48
+            x = -18+dx
+            for s in (-1,1):
+                b.box((x+s*bench*.469,y,z+.069),(.075,.495,.134),'life_oak')
+                b.box((x+s*bench*.42,y,z+.128),(.058,.43,.019),'steel')
+            if i in (6,9):
+                _satchel(b,x-1.21,y,z+.117, 'life_bag' if i == 6 else 'life_mint')
+                _bottle(b,x-.71,y,z+.117)
+                _book(b,x-.191,y,z+.117)
+            # Vary slats with narrow endgrain caps and the occasional scar.
+            if b.lod < 2:
+                for _ in range(12):
+                    b.box((x+rng.uniform(-.46,.46)*bench,y+rng.uniform(-.21,.21),z+.118),
+                          (rng.uniform(.04,.20),.004,.002),'life_oak')
+        if b.lod == 2:
+            continue
+        for side in (-1,1):
+            edge = -18+side*12.43
+            for k in range(rng.randrange(2,12)):
+                _leaf(b,rng,edge-side*rng.random()**2*1.8,y+rng.uniform(-.26,.34),z+.007,1.22)
+            b.box((edge-side*.32,y+.365,z+.006),(.91,.047,.004),'life_silt')
+            if i % 3 == 1:
+                # Side scuppers on the vertical riser.
+                b.box((edge,y-.412,z-.076),(.325,.029,.055),'life_damp')
+                for j in range(-2,3):
+                    b.box((edge+j*.051,y-.43,z-.076),(.017,.009,.059),'frame')
+    # Landing paving expansion joints and two narrow slotted drains.
+    for x in [-29.8,-6.2]:
+        b.box((x,-41.87,-.987),(.134,4.5,.012),'life_damp')
+        if b.lod < 2:
+            for j in range(47):
+                b.box((x,-39.69-j*.094,-.978),(.116,.058,.007),'steel')
+    for j in range(-4,5):
+        b.box((-18+j*2.579,-41.87,-.986),(.019,4.42,.006),'life_silt')
+    if b.lod < 2:
+        for _ in range(92):
+            _leaf(b,rng,rng.uniform(-30.5,-5.4),-39.7-rng.random()**2*3.93,-.986,1.27)
+
+
+def _cone(b,x,y,a):
+    b.box((x,y,.159),(.406,.407,.052),'rubber',a)
+    b.cylinder((x,y,.466),.158,.579,'life_safety',n=14,r2=.029)
+    for i in range(2):
+        b.cylinder((x,y,.409+.176*i),.119-.039*i,.081,'white',n=14,r2=.101-.039*i)
+    b.cylinder((x,y,.751),.029,.017,'life_safety',n=14,r2=.023)
+
+
+def _wear(b,rng,x,y,z,r,color):
+    n = 9
+    points = [(x,y,z)]
+    for i in range(n):
+        a = i*tau/n
+        w = rng.uniform(.46,1.28)*r
+        points.append((x+w*cos(a),y+.69*w*sin(a),z+rng.uniform(0,.0008)))
+    b.mesh(points, [(0,i+1,(i+1)%n+1) for i in range(n)], color)
+
+
+def _gate(b):
+    rng = Random(5301)
+    # End of the drainage line and folding gate. Keep the centre lane
+    # usable and the front of the name stone clear.
+    for x,y in ((-5.88,-276.66),(-6.38,-280.44),(9.86,-276.04),(18.38,-278.73)):
+        _cone(b,x,y,rng.uniform(-.58,.73))
+    for sign in (-1,1):
+        x = 2+sign*16.79
+        b.box((x,-275.1,.205),(.528,.69,.148),'stone')
+        b.box((x,-275.1,.783),(.38,.485,1.073),'life_damp')
+        b.box((x,-275.1,1.32),(.39,.49,.077),'frame')
+        b.box((x,-275.35,1.119),(.246,.022,.251),'glass_dark')
+        b.box((x,-275.37,1.08),(.21,.021,.024),'life_mint')
+        if b.lod == 2:
+            continue
+        # Faint disjoint rubber scuffs and small aggregates along the
+        # two vehicle wheelpaths. The middle slab is a separate level.
+        for side in (-1,1):
+            cx = 2+sign*11.52+side*.819
+            for j in range(58):
+                y = rng.uniform(-303.,-275.63)
+                x = cx+sign*.0032*(y+275.)**2
+                angle = -.0064*sign*(y+275.)
+                b.box((x+rng.uniform(-.16,.16),y,rng.uniform(.1353,.1362)),
+                      (rng.uniform(.012,.094),rng.uniform(.028,.78),.001),
+                      'life_scuff',angle)
+        for _ in range(98):
+            x = 2+sign*rng.uniform(5.3,19.5)
+            y = -275.34-14.*rng.random()**2
+            if rng.random() > .5:
+                _leaf(b,rng,x,y,.1365,1.12)
+            else:
+                _wear(b,rng,x,y,.1357,rng.uniform(.015,.107),'life_silt')
+        for _ in range(42):
+            _leaf(b,rng,2+sign*rng.uniform(1.,7.6),rng.uniform(-275.67,-275.25),.136,1.19)
+    # Two dissimilar tie-down grates for the paved apron.
+    for x,y,a in ((-11.45,-285.75,.43),(14.93,-291.24,-.58)):
+        b.cylinder((x,y,.131),.408,.017,'frame',n=24)
+        b.cylinder((x,y,.142),.37,.009,'life_damp',n=24)
+        for j in range(-4,5):
+            k = j*.068
+            b.box((x-k*sin(a),y+k*cos(a),.147),
+                  (2*sqrt(.337**2-k*k),.018,.006),'steel',a)
+
+
+def _badge(b):
+    rng = Random(15973)
+    # The real emblem rises from a yellow flower ring. Leave the existing
+    # trimmed shrubs in place and plant the exposed edge with varied heads.
+    cx, cy, r = 1.8, -221., 10.28
+    n = 100
+    for i in range(n):
+        a = tau*(i+.5)/n
+        u, v = cos(a), sin(a)
+        b.box((cx+r*u,cy+r*v,.207+rng.uniform(-.004,.003)),
+              (.17,r*tau/n-.004,.153), 'stone' if i % 7 else 'concrete', a)
+    for i in range(62 if b.lod < 2 else 29):
+        a = rng.uniform(0,tau)
+        x, y = cx+10.05*cos(a), cy+10.05*sin(a)
+        _tuft(b,rng,x,y,.195,rng.uniform(.23,.49),11 if b.lod < 2 else 6)
+        for _ in range(2 if b.lod == 2 else 5):
+            t = a+rng.uniform(-.044,.044)
+            q = 9.94+rng.uniform(-.19,.13)
+            p, k = cx+q*cos(t), cy+q*sin(t)
+            h = .25+rng.uniform(.16,.38)
+            tint = 'life_bloom' if rng.random() < .72 else 'life_petal'
+            b.rod((x,y,.205),(p,k,h),.007,'life_rush',n=4)
+            b.sphere((p,k,h),(.054,.055,.031),tint,6,2)
+    for i in range(7):
+        a = (i+.17)*tau/7
+        x,y = cx+5.13*cos(a),cy+5.13*sin(a)
+        b.cylinder((x,y,.432),.113,.18,'frame',n=8)
+        b.rod((x,y,.51),(x-.143*cos(a),y-.143*sin(a),.586),.087,'frame',n=10,r2=.122)
+        b.rod((x-.143*cos(a),y-.143*sin(a),.586),
+              (x-.161*cos(a),y-.161*sin(a),.596),.117,'light',n=10)
+    if b.lod == 2:
+        return
+    for _ in range(392):
+        angle = rng.uniform(pi*1.03,pi*1.94)
+        radius = 10.42+7.3*rng.random()**4
+        x,y = cx+radius*cos(angle),cy+radius*sin(angle)
+        if rng.random() < .32:
+            _wear(b,rng,x,y,.1358,rng.uniform(.028,.12),'life_scuff')
+        else:
+            _leaf(b,rng,x,y,.1362,1.09)
+    for _ in range(61):
+        _leaf(b,rng,rng.uniform(-9.85,10.55),rng.uniform(-244.9,-238.3),.1362)
+
+
+def _library(b):
+    rng = Random(12340)
+    for sign in (-1, 1):
+        for j in range(10):
+            x = sign*(29+3.5*j)
+            # Clipped shrubs stand above small beds, with sparse shoots
+            # and mulched corners. Topsoil is .61 m above campus datum.
+            for _ in range(2 if b.lod == 2 else 7):
+                p = x+rng.uniform(-1.05,1.05)
+                q = -47.3+rng.uniform(-1.,1.)
+                _tuft(b,rng,p,q,.59,rng.uniform(.13,.49),10)
+            if b.lod < 2:
+                for _ in range(16):
+                    _leaf(b,rng,x+rng.uniform(-1.,1.),-47.3+rng.uniform(-1.,1.),.613,1.14)
+                for _ in range(9):
+                    _leaf(b,rng,x+rng.uniform(-1.53,1.46),-48.52-rng.random()**2*1.72,.136)
+    # Recessed entrance mats, low queue delineators, and a few damp patches
+    # at the drip edge of the canopy. Keep the axial flag steps unobstructed.
+    for x in (-2.,3.,8.,16.):
+        b.box((x,-30.63,.15),(2.28,1.48,.029),'life_damp')
+        if b.lod < 2:
+            for i in range(10):
+                b.box((x,-31.28+.13*i,.169),(2.21,.061,.009),'frame')
+    for x in (1.42,4.66):
+        for y in (-31.38,-33.66,-35.94):
+            b.cylinder((x,y,.166),.174,.065,'frame')
+            b.cylinder((x,y,.61),.043,.89,'silver')
+            b.cylinder((x,y,1.018),.058,.091,'frame')
+        b.box((x,-33.66,1.025),(.021,4.56,.046),'life_binding')
+    if b.lod < 2:
+        for j in range(156):
+            x = rng.uniform(-46.41,26.07)
+            y = -29.33-rng.random()**2*5.68
+            if any(abs(x-door) < 1.5 for door in (-2.,3.,8.,16.)):
+                continue
+            _leaf(b,rng,x,y,.136,1.04)
+        for x in (-13.7,-8.79,10.91,23.38):
+            for j in range(18):
+                _wear(b,rng,x+rng.uniform(-.82,.69),-31.89+rng.uniform(-.39,.37),
+                      .1357,rng.uniform(.014,.17),'life_scuff')
+    # Scattered items at the semicircular landing opposite the lake.
+    for r,a in ((7.47,2.174),(8.45,3.934)):
+        z = .48+.31*round((r-6.5)/.97)
+        _satchel(b,12+r*cos(a),146+r*sin(a),z,'life_bag')
+        _bottle(b,12+r*cos(a+.084),146+r*sin(a+.084),z)
+    if b.lod < 2:
+        for i in range(68):
+            a = rng.uniform(-1.51,1.51)
+            r = rng.uniform(3.1,5.47)
+            _leaf(b,rng,12+r*cos(a),146+r*sin(a),-.726,1.18)
+
+
+def _fixtures(plan,col,lod):
+    # Store one copy per kind and paint variation. Locations follow the main
+    # library coordinate frame. Irregular stagger leaves space between bars.
+    x0,y0 = plan['origin']
+    yaw = radians(plan['yaw'])
+    c, s = cos(yaw), sin(yaw)
+    meshes = {}
+    def place(kind, x, y, offset, seed=0, z=.134):
+        key = kind, seed
+        if key in meshes:
+            o = meshes[key].copy()
+            col.objects.link(o)
+        else:
+            label = '校园生活 · '+{'bike':'单车','scooter':'电动车','bin':'分类桶',
+                                 'bench':'长椅','rack':'车架'}[kind]
+            b = Kit(label, col, lod=max(1,lod),uv=lod != 2)
+            props.build(b,kind,seed)
+            meshes[key] = o = b.flush()
+        o.location = (x0+c*x-s*y,y0+s*x+c*y,z)
+        o.rotation_euler.z = yaw+radians(offset)
+    if lod < 2:
+        for x,y,a,kind,seed in (
+            (-18.27,-276.64,-7,'scooter',1), (-19.45,-277.28,13,'bike',0),
+            (23.28,-278.17,-24,'bike',2), (-13.72,-235.74,-140,'bike',1),
+            (-14.61,-235.34,-147,'scooter',5), (15.89,-234.81,27,'bike',4),
+            (-22.574,-35.70,3,'bike',5), (-18.67,-35.85,-9,'scooter',1),
+            (-21.23,-35.716,14,'bike',3), (23.912,-36.08,-11,'bike',2),
+            (26.86,-35.57,-7,'scooter',5), (-38.52,-37.25,74,'bike',4),
+        ):
+            place(kind,x,y,a,seed)
+    place('rack',-21.1,-36.24,0)
+    place('rack',24.53,-36.61,0)
+    place('bench',-31.84,-32.34,0)
+    place('bench',-29.40,-32.34,0,1)
+    place('bin',-27.11,-32.42,3)
+    place('bin',15.41,-238.29,-45)
+    place('bench',-17.86,-241.33,59,1)
+    place('bin',-15.97,-242.89,59)
+
+
+def build(plan,col,lod):
+    """Install after the Yibin buildings and site furniture, before lookdev."""
+    axis = (*plan['origin'],0.)
+    yaw = radians(plan['yaw'])
+    def part(title,proc,origin=axis,angle=yaw):
+        b = Kit('校园生活 · '+title, col, lod=lod, uv=False)
+        _palette(b)
+        proc(b)
+        o = b.flush()
+        o.location = origin
+        o.rotation_euler.z = angle
+    part('岸石与水草', lambda b:_wateredge(b,plan), (0.,0.,0.), 0.)
+    stage = next(q for q in plan['buildings'] if q['kind']=='activity')
+    x,y,a = stage['pose']
+    part('临水台阶',_stairs,(x,y,.134),radians(a))
+    part('校门车行区',_gate)
+    part('校徽花池',_badge)
+    part('图书馆与亲水平台',_library)
+    _fixtures(plan,col,lod)

@@ -19,50 +19,177 @@ def surfaces(plan,col,level):
     b=Kit('交通标线与拼缝',col,lod=level)
     for x,y,w,h,a,m,z in plan['markings']:b.box((x,y,z),(w,h,.005),m,radians(a))
     b.flush()
-    # Low-resolution outer relief uses the surveyed 30 m samples with additional
-    # deterministic midpoint variance on slopes. The site proper is cut away.
-    grid=plan['relief']['z'];mask=plan['relief']['mask']
-    # Preserve the 30 m anchors, refine the silhouettes on a 10 m grid.
-    import bpy, numpy as np
-    res=1 if level==2 else 3
-    n=(len(grid)-1)*res+1
-    v=[];f=[]
-    u=np.linspace(0,len(grid)-1,n)
-    q=np.arange(len(grid))
-    heights=np.array([np.interp(u,q,row) for row in grid])
-    heights=np.array([np.interp(u,q,col) for col in heights.T]).T
-    j,i=np.mgrid[:n,:n]
-    if res>1:
-        delta=np.random.default_rng(1937).normal(0,.82,(n,n))
-        delta=(delta+np.roll(delta,1,0)*.6+np.roll(delta,-1,1)*.7)
-        delta[::res,::res]=0
-        heights+=np.clip(heights/22,0,1)*delta
-    v=np.stack((i*30/res-3000,j*30/res-3000,heights-.112),axis=-1).reshape(-1,3)
-    hidden=np.array([[v=='1' for v in row] for row in mask])
-    hidden=hidden[j//res,i//res]
-    cut=hidden[1:,1:]&hidden[:-1,:-1]&hidden[1:,:-1]&hidden[:-1,1:]
-    a=(i+j*n)[1:,1:][~cut]
-    f=np.vstack((np.stack((a-n-1,a-n,a),axis=-1),np.stack((a-n-1,a,a-1),axis=-1)))
-    b=Kit('宜宾 · 远山与地形 GLO-30',col,lod=level)
-    m=bpy.data.meshes.new(b.name)
-    m.from_pydata(v.tolist(),[],f.tolist())
-    m.materials.append(b.mat('mountain'));m.update()
-    o=b.link(bpy.data.objects.new(b.name,m))
-    o.data.polygons.foreach_set('use_smooth',[True]*len(f))
-    # A broken, multi-layer canopy over the foothills follows the same height
-    # field from all viewpoints. Far vegetation is a low-poly continuous mass.
-    if level!=2:
-        b=Kit('山林 · 林冠簇群',col,lod=level,uv=False)
-        rng=Random(429)
-        for _ in range(16250):
-            x,y=rng.uniform(-1300,100),rng.uniform(-800,965)
-            h=heights[round((y+3000)/10),round((x+3000)/10)]
-            if h<13 or rng.random()>.73+.15*sin(x*.016)+.24*sin(y*.028):continue
-            r=rng.uniform(3.5,9)
-            b.sphere((x,y,h-1),(r,r*.92,1.15*r),'mountain',6,3)
-        b.v=[(x+rng.uniform(-.47,.47),y+rng.uniform(-.48,.48),z+rng.uniform(-.61,.71)) for x,y,z in b.v]
-        forest=b.flush()
-        forest.data.polygons.foreach_set('use_smooth',[True]*len(forest.data.polygons))
+    # Preserve the 30 m GLO-30 samples. Intermediate relief and tree positions
+    # are inferred. The WorldCover grid and the terrain share their AEQD origin.
+    import bpy
+    import json
+    import numpy as np
+    from pathlib import Path
+
+    grid = np.asarray(plan['relief']['z'], dtype='f')
+    mask = np.asarray([[v=='1' for v in row] for row in plan['relief']['mask']])
+    source = Path(__file__).resolve().parents[1]/'data/yibin/survey/landcover.json'
+    cover = json.loads(source.read_text(encoding='utf8'))
+    land = np.asarray([list(row) for row in cover['rows']])
+    if land.shape != (601,601) or grid.shape != (201,201):
+        raise ValueError("Pidu and Yibin surveys cannot be interchanged")
+    res = 1 if level == 2 else 3
+    n = (len(grid)-1)*res+1
+    step = 30/res
+    indices = np.arange(n)/res
+    q = np.arange(len(grid))
+    def upsample(src):
+        first = np.array([np.interp(indices, q, row) for row in src])
+        return np.array([np.interp(indices, q, row) for row in first.T]).T
+    def blur(a):
+        # Separable binomial kernel, no SciPy dependency inside Blender.
+        for axis in (0,1):
+            a = (.25*np.roll(a,1,axis) + .5*a + .25*np.roll(a,-1,axis))
+        return a
+    def sample(a,x,y):
+        xx = np.clip((x+3000.)/step,0,n-1.001)
+        yy = np.clip((y+3000.)/step,0,n-1.001)
+        ix,iy = xx.astype('i'),yy.astype('i')
+        sx,sy = xx-ix,yy-iy
+        return (a[iy,ix]*(1-sx)+a[iy,ix+1]*sx)*(1-sy)+(a[iy+1,ix]*(1-sx)+a[iy+1,ix+1]*sx)*sy
+    def terrain_object(label,vertices,faces,attributes):
+        mesh = bpy.data.meshes.new(label)
+        # Bulk writes keep memory bounded when the canopy exceeds 1M corners.
+        vertices = np.ascontiguousarray(vertices,dtype='f').reshape(-1,3)
+        faces = np.ascontiguousarray(faces,dtype='i').reshape(-1,3)
+        mesh.vertices.add(len(vertices))
+        mesh.vertices.foreach_set('co',vertices.ravel())
+        mesh.loops.add(faces.size)
+        mesh.loops.foreach_set('vertex_index',faces.ravel())
+        mesh.polygons.add(len(faces))
+        mesh.polygons.foreach_set('loop_start',np.arange(0,faces.size,3,dtype='i'))
+        mesh.polygons.foreach_set('use_smooth',np.ones(len(faces),dtype=bool))
+        mesh.materials.append(bpy.data.materials['mountain'])
+        mesh.update(calc_edges=True)
+        if level != 2:
+            atlas = mesh.color_attributes.new(name='YB_cover',type='BYTE_COLOR',domain='POINT')
+            atlas.data.foreach_set('color',np.ascontiguousarray(attributes,dtype='f').ravel())
+        obj = bpy.data.objects.new(label,mesh)
+        col.objects.link(obj)
+        obj['source'] = 'Copernicus GLO-30 + ESA WorldCover 2021 v200, CC BY 4.0'
+        return obj
+
+    # R fractional tree cover, G open land class, B local exposure, A transition
+    # from the clipped campus meadow. WorldCover class 10 is the forest prior.
+    forest = blur(np.where(land=='1',1.,np.where(land=='2',.56,0.)))
+    soil = blur(np.select([land=='4',land=='6',land=='5',land=='8'],
+                          [.035,.69,.96,.31],default=.34))
+    if level == 2:
+        forest,soil = forest[::3,::3],soil[::3,::3]
+    heights = upsample(grid)
+    j,i = np.mgrid[:n,:n]
+    edge = np.clip(1.-blur(upsample(mask)),0.,1.)
+    # Keep the apron unbroken, including a narrow subsurface overlap on the
+    # inside edge. Do not cut water or terrestrial geometry to fit a shot.
+    core = mask.copy()
+    for axis in (0,1):
+        core = core & np.roll(core,1,axis) & np.roll(core,-1,axis)
+    inside = upsample(core) > .5
+    cut = inside[1:,1:] & inside[:-1,:-1] & inside[1:,:-1] & inside[:-1,1:]
+    if level != 2:
+        rng = np.random.default_rng(1937)
+        grain = rng.normal(0,1.,(n,n))
+        amplitude = np.clip((heights-3)/18,0.,1.) * (.52 + 1.48*forest)
+        delta = (.76*grain + .65*blur(grain))*amplitude
+        delta[::res,::res] = 0.
+        heights += delta
+    heights -= .112
+    v = np.stack((i*step-3000,j*step-3000,heights),axis=-1)
+    a = (i+j*n)[1:,1:][~cut]
+    f = np.vstack((np.stack((a-n-1,a-n,a),axis=-1),np.stack((a-n-1,a,a-1),axis=-1)))
+    attributes = np.stack((forest,soil,np.full_like(soil,.52),edge),axis=-1)
+    terrain_object('宜宾 · 远山与地形 GLO-30',v,f,attributes)
+    if level != 2:
+        try:
+            from yibin_outskirts import exclude
+        except ModuleNotFoundError:
+            exclude = lambda x,y: False
+        # Stratified, continuous-area scatter. A probability falloff replaces
+        # the old hard altitude threshold and keeps the horizon inexpensive.
+        r = np.random.default_rng(71809)
+        g = np.arange(-2650,2650,8.8)
+        cx,cy = np.meshgrid(g,g)
+        cx = cx.ravel() + r.uniform(-4.16,4.16,cx.size)
+        cy = cy.ravel() + r.uniform(-4.16,4.16,cy.size)
+        dist = np.hypot(cx,cy)
+        density = sample(forest,cx,cy)
+        dry = sample(soil,cx,cy)
+        fade = sample(edge,cx,cy)
+        weight = .95/(1.+(dist/1150.)**3.8)
+        keep = (fade>.97) & (r.random(len(cx)) < weight*(.022 + density**1.25))
+        keep &= (dry<.84)
+        cx,cy,density,dist = (p[keep] for p in (cx,cy,density,dist))
+        outside = np.array([d>1540. or not exclude(float(x),float(y))
+                            for x,y,d in zip(cx,cy,dist)],dtype=bool)
+        cx,cy,density,dist = (p[outside] for p in (cx,cy,density,dist))
+        cz = sample(heights,cx,cy)
+        # True branching trees in the nearest fringe. Keep the same linked
+        # mesh per seed and species. The outer stands use a cheaper crown mesh.
+        near = (dist<610.) & (r.random(len(cx)) < .37)
+        import botany
+        prototypes = {}
+        for no in np.flatnonzero(near):
+            seed = int(r.integers(3))
+            k = 'ginkgo' if r.random()<.23 else 'camphor'
+            if (k,seed) not in prototypes:
+                buf = Kit('郊林 · '+k+'.'+str(seed),col,lod=2,uv=False)
+                proto = botany.build(buf,k,seed)
+                prototypes[k,seed] = proto.data
+                bpy.data.objects.remove(proto,do_unlink=True)
+            tree = bpy.data.objects.new('林缘 · '+k, prototypes[k,seed])
+            tree.location=(cx[no],cy[no],cz[no]-.49)
+            tree.rotation_euler.z=r.uniform(0.,tau)
+            size=r.uniform(.76,1.42)
+            tree.scale=(size,size,size*r.uniform(.88,1.13))
+            col.objects.link(tree)
+        # Variable-width irregular shoulders, multi-peaked crowns and deeply
+        # embedded skirts. The upper tips catch light, the understory stays
+        # cool. The relief shader supplies much finer foliage between stands.
+        cx,cy,cz,density,dist = (p[~near] for p in (cx,cy,cz,density,dist))
+        count = len(cx)
+        base = np.stack((cx,cy,cz),axis=1)
+        sides = 8 if level==0 else 7
+        step_angle = tau/sides
+        theta = np.arange(sides)*step_angle + r.uniform(0,tau,(count,1))
+        theta += r.uniform(-.27,.27,(count,sides))*step_angle
+        broad = r.beta(2.,2.,count)
+        radius = (.55 + .58*density) * (2.55 + broad*3.11)
+        height = (radius*(2.17-.94*broad)+.31)*r.uniform(.84,1.34,count)
+        skew = r.uniform(-.24,.24,(count,2))*radius[:,None]
+        stretch = r.uniform(.71,1.09,count)
+        def ring(radius_scale, low, high, twist):
+            length = radius[:,None]*radius_scale*r.uniform(.75,1.18,theta.shape)
+            up = height[:,None]*r.uniform(low,high,theta.shape)
+            local = np.stack((length*np.cos(theta+twist),length*np.sin(theta+twist)*stretch[:,None],up),axis=2)
+            local[:,:,:2] += skew[:,None,:]*radius_scale
+            return base[:,None,:]+local
+        lower = ring(.96,-.42,.025,.14)
+        shoulder = ring(1.,.28,.71,0.)
+        tips = ring(.52,.63,1.12,.17)
+        # Anchor the skirts below the true slope on every side of a crown.
+        lower[:,:,2] = np.minimum(lower[:,:,2],sample(heights,lower[:,:,0],lower[:,:,1])-.62)
+        top = base.copy()
+        top[:,:2] += 1.45*skew
+        top[:,2] += height*r.uniform(.78,1.13,count)
+        canopies = np.concatenate([lower,shoulder,tips,top[:,None,:]],axis=1)
+        tris = []
+        for i in range(sides):
+            j = (i+1)%sides
+            for off in (0,sides):
+                tris.extend([(off+i,off+j,off+j+sides),(off+i,off+j+sides,off+i+sides)])
+            tris.append((2*sides+i,2*sides+j,3*sides))
+        indices = np.array(tris)[None,:,:]+np.arange(count)[:,None,None]*(sides*3+1)
+        leaf = np.ones((*canopies.shape[:2],4),dtype='f')
+        leaf[:,:,0] = .96
+        leaf[:,:,1] = r.uniform(.1,.86,(count,1))
+        light = np.clip((canopies[:,:,2]-cz[:,None])/height[:,None],0.,1.)
+        leaf[:,:,2] = np.clip((.17+.53*light)*r.uniform(.77,1.24,(count,1)),0.,1.)
+        terrain_object('山林 · 混交林冠 WorldCover',canopies,indices,leaf)
     for p in plan['bridges']:stone_bridge(p,col,level)
 
 def stone_bridge(p,col,level):
