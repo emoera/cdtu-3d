@@ -21,7 +21,7 @@ from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from yibin_inside import ROOT, camera_pose, check_roof_light, configure, meter
+from yibin_inside import ROOT, atrium_focus, camera_pose, check_roof_light, configure, meter
 
 FPS = 24
 FRAMES = 5 * FPS
@@ -94,6 +94,9 @@ def install(source, item, args, folder):
     scene.collection.objects.link(cam)
     scene.camera = cam
     for frame, location, rotation in walk(item, wing):
+        if item['kind']=='library':
+            lens.dof.focus_distance = atrium_focus((frame-1)/(FRAMES-1))
+            lens.keyframe_insert(data_path='dof.focus_distance', frame=frame)
         if pull:
             meter(scene, item['kind'], None, (frame-1)/(FRAMES-1))
             scene.keyframe_insert(data_path='view_settings.exposure', frame=frame)
@@ -146,7 +149,8 @@ def landmarks(wing, item, start, aim, level):
         bottle = Vector((5.129, -28.481, level + .87))
         background = 'room_chalk'
     else:
-        bottle = Vector((-1.497, -18.67, level + .315))
+        from yibin_lake_section import GLASS_CENTRE
+        bottle = Vector((GLASS_CENTRE-1.497, -18.67, level + .315))
         background = 'glass_room0'
     # The flask's finish can vary with the detailed model. Identify its
     # barrel by its 37 mm radius, then follow the same material throughout.
@@ -233,7 +237,8 @@ def check(scene, wing, item):
                     and .03 < x < .97 and .03 < y < .97):
                 raise ValueError(f'{where}: {material} out of frame')
             uv.append((x, y))
-        records.append({'frame': frame, 'exposure_ev': scene.view_settings.exposure,
+        records.append({'frame': frame, 'focus_m': scene.camera.data.dof.focus_distance,
+                        'exposure_ev': scene.view_settings.exposure,
                         'eye_m': tuple(eye), 'clearance_m': clearance,
                         'near_uv': uv[0], 'far_uv': uv[1]})
     parallax = abs((records[-1]['near_uv'][0] - records[-1]['far_uv'][0])
@@ -274,6 +279,11 @@ def main(args):
         scene, wing = install(source, item, args, folder)
         check_roof_light(scene, wing, item)
         report = check(scene, wing, item)
+        if view == 'library':
+            stops = [s['focus_m'] for s in report['samples']]
+            if (abs(stops[0]-4.65)>.001 or abs(stops[-1]-36.)>.001
+                    or any(not 0 <= (1./a - 1./b) < .0035 for a,b in zip(stops,stops[1:]))):
+                raise ValueError('Discontinuity in library focus')
         exposures = [s['exposure_ev'] for s in report['samples']]
         if view == 'library' and args.exposure is None:
             if (abs(exposures[0]-4.76) > 1e-4 or abs(exposures[-1]-1.86) > 1e-4

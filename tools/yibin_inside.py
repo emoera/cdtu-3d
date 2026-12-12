@@ -135,9 +135,9 @@ def check_interior(obj, item, lod, level):
         # Under the external flight the soffit should rise continuously,
         # with inboard guard glass visible from the lobby above the treads.
         radius = min(h*.24,w*.071)
-        from yibin_lake_section import SILL
+        from yibin_lake_section import SILL, GLASS_CENTRE
         bottom = .642*h-.624*radius
-        start = -.071*w-.706*radius+.75
+        start = GLASS_CENTRE-.071*w-.706*radius+.75
         for j in range(11):
             t = (j+.37)/11
             x = start+1.217*radius*t
@@ -260,6 +260,17 @@ def configure(sc, args):
     sc.render.use_persistent_data = bool(args.assembled)
 
 
+def atrium_focus(fraction):
+    """Rack focus in dioptres from the entrance display to the roof ribs.
+
+    The dome is roughly 40 metres above the lens. Bias the far stop towards
+    the upper gallery and avoid driving the focus to infinity.
+    """
+    t=min(1.,max(0.,(fraction-.13)/.76))
+    t=t*t*(3.-2.*t)
+    return 1./((1.-t)/4.65+t/36.)
+
+
 def meter(scene, kind, exposure, tilt=0.):
     """Match a standing exposure and pull it down as the roof fills the frame.
 
@@ -306,7 +317,7 @@ def camera_pose(item, window):
             target = (0.12, -d/2+3.49, level+1.40)
         lens = 24
     else:
-        from yibin_lake_section import SILL
+        from yibin_lake_section import SILL, GLASS_CENTRE
         level = SILL+h*.31+.0015
         if window:
             eye = (1.92, -d/2+6.22, level+1.60)
@@ -314,6 +325,8 @@ def camera_pose(item, window):
         else:
             eye = (4.13, -d/2+5.32, level+1.60)
             target = (-6.32, -d/2+4.08, level+1.89)
+        eye = (eye[0]+GLASS_CENTRE,*eye[1:])
+        target = (target[0]+GLASS_CENTRE,*target[1:])
         lens = 23
     return eye, target, lens, level
 
@@ -360,6 +373,8 @@ def review(args, item, obj, lod, window):
         sc.render.use_compositing=True
     cam.dof.use_dof=True
     cam.dof.focus_distance=3.25 if kind=='tongbo' else 4.65
+    if kind=='library':
+        cam.dof.focus_distance=atrium_focus(float(window))
     if kind=='canteen' and not window:
         cam.dof.focus_distance=1.46
         cam.dof.aperture_fstop=5.6

@@ -17,6 +17,7 @@ def _glazing(b, name, floor, grade=None):
     the back of a sheet. Keep the other campus glass grades untouched.
     """
     exterior = grade is None
+    lake = name == 'room_lobby_pane'
     m = b.define(name, '#69818b' if exterior else '#869699', .022)
     tree = getattr(m, 'node_tree', None)
     if not tree or not any(n.type == 'BSDF_PRINCIPLED' for n in tree.nodes):
@@ -31,7 +32,16 @@ def _glazing(b, name, floor, grade=None):
     dot = g.vec('DOT_PRODUCT', normal, geom.outputs['Incoming'], -1170, 578)
     grazing = g.remap(g.op('ABSOLUTE', dot, 0., -972, 552), 0., 1., 1., 0., -785, 552)
     edge = g.op('POWER', grazing, 5., -554, 540)
-    base = .145 if exterior else (.092, .114, .145)[grade]
+    if lake:
+        # The frit sits behind a single, nearly neutral low-iron face.
+        base, finish = .205, .036
+        tint, coat = (.925, .971, .961, 1.), (.955, .98, .981, 1.)
+    elif exterior:
+        base, finish = .145, .018
+        tint, coat = (.727, .867, .875, 1.), (.68, .807, .87, 1.)
+    else:
+        base, finish = (.092, .114, .145)[grade], .022
+        tint, coat = (.899, .956, .949, 1.), (.89, .945, .944, 1.)
     factor = g.remap(edge, 0., 1., base, 1., -342, 483, '薄玻璃双面反射')
     # Small variations from the squeegee remain on the sheltered face.
     height = g.node('SeparateXYZ', -1684, -285)
@@ -40,19 +50,54 @@ def _glazing(b, name, floor, grade=None):
     drag = g.vec('MULTIPLY', coords, (1., 1., 5.3), -1359, -112)
     wipe = g.noise(drag, 7.9, 2., -1113, -137, '清洁水迹')
     residue = g.remap(wipe, .54, .725, 0., 1., -858, -134)
-    rough = g.op('ADD', .018 if exterior else .022,
-                 g.op('MULTIPLY', residue, dust, -606, -183), -400, -192)
+    rough = g.op('ADD', finish, g.op('MULTIPLY', residue, dust, -606, -183), -400, -192)
     through = g.node('BsdfTransparent', -121, 166, '透射')
-    g.set(through.inputs[0], (.727, .867, .875, 1.) if exterior else (.899, .956, .949, 1.))
+    g.set(through.inputs[0], tint)
     reflected = g.node('BsdfAnisotropic', -121, -110, '镀膜反射')
-    g.set(reflected.inputs['Color'], (.68, .807, .87, 1.) if exterior else (.89, .945, .944, 1.))
+    g.set(reflected.inputs['Color'], coat)
     g.set(reflected.inputs['Roughness'], rough)
     g.set(reflected.inputs['Normal'], normal)
-    mix = g.node('MixShader', 157, 312)
+    transmitted = through.outputs[0]
+    if lake:
+        # Y03 024 shows about 100 rows across the 10.23 m height. The size
+        # of the dots changes in broad bands. Pitch, fade and coating are
+        # estimates. Keep one metric XZ grid through the cut and its returns.
+        u, z = height.outputs['X'], height.outputs['Z']
+        x = g.op('PINGPONG', u, .05, -1380, -738)
+        y = g.op('PINGPONG', z, .05, -1380, -962)
+        xx = g.op('MULTIPLY', x, x, -1165, -738)
+        yy = g.op('MULTIPLY', y, y, -1165, -962)
+        radius2 = g.op('ADD', xx, yy, -948, -784)
+        phase = g.op('ADD', u, 5., -1380, -1220)
+        phase = g.op('MULTIPLY', phase, .159, -1165, -1220)
+        crest = g.op('COSINE', phase, 0., -948, -1220)
+        drift = g.op('MULTIPLY', crest, .97, -735, -1220)
+        level = g.op('SUBTRACT', z, floor, -948, -1438)
+        rise = g.op('ADD', level, drift, -512, -1220)
+        band = g.op('PINGPONG', rise, 2.56, -278, -1220)
+        size2 = g.remap(band, .18, 2.4, .026**2, .015**2, -34, -1220, '变径点釉')
+        size2.node.interpolation_type = 'SMOOTHSTEP'
+        # A denser band follows the head of the glass in both 024 and 027.
+        head = g.remap(level, 7.92, 8.88, 0., .031**2, -34, -1580, '檐口密点')
+        size2 = g.op('MAXIMUM', size2, head, 198, -1230)
+        # Soften the edge in squared distance, preserving the mean area of
+        # each dot. Place the frit beneath the continuous outer reflection.
+        q = g.op('DIVIDE', radius2, size2, 429, -829)
+        frit = g.remap(q, .08, 1.92, .70, 0., 657, -837, '陶瓷釉点')
+        frit.node.interpolation_type = 'SMOOTHSTEP'
+        print_layer = g.node('BsdfDiffuse', 657, -516, '浅色陶瓷釉')
+        g.set(print_layer.inputs['Color'], (.738, .831, .812, 1.))
+        layer = g.node('MixShader', 892, -350, '釉面覆盖率')
+        g.set(layer.inputs[0], frit)
+        g.set(layer.inputs[1], transmitted)
+        g.set(layer.inputs[2], print_layer.outputs[0])
+        transmitted = layer.outputs[0]
+    end = 1130 if lake else 157
+    mix = g.node('MixShader', end, 312)
     g.set(mix.inputs[0], factor)
-    g.set(mix.inputs[1], through.outputs[0])
+    g.set(mix.inputs[1], transmitted)
     g.set(mix.inputs[2], reflected.outputs[0])
-    g.set(g.node('OutputMaterial', 394, 312).inputs[0], mix.outputs[0])
+    g.set(g.node('OutputMaterial', end+237, 312).inputs[0], mix.outputs[0])
     if hasattr(m, 'surface_render_method'):
         m.surface_render_method = 'DITHERED'
 

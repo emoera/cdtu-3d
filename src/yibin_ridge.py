@@ -167,3 +167,52 @@ def crowns(x, y, mask):
     variation = np.zeros_like(x)
     relief[mask], variation[mask] = dome, tint
     return relief, variation
+
+
+def eastern_groves(terrain, ground, terrain_object):
+    """Extend forest and scattered field-edge scrub over the eastern foothills.
+
+    The main stands thin out at low elevations and at the outer DSM boundary.
+    Here the valley floor itself is below the campus datum. Use WorldCover,
+    independent of absolute height, and stay east of all mapped street works.
+    """
+    rng = np.random.default_rng(180633)
+    pitch = 4.55
+    x, y = np.meshgrid(np.arange(1560., 2999., pitch), np.arange(-820., 2250., pitch))
+    for axis in (x, y):
+        axis += rng.uniform(-.19, .19, axis.shape) * pitch
+    edge = _smooth((x - 1565.) / 211.) * _smooth((y + 800.) / 236.)
+    edge *= _smooth((2230. - y) / 308.) * _smooth((2996. - x) / 17.)
+    z = _sample(terrain, x, y)
+    trees = _sample(ground[..., 0], x, y)
+    soil = _sample(ground[..., 1], x, y)
+    # Retain cropland openings. Cluster shorter growth along contours and
+    # at wooded margins, leaving the separate water and built classes clear.
+    field = _smooth((.20 - soil) / .15)
+    group = _sample(rng.normal(size=(217, 217)), x, y)
+    contour = np.sin(.72 * z + .017 * x + .032 * y + .83 * group)
+    grove = _smooth((trees - .05 + .11 * group) / .73) * _smooth(trees / .16)
+    scrub = field * _smooth(.43 + .42 * group + .31 * contour)
+    dome, tint = crowns(x, y, edge * (grove + scrub) > .01)
+    growth = np.clip(3.3 + .84 * dome + .91 * group + rng.normal(0., .74, x.shape), 1., 11.)
+    depth = edge * growth * (grove + .52 * scrub * (1. - grove)) - 1.28
+    # An edge between two buried vertices can still bridge a concave DSM
+    # crease. Sink the hidden skirt a further 2 m to clear these crossings.
+    visible = depth > 0.
+    high = z + np.where(visible, depth, depth - 2.)
+    active = visible[:-1, :-1] | visible[1:, :-1] | visible[:-1, 1:] | visible[1:, 1:]
+    j, i = np.nonzero(active)
+    a = j * x.shape[1] + i
+    b, c = a + 1, a + x.shape[1]
+    diagonal = rng.random(len(a)) < .5
+    faces = np.vstack((np.stack((a, b, np.where(diagonal, c + 1, c)), axis=1),
+                       np.stack((np.where(diagonal, a, b), c + 1, c), axis=1)))
+    keep, ids = np.unique(faces, return_inverse=True)
+    vertices = np.column_stack([a.ravel()[keep] for a in (x, y, high)])
+    cover = np.clip(.21 + .68 * grove + .29 * scrub, .0, .98)
+    # This channel controls leaf age in the forest, exposed soil elsewhere.
+    pigment = np.clip(.17 + .24 * grove + .28 * tint + .076 * group + .052 * contour, .07, .72)
+    light = np.clip(.29 + .043 * depth + .064 * group + .16 * tint, .12, .92)
+    color = np.column_stack([a.ravel()[keep] for a in (cover, pigment, light, np.ones_like(z))])
+    fringe(color, vertices[:, 0], vertices[:, 1], depth.ravel()[keep], ground, 1.14)
+    terrain_object("东部山林 · 林冠与田边灌丛", vertices, ids.reshape(-1, 3), color)

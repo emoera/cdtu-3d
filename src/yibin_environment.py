@@ -431,6 +431,7 @@ def surfaces(plan,col,level):
     if level != 2:
 
         yibin_ridge.ledges(heights, edge, terrain_object, level, attributes)
+        yibin_ridge.eastern_groves(heights, attributes, terrain_object)
 
         wood.plant(col, heights, forest, soil, edge, shelves, sample)
         # Beneath the woody instances, a nonuniform grid retains low scrub
