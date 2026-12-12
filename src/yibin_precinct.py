@@ -347,7 +347,7 @@ def yards(b,grade,exclude):
     trees=[]
     rng=Random(849081798)
     _strip(b,STREAM,21,-.071,'precinct_bank',grade)
-    _strip(b,STREAM,11.5,-.029,'precinct_rill',grade)
+    _strip(b,STREAM,11.5,-.029,'fringe_channel',grade)
     for i,path in enumerate(LINKS):
         _strip(b,path,9.35,.014+.001*i,'precinct_screed',grade)
         _strip(b,path,6.14,.031+.001*i,'precinct_basalt',grade)
@@ -360,7 +360,7 @@ def yards(b,grade,exclude):
             p=_local(x,y,atan2(v-y,u-x))
             for sign in (-1,1):
                 for j in range(round(l/8.3)):
-                    if rng.random()<.55:continue
+                    if rng.random()<.61:continue
                     s=(j+rng.uniform(.32,.78))*8.3
                     tx,ty,_=p(s,sign*rng.uniform(12,17) if track is STREAM else sign*rng.uniform(6.1,8.7),0)
                     if exclude(tx,ty) or any((tx-a)**2+(ty-c)**2<31 for a,c in trees):continue

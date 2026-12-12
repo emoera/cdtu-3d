@@ -49,7 +49,7 @@ def _face(b, tri, m, z):
 
 
 def _layers(b,d):
-    for key, z, m in (('streams',-.043,'water'),('yards',.007,'yo_sand'),
+    for key, z, m in (('streams',-.043,'fringe_channel'),('yards',.007,'fringe_pad'),
                       ('walks',.134,'yo_slab'), ('roads',.074,'asphalt')):
         for tri in d[key]:
             _face(b,tri,m,z)
@@ -329,7 +329,7 @@ def _verge(b,d,z):
                 last=row
 
 
-def _trees(col,lod,sites):
+def _trees(col,lod,sites,ground):
     import bpy,botany
     from campuskit import Kit
     if lod==2:return
@@ -344,8 +344,8 @@ def _trees(col,lod,sites):
             bpy.data.objects.remove(source,do_unlink=True)
         obj=bpy.data.objects.new('大学路 · 行道树',seeds[key])
         col.objects.link(obj)
-        k=rng.uniform(.63,.95)
-        obj.location=(x,y,_grade(y)-.37)
+        k=rng.uniform(.94,1.49) if x<100 and y<-430 else rng.uniform(.63,.95)
+        obj.location=(x,y,ground(x,y)-.23)
         obj.scale=(k,k,k*rng.uniform(.96,1.17))
         obj.rotation_euler.z=rng.random()*tau
 
@@ -361,6 +361,8 @@ def build(plan,col,lod):
                       ('taupe','#a79682'),('tile','#774436'),('window','#465960')):
         material('yo_'+key,tint,.84 if key!='window' else .29,.22 if key=='window' else 0)
     b = Kit('宜宾周边 · 外延路网与滨水',col,lod=lod)
+    import yibin_precinct_edge as edge
+    edge.palette(b)
     _layers(b,d)
     _fields(b,d)
     if lod!=2:
@@ -371,7 +373,11 @@ def build(plan,col,lod):
     precinct.palette(b)
     extra = precinct.yards(b,_grade,exclude)
     b.flush()
-    _trees(col,lod,d['trees']+extra)
+    ground=_ground(plan['relief']['z'],lod)
+    b = Kit('邻校 · 道路界面与工地',col,lod=lod)
+    edge.build(b,_grade,ground,exclude,extra)
+    b.flush()
+    _trees(col,lod,d['trees']+extra,ground)
     b = Kit('大学路 · 站台与道路附属物',col,lod=lod)
     _road_detail(b,d)
     b.flush()

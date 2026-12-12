@@ -30,8 +30,8 @@ class Move(NamedTuple):
 # The positions are physical places in one scene. Changing the lens alters
 # framing alone. No object visibility or scale is animated between shots.
 SHOTS = (
-    Move("山谷全景", 34.0, (410, -638, 444), (329, -547, 390),
-         (-14, 11, 0), (-27, 22, 0), (4, -2, 1.3)),
+    Move("山谷全景", 29., (333, -839, 452), (282, -736, 334),
+         (-165, -2, 0), (-138, -11, 0), (2, -3, 1.3)),
     Move("大学路正轴", 37, (2, -540, 84), (2, -450, 54),
          (0, -35, 44), (0, -35, 32)),
     Move("校门题字", 37, (-4.0, -303, 2.4), (3.2, -295, 2.08),
