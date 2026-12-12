@@ -528,7 +528,8 @@ def _hall_end(wall,road):
     """Raked white end, narrow pairs of inset lights and two single end slits."""
     def strip(a,c,lo,hi,inset,thickness,material,rake=END_RAKE):
         _panel(wall,[(a,lo),(c,lo),(c,hi),(a,hi)],inset,thickness,material,rake)
-    strip(-25.06,25.06,GROUND,22.22,.381,.172,'glass_ys_hall')
+    from yibin_gym import glazing
+    strip(-25.06,25.06,GROUND,22.22,.381,.172,glazing(wall))
     start=-25.5
     for i in range(-6,7):
         single=abs(i)==6
@@ -563,6 +564,7 @@ def _hall_end(wall,road):
 
 def _hall_glazing(wall):
     """Long glazed elevation behind a deep, gold-coloured perimeter frame."""
+    from yibin_gym import glazing
     lintel=21.16
     def outer(z):
         return 33.5-END_RAKE*(HALL_HEIGHT-z)
@@ -573,7 +575,7 @@ def _hall_glazing(wall):
                 (s*(outer(lintel)-.57),lintel),(s*span(lintel),lintel)]
         _panel(wall,points if s>0 else points[::-1],.052,4.38,'ys_copper')
     _panel(wall,[(-span(GROUND),GROUND),(span(GROUND),GROUND),
-                 (span(lintel),lintel),(-span(lintel),lintel)],1.19,.29,'glass_ys_hall',.126)
+                 (span(lintel),lintel),(-span(lintel),lintel)],1.19,.29,glazing(wall),.126)
     # Keep each blade parallel and trim at the splayed jambs.
     for j in range(-20,21):
         x=j*1.531
@@ -622,12 +624,8 @@ def _hall(b):
     if b.lod<2:
         for j in range(-39,40):
             b.box((0,j*.565,22.462),(66.13,.059,.05),'white')
-        for i in range(-12,13):
-            b.box((i*2.37,0,20.831),(.247,46.22,.361),'ys_timber')
-        for y in (-19,-9.5,0,9.5,19):
-            b.box((0,y,21.55),(63.12,.38,1.14),'white')
-            for s in (-1,1):
-                b.rod((s*28.31,y,GROUND),(s*31.11,y,21.46),.338,'white')
+    from yibin_gym import build as interior
+    interior(b)
 
 
 def build(b,osm_id):
