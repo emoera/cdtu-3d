@@ -121,11 +121,21 @@ if not web:
     txt=bpy.data.texts.new('读我 · README')
     txt.write('成都工业学院宜宾校区 | CDTU Yibin\nBlender · 米制 · +X 东 +Y 北 +Z 高\nNumpad 0 切换电影相机，Shift + 反引号进入漫游。按时间线标记选镜头。\n工程含公开数据与推定，不能用于测绘。建筑层数为估计。\nhttps://github.com/emoera/cdtu-3d\n'+sc['attribution']+'\n'+sc['dem'])
     bpy.data.texts.new('分翼资料 · Inventory.csv').write((ROOT/'data/yibin/inventory.csv').read_text())
+    bpy.data.texts.new('许可 · Noto OFL 1.1').write((ROOT/'assets/fonts/OFL.txt').read_text())
     if args.save:
         bpy.ops.file.pack_all()
+        for f in bpy.data.fonts:
+            if f.packed_file:
+                f.filepath='//assets/fonts/'+Path(f.filepath).name
+        for image in bpy.data.images:
+            if image.packed_file:
+                image.filepath_raw='//assets/botany/'+Path(image.filepath_raw).name
+        # Deliver the project with full output settings, even after a test pass.
+        sc.render.resolution_x,sc.render.resolution_y=3840,2160
         sc.render.filepath='//frames/Yibin-'
         bpy.context.preferences.filepaths.save_version=0
         bpy.ops.wm.save_as_mainfile(filepath=str(args.out/('CDTU-Yibin'+('' if full else '-'+args.quality)+'.blend')),compress=True)
         report('Saved blend')
+    sc.render.resolution_x,sc.render.resolution_y=args.width,round(args.width*9/16)
     render_yibin.render(sc,args)
 report('Done')

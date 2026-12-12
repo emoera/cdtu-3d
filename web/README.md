@@ -1,0 +1,26 @@
+# 宜宾校区浏览器漫游
+
+使用 Three.js **0.180.0**、GLTFLoader 和 WebGL 2。页面是静态文件，运行时从 jsDelivr 获取固定版本的 JavaScript 模块。需要支持 ES 模块和 import maps 的现代浏览器。模型和纹理在本机解码，不上传所选文件。
+
+## 打开
+
+在仓库根目录运行仅监听本机的 HTTP 服务。
+
+```sh
+python3 -m http.server 8080 --bind 127.0.0.1
+```
+
+访问 [http://127.0.0.1:8080/web/](http://127.0.0.1:8080/web/)。页面自动读取 `../outputs/yibin/CDTU-Yibin.glb`。尚未生成模型时，参考[导出步骤](../docs/yibin/web.md)，或点「打开 GLB」选择下载的校园模型。若本地还没有模型，可将导出步骤的 `--out` 改为 `outputs/yibin`。请使用 HTTP 地址，浏览器会限制直接双击 HTML 时的模块加载。
+
+## 操作示例
+
+- 按 4 到校徽广场，按住 W 前进，按 A 或 D 横移，S 后退。鼠标或手指拖动改变视线，滚轮前后移动。按住 Shift 加速。
+- 在校外远处切换步行将返回校徽广场。切换「航拍」后按 E 上升、Q 下降。点「步行」沿地表移动，眼高约 1.65 米。此模式用于观察，允许穿墙、跨水，未做行人碰撞或路线规划。角度按正北顺时针计，标高相对场景原点。
+- 按 1 至 8 或使用底部菜单切换机位。↻ 恢复当前机位。触摸设备可按住画面两侧按钮移动。点右上角问号查看来源及运行时批次统计。
+- 通过 Ctrl+C 停止本地 HTTP 服务。
+
+## 性能和限制
+
+模型使用 glTF 的标准共享网格。浏览器加载时将静态不透明图元按几何、材质及 240 米分区合并为 InstancedMesh，透明材质保留独立绘制顺序。启用对数深度缓冲，桌面端只在模型载入后生成一次太阳阴影，触控主设备停用阴影。渲染分辨率限制为约 260 万像素，画面不变时停止重复绘制，移动或操作时上限为每秒 30 帧。实际性能取决于浏览器和 GPU。玻璃、天空、阴影和水面采用实时近似。
+
+地图数据 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。高程数据 Produced using Copernicus WorldDEM™-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018 provided under COPERNICUS by the European Union and ESA. All rights reserved.

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#123d39">
+  <title>宜宾校区漫游 · 成都工业学院</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./viewer.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <main>
+    <canvas id="campus" tabindex="0" aria-label="三维校园。拖动转向，使用 WASD 键移动"></canvas>
+    <header>
+      <div class="title"><strong>成都工业学院</strong><span>宜宾校区</span></div>
+      <div class="actions">
+        <button id="open" type="button">打开 GLB</button>
+        <input type="file" accept=".glb,model/gltf-binary" id="file" hidden>
+        <button id="help" type="button" aria-label="操作说明" title="操作说明">?</button>
+      </div>
+    </header>
+    <section id="message" role="status" aria-live="polite">正在载入三维引擎…</section>
+    <section id="navigation" hidden>
+      <div id="readout"><span id="bearing"></span><span id="altitude"></span></div>
+      <div class="pad" aria-label="移动方向">
+        <button data-key="KeyW" aria-label="向前">↑</button>
+        <button data-key="KeyA" aria-label="向左">←</button>
+        <button data-key="KeyS" aria-label="向后">↓</button>
+        <button data-key="KeyD" aria-label="向右">→</button>
+      </div>
+      <div class="vertical">
+        <button data-key="KeyE" aria-label="升高" title="升高 E">＋</button>
+        <button data-key="KeyQ" aria-label="降低" title="降低 Q">−</button>
+      </div>
+      <div class="dock">
+        <button id="fly" aria-pressed="true" title="无人机">航拍</button>
+        <button id="walk" aria-pressed="false" title="地面视角">步行</button>
+        <div class="rule"></div>
+        <select id="view" aria-label="跳转到固定机位"></select>
+        <button id="home" title="重置当前机位" aria-label="重置当前机位">↻</button>
+      </div>
+    </section>
+    <footer>
+      <a href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">© OpenStreetMap contributors</a>
+      · Copernicus DEM
+    </footer>
+    <dialog id="guide">
+      <form method="dialog"><button aria-label="关闭说明">×</button></form>
+      <h1>漫游操作</h1>
+      <p>先选「校徽广场」，按住 W 向前走，拖动画面转向。切换「航拍」后，按 E 升高或 Q 降低。</p>
+      <dl>
+        <dt>W A S D</dt><dd>前后左右移动，按住 Shift 加速</dd>
+        <dt>拖动 · 滚轮</dt><dd>转动视线 · 向前或后退</dd>
+        <dt>1 – 8</dt><dd>切换机位，↻ 可回到所选机位</dd>
+        <dt>触摸屏</dt><dd>拖动转向，按住方向按钮移动</dd>
+      </dl>
+      <p>步行跟随地表，允许穿过建筑和水域。模型按公开资料重建，部分区域为推定。</p>
+      <p id="stats"></p>
+      <small id="credit"></small>
+    </dialog>
+  </main>
+  <script type="module">
+    import('./viewer.js').catch(error => {
+      console.error(error);
+      document.querySelector('#message').textContent = location.protocol === 'file:'
+        ? '请用本地 HTTP 服务打开 web/ 目录，步骤见 README。'
+        : '三维引擎加载失败，请检查网络和浏览器的 WebGL 2 支持。';
+    });
+  </script>
+</body>
+</html>

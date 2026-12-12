@@ -1,0 +1,293 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const $ = selector => document.querySelector(selector);
+const canvas = $('#campus');
+const message = $('#message');
+const camera = new THREE.PerspectiveCamera(49, 1, .08, 6500);
+camera.rotation.order = 'YXZ';
+const renderer = new THREE.WebGLRenderer({
+  canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance',
+});
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.04;
+renderer.shadowMap.enabled = !matchMedia('(pointer: coarse)').matches;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0xd6e3ea, .00053);
+const sun = new THREE.DirectionalLight(0xffefcd, 2.45);
+sun.position.set(580, 820, 305);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -590, right: 590, bottom: -590, top: 590, near: 5, far: 2100 });
+sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.bias = -.00012;
+sun.shadow.normalBias = .24;
+scene.add(sun, new THREE.HemisphereLight(0xf3faff, 0xc1c2a9, 1.42));
+
+// A light probe for the Web PBR materials, independent of viewing direction.
+const sky = document.createElement('canvas');
+sky.width = 512;
+sky.height = 256;
+const ctx = sky.getContext('2d');
+const gradient = ctx.createLinearGradient(0, 0, 0, 256);
+for (const [stop, colour] of [[0, '#4583ad'], [.28, '#80b6e1'], [.51, '#e5eee9'],
+  [.58, '#b6c4b4'], [.72, '#667962'], [1, '#7c776a']]) gradient.addColorStop(stop, colour);
+ctx.fillStyle = gradient;
+ctx.fillRect(0, 0, 512, 256);
+const skyMap = new THREE.CanvasTexture(sky);
+skyMap.colorSpace = THREE.SRGBColorSpace;
+skyMap.mapping = THREE.EquirectangularReflectionMapping;
+scene.background = scene.environment = skyMap;
+scene.environmentIntensity = .55;
+
+// Metres, +X east, +Y up, -Z north. Camera coordinates follow yibin_camera.py.
+const views = [
+  ['山谷全景', [895.65, 372, -156.53], [68.15, 0, 9.97]],
+  ['大学路正轴', [617.18, 84, 186.42], [143.76, 44, 10.61]],
+  ['校门题字', [393.22, 2.4, 108.65], [364.44, 3.68, 91.43], true],
+  ['校徽广场', [340.05, 1.76, 85.25], [318.22, 2.34, 75.12], true],
+  ['图书馆', [222.77, 9, 5.06], [134.99, 18.1, 8.38]],
+  ['博翠湖', [-62.36, 7.8, -128.82], [7.19, 12, -9.74]],
+  ['活动中心', [-.81, 8.2, -107.83], [-115.39, 7.5, -115.64]],
+  ['田径场', [-53, 40, -235], [-154, 0, -285]],
+];
+views.forEach(([name], i) => $('#view').add(new Option(name, String(i))));
+let campus, walk = false, dirty = true, loading = 0;
+const held = new Set();
+const surfaces = [];
+const ground = new THREE.Raycaster();
+const down = new THREE.Vector3(0, -1, 0);
+function eyeHeight() {
+  ground.set(new THREE.Vector3(camera.position.x, 400, camera.position.z), down);
+  return (ground.intersectObjects(surfaces, false)[0]?.point.y ?? 0) + 1.65;
+}
+function mode(onFoot, preserveView = false) {
+  held.clear();
+  walk = onFoot;
+  if (!preserveView) {
+    // An aerial preset may be several hundred metres beyond the boundary.
+    // In that case, start walking in the square instead of on an outer hill.
+    if (walk && (camera.position.x < -450 || camera.position.x > 455 ||
+                 camera.position.z < -425 || camera.position.z > 455)) {
+      preset(3);
+      return;
+    }
+    if (walk) camera.position.y = eyeHeight();
+    else camera.position.y = Math.max(camera.position.y, 54);
+    camera.rotation.x = walk ? 0 : -.32;
+  }
+  $('#walk').setAttribute('aria-pressed', String(walk));
+  $('#fly').setAttribute('aria-pressed', String(!walk));
+  $('.vertical').hidden = walk;
+  dirty = true;
+}
+function preset(index) {
+  const [, pos, target, onFoot] = views[index];
+  camera.position.fromArray(pos);
+  camera.lookAt(...target);
+  $('#view').value = String(index);
+  mode(Boolean(onFoot), true);
+}
+function resize() {
+  camera.aspect = innerWidth / innerHeight;
+  camera.fov = THREE.MathUtils.clamp(49 / Math.sqrt(camera.aspect / 1.25), 47, 81);
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6, Math.sqrt(2600000 / (innerWidth * innerHeight))));
+  renderer.setSize(innerWidth, innerHeight, false);
+  dirty = true;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// Each glTF primitive may be shared by hundreds of nodes. Batch opaque static
+// parts by mesh, material and spatial cell so an unseen grove can be culled.
+function prepare(source) {
+  const batches = new Map();
+  const group = new THREE.Group();
+  const floor = [];
+  let primitives = 0;
+  source.updateMatrixWorld(true);
+  source.traverse(obj => {
+    if (!obj.isMesh) return;
+    ++primitives;
+    const m = obj.material;
+    const p = obj.matrixWorld.elements;
+    const canBatch = !m.transparent && !obj.isSkinnedMesh && !obj.isInstancedMesh &&
+      !obj.morphTargetInfluences && obj.matrixWorld.determinant() > 0;
+    const key = canBatch ? [obj.geometry.uuid, m.uuid, Math.floor(p[12] / 240),
+      Math.floor(p[14] / 240)].join('/') : obj.uuid;
+    if (!batches.has(key)) batches.set(key, []);
+    batches.get(key).push(obj);
+  });
+  if (!primitives) throw new Error('GLB 中没有可显示的网格。');
+  for (const objects of batches.values()) {
+    const first = objects[0];
+    let mesh;
+    if (objects.length === 1) {
+      mesh = first.clone(false);
+      mesh.matrix.copy(first.matrixWorld);
+      mesh.matrixAutoUpdate = false;
+    } else {
+      mesh = new THREE.InstancedMesh(first.geometry, first.material, objects.length);
+      objects.forEach((obj, i) => mesh.setMatrixAt(i, obj.matrixWorld));
+      mesh.computeBoundingSphere();
+    }
+    mesh.name = first.name;
+    // Flat roadway and paint layers receive shadows without shadowing each
+    // other a few millimetres below. The mountain surface is outside the map.
+    const terrain = /^(草地与市政退界|车行路|石材广场及步道|亲水步道|博翠湖.*双池|滨岸|宜宾.*远山)/.test(mesh.name);
+    mesh.castShadow = !terrain && !first.material.transparent && !mesh.name.startsWith('交通标线');
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    if (terrain) floor.push(mesh);
+  }
+  group.updateMatrixWorld(true);
+  return { group, floor, primitives };
+}
+function release(group) {
+  const resources = new Set();
+  group.traverse(obj => {
+    if (!obj.isMesh) return;
+    if (obj.isInstancedMesh) obj.dispose();
+    resources.add(obj.geometry);
+    resources.add(obj.material);
+    for (const property of Object.values(obj.material)) {
+      if (property?.isTexture) resources.add(property);
+    }
+  });
+  for (const resource of resources) {
+    resource.dispose();
+    if (resource.isTexture) resource.image?.close?.();
+  }
+}
+
+const manager = new THREE.LoadingManager();
+manager.setURLModifier(url => {
+  if (/^(blob:|data:)/.test(url)) return url;
+  throw new Error('请打开已内嵌纹理的单文件 GLB。');
+});
+const loader = new GLTFLoader(manager);
+async function load(file) {
+  const token = ++loading;
+  message.hidden = false;
+  message.textContent = file ? '正在读取本地文件…' : '正在读取宜宾校区模型…';
+  try {
+    let bytes;
+    if (file) bytes = await file.arrayBuffer();
+    else {
+      const response = await fetch('../outputs/yibin/CDTU-Yibin.glb');
+      if (!response.ok) throw new Error('默认路径缺少模型。');
+      bytes = await response.arrayBuffer();
+    }
+    if (token !== loading) return;
+    if (bytes.byteLength < 20 || new DataView(bytes).getUint32(0, true) !== 0x46546c67) {
+      throw new Error('文件格式不符。');
+    }
+    message.textContent = '正在装配场景…';
+    const gltf = await loader.parseAsync(bytes, '');
+    if (token !== loading) { release(gltf.scene); return; }
+    const { group, floor, primitives } = prepare(gltf.scene);
+    if (campus) { scene.remove(campus); release(campus); }
+    campus = group;
+    surfaces.splice(0, surfaces.length, ...floor);
+    scene.add(campus);
+    renderer.shadowMap.needsUpdate = true;
+    $('#credit').textContent = gltf.asset.copyright || '';
+    $('#stats').textContent = 'Three.js r' + THREE.REVISION + ' · ' + (bytes.byteLength / 1e6).toFixed(1)
+      + ' MB · ' + primitives.toLocaleString() + ' 个图元合并为 '
+      + campus.children.length.toLocaleString() + ' 个绘制对象';
+    $('#navigation').hidden = false;
+    message.hidden = true;
+    preset(0);
+  } catch (error) {
+    if (token !== loading) return;
+    message.textContent = file ? '文件读取失败，请选择完整的宜宾校区 GLB。'
+      : '默认模型未找到，请点击右上角「打开 GLB」选择 CDTU-Yibin.glb。';
+    if (campus) setTimeout(() => { if (token === loading) message.hidden = true; }, 4500);
+    console.warn(error);
+  }
+}
+$('#open').onclick = () => $('#file').click();
+$('#file').onchange = event => {
+  const file = event.target.files[0];
+  if (file) load(file);
+  event.target.value = '';
+};
+$('#help').onclick = () => { held.clear(); $('#guide').showModal(); };
+$('#home').onclick = () => preset(Number($('#view').value));
+$('#walk').onclick = () => { if (!walk) mode(true); };
+$('#fly').onclick = () => { if (walk) mode(false); };
+$('#view').onchange = event => { preset(Number(event.target.value)); event.target.blur(); };
+
+let drag;
+canvas.addEventListener('pointerdown', e => {
+  canvas.focus();
+  canvas.setPointerCapture(e.pointerId);
+  drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
+});
+canvas.addEventListener('pointermove', e => {
+  if (e.pointerId !== drag?.id) return;
+  camera.rotation.y -= (e.clientX - drag.x) * .004;
+  camera.rotation.x = THREE.MathUtils.clamp(camera.rotation.x - (e.clientY - drag.y) * .004, -1.53, 1.53);
+  drag.x = e.clientX;
+  drag.y = e.clientY;
+  dirty = true;
+});
+canvas.addEventListener('lostpointercapture', () => { drag = null; });
+for (const button of document.querySelectorAll('[data-key]')) {
+  button.onpointerdown = event => {
+    event.preventDefault();
+    button.setPointerCapture(event.pointerId);
+    held.add(button.dataset.key);
+  };
+  button.onlostpointercapture = () => held.delete(button.dataset.key);
+}
+const keyNames = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight'];
+window.addEventListener('keydown', event => {
+  if (!campus || $('#guide').open || event.target.tagName === 'SELECT' || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (keyNames.includes(event.code)) held.add(event.code);
+  if (/^Digit[1-8]$/.test(event.code)) preset(Number(event.code.slice(-1)) - 1);
+});
+window.addEventListener('keyup', e => held.delete(e.code));
+window.addEventListener('blur', () => held.clear());
+document.addEventListener('visibilitychange', () => held.clear());
+function move(forward, right, up) {
+  const yaw = camera.rotation.y;
+  const cos = Math.cos(yaw), sin = Math.sin(yaw);
+  camera.position.x += right * cos - forward * sin;
+  camera.position.z -= right * sin + forward * cos;
+  camera.position.y = walk ? eyeHeight() : THREE.MathUtils.clamp(camera.position.y + up, 1.2, 1400);
+  dirty = true;
+}
+canvas.addEventListener('wheel', event => {
+  event.preventDefault();
+  const distance = -THREE.MathUtils.clamp(event.deltaY, -120, 120) * (walk ? .014 : .15);
+  move(distance, 0, 0);
+}, { passive: false });
+const targetFrameMS = 1000 / 30;
+let last = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (document.hidden || !campus || now - last < targetFrameMS - .75) return;
+  const dt = Math.min((now - last) / 1000, .1);
+  last = now;
+  const forward = held.has('KeyW') - held.has('KeyS');
+  const right = held.has('KeyD') - held.has('KeyA');
+  const up = walk ? 0 : held.has('KeyE') - held.has('KeyQ');
+  const length = Math.hypot(forward, right, up);
+  if (length) {
+    const fast = held.has('ShiftLeft') || held.has('ShiftRight');
+    const d = dt * (walk ? 2.45 : 28) * (fast ? 3 : 1) / length;
+    move(forward * d, right * d, up * d);
+  }
+  if (!dirty) return;
+  const heading = Math.round(-THREE.MathUtils.radToDeg(camera.rotation.y));
+  $('#bearing').textContent = '方位 ' + ((heading % 360 + 360) % 360) + '°';
+  $('#altitude').textContent = '标高 ' + camera.position.y.toFixed(1) + ' m';
+  renderer.render(scene, camera);
+  dirty = false;
+}
+requestAnimationFrame(frame);
+load();

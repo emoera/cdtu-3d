@@ -43,7 +43,7 @@ def base_palette():
 def font():
     for f in bpy.data.fonts:
         if f.name=='CDTU CJK':return f
-    for p in (os.getenv('CDTU_FONT',''),'/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc','/System/Library/Fonts/PingFang.ttc','C:/Windows/Fonts/msyh.ttc'):
+    for p in (os.getenv('CDTU_FONT',''),os.path.join(os.path.dirname(__file__),'..','assets','fonts','CampusNotice.otf'),'/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc','/System/Library/Fonts/PingFang.ttc','C:/Windows/Fonts/msyh.ttc'):
         if p and os.path.isfile(p):
             f=bpy.data.fonts.load(p)
             f.name='CDTU CJK'
