@@ -10,8 +10,8 @@ import math
 from pathlib import Path
 import sys
 
-import bmesh
 import bpy
+import bmesh
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))

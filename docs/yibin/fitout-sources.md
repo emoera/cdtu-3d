@@ -69,3 +69,5 @@
 blender -b --factory-startup --python-exit-code 1 -P tools/verify_yibin_refectory.py
 blender -b --factory-startup --python-exit-code 1 -P tools/yibin_inside.py -- build/dining --view canteen --angle both --width 1440 --samples 24
 ```
+
+![从取餐口与就餐区检查首层样段，仅表示布置假设](realism/dining19.jpg)
