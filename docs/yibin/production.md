@@ -22,7 +22,10 @@
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python tools/yibin_supplement.py
+.venv/bin/python tools/register_yibin_training.py
 .venv/bin/python tools/plan_yibin.py
+.venv/bin/python tools/prepare_yibin_junctions.py
 .venv/bin/python tools/review_yibin.py
 blender -b --factory-startup --python-exit-code 1 -P tools/build.py -- \
   --quality final --save --samples 32 --denoise --out outputs/yibin

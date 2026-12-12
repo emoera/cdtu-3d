@@ -10,6 +10,8 @@ from shapely.ops import unary_union as union, nearest_points
 import csv, json, random, sys
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'src'))
+import yibin_planting_mask  # noqa: E402
+import yibin_training_site as training  # noqa: E402
 import yibin_court  # noqa: E402
 DATA=ROOT/'data/yibin'
 SRC=DATA/'survey'
@@ -39,6 +41,7 @@ def oriented(g):
     a=degrees(atan2(q[1]-p[1],q[0]-p[0]))
     if w<d:w,d=d,w;a+=90
     return (*center(g.minimum_rotated_rectangle),w,d,(a+90)%180-90)
+_sampling_only=globals().get('_sampling_only',False)
 geojs=[]
 for name in ('campus_m','supplement_m'):
     file=SRC/(name+'.geojson')
@@ -46,8 +49,13 @@ for name in ('campus_m','supplement_m'):
 fs={};meta={}
 for f in geojs:
     p=f['properties']; k=p.get('survey_id') or p['osm_id']
+    if _sampling_only and k=='S07C':continue
+    if not _sampling_only and k==1240078039:
+        f['geometry']['coordinates']=training.road(f['geometry']['coordinates'])
     fs[k]=loc(shape(f['geometry']))
     meta[k]=p
+if _sampling_only:
+    for k,g in yibin_planting_mask.proxies():fs[k]=loc(g)
 site=fs[849081801]
 def geom(kind):return {i:g for i,g in fs.items() if meta[i]['kind']==kind}
 def exact(g):return xyseq(geo(g).coords)
@@ -104,7 +112,19 @@ arch(1280204340,'学生活动中心 · 西翼','office',*west[:2],*yibin_court.S
 for i,g in geom('building').items():
     if not isinstance(i,str) or i in ('S01','S02'):continue
     x,y,w,d,a=oriented(g)
-    if i in ('S03','S04'):
+    if _sampling_only and i in training.WINGS:
+        arch(i,i,'lab',x,y,w,d,20,4,a)
+    elif i in training.WINGS:
+        cx,cy,w,d,h,n=training.WINGS[i]
+        pc=loc(Point(*training.world(cx,cy)))
+        title={'S06':'甲创楼 · 实验翼','S07':'实训楼 · 横翼',
+               'S07C':'实训楼 · 连廊与屋面','S08':'实训中心 · 大跨车间'}[i]
+        arch(i,title,'training',pc.x,pc.y,w,d,h,n,training.YAW-A,entry=False,
+             source='Y48 装饰平面图 + 实景与道路约束',note='楼名和层高待现场核实，位置为路线约束拟合')
+        B[-1]['outline']=xyseq(geo(g).exterior.coords)
+        rows[-1][-3]='Y48 首层外皮与大跨柱网'
+        built[-1]=g
+    elif i in ('S03','S04'):
         # Use the missing side of each U as a sign test.
         ox,oy,ow,od,oa=oriented(geo(g))
         angle=meta[i].get('wing_angle_deg',-43.5 if i=='S03' else -30)
@@ -130,8 +150,8 @@ for i,g in geom('building').items():
                 arch(i,'知行苑 · 补绘 '+i,'dorm',p.x,p.y,ww,dd,24.8,8,-13-A,entry=not j)
     else:
         title,kind,h,n={
-            'S05':('二期食堂','canteen',13.8,3),'S06':('甲创楼','lab',21,5),'S07':('实训中心侧翼','lab',17,4),
-            'S08':('实训中心大跨厂房','gym',12.8,1),'S10':('教工公寓 · 东','apartment',34,10),
+            'S05':('二期食堂','canteen',13.8,3),
+            'S10':('教工公寓 · 东','apartment',34,10),
             'S11':('教工公寓 · 北','apartment',54,18),'S12':('教工公寓 · 南','apartment',54,18),
             'S13':('彭炳楼附院西','teaching',9.1,2),'S14':('彭炳楼附院东','teaching',9.1,2),
             'S15':('彭炳楼弧廊','rotunda',6.6,2)}.get(i,('补绘建筑 '+i,'service',7.8,2))
@@ -148,10 +168,11 @@ for i,g in fs.items():
     if i in ('S01','S02'):
         attrs = [22.6,3,'补绘','Y03 图005 体育训练中心 3F H=22.6 m','总高度为设计值，不推定均分三层'] if i=='S01' else ['见体育模块','—','补绘','实景估测','朝向包含在模块内']
         rows.append([i,'体育馆' if i=='S01' else '白色场棚','sport',round(X,2),round(Y,2),-43.5 if i=='S01' else 0,*[round(t,2) for t in oriented(g)[2:4]],*attrs])
-with (DATA/'inventory.csv').open('w',encoding='utf-8-sig') as f:
-    writer=csv.writer(f,lineterminator='\n')
-    writer.writerow(['来源 ID','建筑或分翼','生成模板','东 m','北 m','绕 Z 度','面宽 m','进深 m','檐高估计 m','层数','平面依据','立面依据','备注'])
-    writer.writerows(rows)
+if not _sampling_only:
+    with (DATA/'inventory.csv').open('w',encoding='utf-8-sig') as f:
+        writer=csv.writer(f,lineterminator='\n')
+        writer.writerow(['来源 ID','建筑或分翼','生成模板','东 m','北 m','绕 Z 度','面宽 m','进深 m','檐高估计 m','层数','平面依据','立面依据','备注'])
+        writer.writerows(rows)
 
 # Surface network, paths clipped against riparian edges and buildings. Height
 # values are relative to the central finished lawn. No roads across open water.
@@ -186,6 +207,10 @@ for s in (-1,1):
     walks.append(line(bank,2.55))
     # Free-form path for meandering pedestrians in the outer gardens.
     walks.append(line([(1+s*(51+4.1*sin(t*.121)),t) for t in range(-136,-53,3)],2))
+# The two open links to the workshop share the building frame.
+def link_foot(x1,y1,x2,y2):
+    return loc(Poly([training.world(x,y) for x,y in box(x1,y1,x2,y2).exterior.coords]))
+if not _sampling_only:walks.extend([link_foot(26.4,18.25,32.5,26.5),link_foot(88.45,44,96.16,51.2)])
 for p in built[4:]:
     # Paved ring joins street; interior passage details belong to the facade.
     v,w=nearest_points(p,street)
@@ -846,6 +871,8 @@ plan['props']=[p for p in plan['props'] if unique_luminaire(p)]
 # planting beds. The multistemmed fig belongs to the wing's geometry.
 for i,(x,y,scale0) in enumerate(yibin_court.planting()):
     prop('bamboo',*offset(*west,x,y),i*137,scale0,yibin_court.FLOOR+.134+.075,1,variant=i%3)
-(DATA/'site.json').write_text(json.dumps(plan,ensure_ascii=False,separators=(',',':'))+'\n')
-print(len(B),'architecture',len(plan['props']),'instances',Counter(o[0] for o in plan['props']))
-print('terrain',len(plan['surfaces']),'layers,',sum(len(s['f']) for s in plan['surfaces']),'surface triangles')
+if not _sampling_only:
+    plan['props']=yibin_planting_mask.outside(plan)
+    (DATA/'site.json').write_text(json.dumps(plan,ensure_ascii=False,separators=(',',':'))+'\n')
+    print(len(B),'architecture',len(plan['props']),'instances',Counter(o[0] for o in plan['props']))
+    print('terrain',len(plan['surfaces']),'layers,',sum(len(s['f']) for s in plan['surfaces']),'surface triangles')

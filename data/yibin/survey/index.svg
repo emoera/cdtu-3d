@@ -106,8 +106,8 @@
 <polyline points="-306.70,-20.20 -289.00,-50.00 -254.00,-89.00 -245.00,-95.00 -234.00,-99.00" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round" stroke-dasharray="4,2"/>
 </g>
 <g><title>P03 road</title>
-<polyline points="-395.50,189.60 -389.00,165.00 -366.00,143.00 -334.00,116.00 -319.60,112.50" fill="none" stroke="#afbcb5" stroke-width="3" stroke-linejoin="round" stroke-dasharray="4,2"/>
-<polyline points="-395.50,189.60 -389.00,165.00 -366.00,143.00 -334.00,116.00 -319.60,112.50" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round" stroke-dasharray="4,2"/>
+<polyline points="-409.96,166.87 -399.83,155.94 -353.49,108.94 -345.76,102.52 -340.81,101.78 -336.21,102.81 -319.55,112.49" fill="none" stroke="#afbcb5" stroke-width="3" stroke-linejoin="round" stroke-dasharray="4,2"/>
+<polyline points="-409.96,166.87 -399.83,155.94 -353.49,108.94 -345.76,102.52 -340.81,101.78 -336.21,102.81 -319.55,112.49" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round" stroke-dasharray="4,2"/>
 </g>
 <g><title>P04 road</title>
 <polyline points="-288.00,131.00 -263.00,108.00 -243.00,99.00 -226.00,96.00 -206.00,98.00 -181.00,96.00 -160.00,92.00 -142.00,78.00 -126.00,70.00 -107.00,74.00" fill="none" stroke="#afbcb5" stroke-width="3" stroke-linejoin="round" stroke-dasharray="4,2"/>
@@ -229,14 +229,17 @@
 <g><title>S05 西区食堂</title>
 <polygon points="-203.30,-29.40 -238.12,-62.44 -298.70,1.40 -263.88,34.44 -203.30,-29.40" fill="#b9673d" stroke="#1a5369" stroke-width="0.45"/>
 </g>
-<g><title>S06 西南实训楼北翼</title>
-<polygon points="-305.03,141.75 -326.24,120.53 -388.47,182.76 -367.25,203.97 -305.03,141.75" fill="#b9673d" stroke="#1a5369" stroke-width="0.45"/>
+<g><title>S06 西南实验楼主翼</title>
+<polygon points="-313.88,136.28 -339.40,111.11 -389.96,162.37 -364.07,187.90 -322.76,146.00 -323.12,145.65 -313.88,136.28" fill="#b9673d" stroke="#1a5369" stroke-width="0.45"/>
 </g>
-<g><title>S07 西南实训楼东翼</title>
-<polygon points="-259.07,187.71 -302.91,143.87 -321.29,162.25 -277.45,206.09 -259.07,187.71" fill="#b9673d" stroke="#1a5369" stroke-width="0.45"/>
+<g><title>S07 西南实训楼横翼</title>
+<polygon points="-249.34,192.89 -254.26,188.05 -255.70,189.51 -299.88,145.94 -301.77,147.86 -302.27,147.37 -315.58,160.86 -313.09,163.32 -313.44,163.68 -279.65,196.99 -279.30,196.64 -268.08,207.69 -261.62,201.14 -259.52,203.22 -249.34,192.89" fill="#b9673d" stroke="#1a5369" stroke-width="0.45"/>
 </g>
-<g><title>S08 实训大棚</title>
-<polygon points="-278.87,210.33 -324.12,165.08 -365.13,206.09 -319.88,251.35 -278.87,210.33" fill="#b9673d" stroke="#1a5369" stroke-width="0.45"/>
+<g><title>S07C 实训楼连接体</title>
+<polygon points="-302.28,147.36 -313.69,136.11 -323.10,145.65 -311.69,156.90 -302.28,147.36" fill="#b9673d" stroke="#1a5369" stroke-width="0.45"/>
+</g>
+<g><title>S08 实训车间</title>
+<polygon points="-263.59,223.50 -326.89,161.08 -375.06,209.93 -311.75,272.35 -263.59,223.50" fill="#b9673d" stroke="#1a5369" stroke-width="0.45"/>
 </g>
 <g><title>S09 北区西端北楼</title>
 <polygon points="-65.68,-300.03 2.53,-284.28 -1.75,-265.77 -57.29,-278.59 -59.54,-268.85 -72.20,-271.77 -65.68,-300.03" fill="#b9673d" stroke="#1a5369" stroke-width="0.45"/>
@@ -407,13 +410,17 @@
 <g transform="translate(-251.00 -14.00) rotate(0.00)">
 <text transform="translate(0.00,2.80) rotate(0.00)" text-anchor="middle" font-size="7.00" fill="#ffffff">S05</text>
 </g>
-<g transform="translate(-346.75 162.25) rotate(0.00)">
+<g transform="translate(-351.82 149.52) rotate(0.00)">
 <text transform="translate(0.00,2.80) rotate(0.00)" text-anchor="middle" font-size="7.00" fill="#ffffff">S06</text>
 </g>
-<g transform="translate(-290.18 174.98) rotate(0.00)">
+<g transform="translate(-283.42 177.31) rotate(0.00)">
 <text transform="translate(0.00,2.80) rotate(0.00)" text-anchor="middle" font-size="7.00" fill="#ffffff">S07</text>
 </g>
-<g transform="translate(-322.00 208.21) rotate(0.00)">
+<g transform="translate(-312.69 146.51) rotate(0.00)">
+<rect x="-12.46" y="-4.73" width="24.92" height="9.45" fill="#fffffb" fill-opacity=".94" rx=".9"/>
+<text transform="translate(0.00,2.80) rotate(0.00)" text-anchor="middle" font-size="7.00" fill="#103742">S07C</text>
+</g>
+<g transform="translate(-319.32 216.72) rotate(0.00)">
 <text transform="translate(0.00,2.80) rotate(0.00)" text-anchor="middle" font-size="7.00" fill="#ffffff">S08</text>
 </g>
 <g transform="translate(-36.48 -282.21) rotate(0.00)">
@@ -444,7 +451,7 @@
 <text transform="translate(-164.96,-13.78) rotate(30.39)" text-anchor="middle" font-size="3.00" fill="#683800">B01</text>
 <text transform="translate(-318.55,-161.77) rotate(6.74)" text-anchor="middle" font-size="3.00" fill="#595855">P01</text>
 <text transform="translate(-275.55,-63.98) rotate(-48.09)" text-anchor="middle" font-size="3.00" fill="#595855">P02</text>
-<text transform="translate(-366.21,144.20) rotate(-42.02)" text-anchor="middle" font-size="3.00" fill="#595855">P03</text>
+<text transform="translate(-368.19,124.85) rotate(-45.40)" text-anchor="middle" font-size="3.00" fill="#595855">P03</text>
 <text transform="translate(-199.37,98.47) rotate(-2.29)" text-anchor="middle" font-size="3.00" fill="#595855">P04</text>
 <text transform="translate(-252.34,42.47) rotate(-40.75)" text-anchor="middle" font-size="3.00" fill="#595855">P05</text>
 <text transform="translate(-111.50,39.25) rotate(-68.20)" text-anchor="middle" font-size="3.00" fill="#595855">P06</text>

@@ -81,14 +81,21 @@ for j,part in enumerate(plan['buildings']):
     root.rotation_euler.z=math.radians(a)
     root['source_id']=part['id'];root['height_estimate_m']=h;root['storeys_estimate']=n
     b=kit.Kit(label,col,lod,root,uv=not web)
-    if what=='library':landmarks.library(b,w,d,h,n)
+    if what=='training' and not pidu:
+        import yibin_training, yibin_training_hall, yibin_training_fitout
+        if part['id']=='S08':
+            yibin_training_hall.build(b)
+        else:
+            yibin_training.build(b,part['id'])
+            yibin_training_fitout.build(b,part['id'])
+    elif what=='library':landmarks.library(b,w,d,h,n)
     elif what=='gate':landmarks.gate(b,w,d,h)
     elif what=='memorial':landmarks.memorial(b,w,d,h,n)
     elif what=='emblem':landmarks.emblem(b,w)
     else:facade.build(b,what,w,d,h,n,seed=100+j,entrance=part['entry'],courtyard=part['court'])
     b.flush()
     # Provide a low footing to keep foundations continuous across the pavement edge.
-    if what not in ('bridge','gate','emblem','rotunda','memorial','curved_teaching'):
+    if what not in ('training','bridge','gate','emblem','rotunda','memorial','curved_teaching'):
         b.name=label+' · 勒脚'
         b.box((0,0,-.105),(w-.6,d-.6,.204),'concrete')
         b.flush()

@@ -6,7 +6,10 @@ snapshot. See docs/yibin/survey.md for assumptions, controls and uncertainty.
 
 import json
 
+import sys
 from extract_survey import LICENSE, ROOT, metrics
+sys.path.insert(0, str(ROOT / "src"))
+import yibin_training_site as training  # noqa: E402
 from shapely.affinity import rotate, translate
 from shapely.geometry import LineString, Point, Polygon, box, mapping, shape
 from shapely.ops import substring
@@ -31,14 +34,6 @@ def wing(x, y, a, b, d, t=18, c=11, inv=False):
     return translate(rotate(g, d), x, y)
 
 
-def lab(u, v, w, h):
-    return translate(
-        rotate(box(u - w / 2, v - h / 2, u + w / 2, v + h / 2), 45, origin=(0, 0)),
-        -322,
-        -187,
-    )
-
-
 def north(top):
     g = Polygon([(-35, 33), (35, 33), (35, 14), (-22, 14), (-22, 4), (-35, 4)])
     return translate(rotate(g, -13 + (0 if top else 180), origin=(0, 0)), -39, 260)
@@ -50,9 +45,7 @@ gs = {
     "S03": wing(-317, 111, 64, 68, -43.5, 19, 10),
     "S04": wing(-370, 22, 61, 62, -30, 19, 12, True),
     "S05": rec(-251, 14, 88, 48, 46.5),
-    "S06": lab(0, 35, 88, 30),
-    "S07": lab(31, -14, 26, 62),
-    "S08": lab(-15, -15, 58, 64),
+    **{k: Polygon(training.outline(k)) for k in training.WINGS},
     "S09": north(True),
     "S10": rec(37, -119, 49, 18, 0),
     "S11": rec(94, -181, 55, 17, 3),
@@ -68,7 +61,7 @@ gs = {
 roads=[
     [(-380.6, 90.8), (-359, 121), (-342, 143), (-323, 165), (-307, 157), (-277, 125), (-252, 91)],
     [(-306.7, 20.2), (-289, 50), (-254, 89), (-245, 95), (-234, 99)],
-    [(-395.5, -189.6), (-389, -165), (-366, -143), (-334, -116), (-319.6, -112.5)],
+    training.WALK,
     [(-288, -131), (-263, -108), (-243, -99), (-226, -96), (-206, -98), (-181, -96), (-160, -92), (-142, -78), (-126, -70), (-107, -74)],
     [(-319, -112), (-306, -113), (-286, -102), (-274, -92), (-267, -62), (-252, -41), (-225, -28), (-210, -12), (-193, 23), (-177, 21)],
     [(-153, -99), (-139, -75), (-117, -52), (-105, -22), (-119, -3), (-132, 9), (-142, 21)],
@@ -147,9 +140,9 @@ specs = [
     ("dormitory", "西区北侧宿舍组", 6),
     ("dormitory", "西区南侧宿舍组", 6),
     ("restaurant", "西区食堂", 3),
-    ("university", "西南实训楼北翼", 5),
-    ("university", "西南实训楼东翼", 4),
-    ("industrial", "实训大棚", 1),
+    ("university", "西南实验楼主翼", 5),
+    ("university", "西南实训楼横翼", 5),
+    ("industrial", "实训车间", 1),
     ("dormitory", "北区西端北楼", 8),
     ("university", "南侧科研孵化建筑（暂定）", 8),
     ("apartments", "南侧公寓一", 11),
@@ -160,7 +153,7 @@ specs = [
     ("dormitory", "北区西端南楼", 8),
 ]
 for i, g in gs.items():
-    typ, name, n = specs[int(i[1:]) - 1]
+    typ, name, n = ("university", "实训楼连接体", 4) if i=="S07C" else specs[int(i[1:]) - 1]
     add(i, g, "building", building=typ, description=name, estimated_levels=n)
 add(
     "W01",

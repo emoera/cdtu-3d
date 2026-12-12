@@ -52,6 +52,8 @@ def rect(x, y, angle, width, depth):
 
 
 def envelope(item):
+    if "outline" in item:
+        return Polygon(item["outline"])
     pose = item["pose"]
     outer = rect(*pose, *item["size"][:2])
     return outer.difference(rect(*pose, *item["court"])) if item["court"] else outer

@@ -125,6 +125,8 @@ def _journeys(seconds):
         for f in json.loads((data / fn).read_text(encoding="utf8"))["features"]:
             if f["properties"].get("kind") == "road":
                 roads.setdefault(f["properties"]["osm_id"], f["geometry"]["coordinates"])
+    import yibin_training_site as training
+    roads[1240078039]=training.road(roads[1240078039])
     trips = []
 
     def flow(label, path, offset, drivers, turn=None, crossings=()):
