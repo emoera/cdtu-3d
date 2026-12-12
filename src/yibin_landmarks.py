@@ -1366,7 +1366,8 @@ def emblem(b, diameter=8.0):
     """Inclined freestanding school badge on the garden axis; soil at z=0."""
     _palette(b)
     _travertine(b)
-    angle = .278
+    # Y53 and Y19 place the outer rim near 14 degrees at this thickness.
+    angle = 14*pi/180
     scale = diameter/8
     ca,sa = cos(angle),sin(angle)
     def p(x,y,z):

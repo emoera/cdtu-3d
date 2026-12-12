@@ -97,7 +97,10 @@ def check_landmark(name, mesh):
     elif name == "emblem":
         low, _ = cast((0, -3, 10), (0, 0, -1))
         high, _ = cast((0, 3, 10), (0, 0, -1))
-        assert 1.5 < high.z - low.z < 2.1, ("tilt", low, high)
+        # Six metres horizontally across the stone surface. Y19 and Y53
+        # constrain the tilt much more tightly than the earlier 1.5–2.1 m.
+        rise = 6*math.tan(math.radians(14))
+        assert abs((high.z-low.z)-rise) < .002, ("tilt", low, high)
         copper = [f for f in mesh.polygons
                   if mesh.materials[f.material_index].name == "yb_copper"]
         assert len(copper) > 1500, "missing metal glyphs"
