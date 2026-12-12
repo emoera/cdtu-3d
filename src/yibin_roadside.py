@@ -22,7 +22,7 @@ def _meadow_edge(plan):
     )
 
 
-def _spur(b, x, y):
+def _spur(b, x, y, props):
     """Unpaved OSM way omitted by the 32 m setback on other foothill tracks."""
     source = Path(__file__).resolve().parents[1] / "data/yibin/survey/campus_m.geojson"
     features = json.loads(source.read_text(encoding="utf8"))["features"]
@@ -31,13 +31,24 @@ def _spur(b, x, y):
     assert hypot(end[0] - x, end[1] - y) < 0.01
     length = hypot(u - x, v - y)
     c, s = (u - x) / length, (v - y) / length
+    # The campus planting pass predates this track. One camphor trunk
+    # falls in a wheel rut. Shift it to the grass between the track and
+    # the stadium, retaining the instance order, height and variant.
+    for item in props:
+        if item[0] != "camphor":
+            continue
+        dx, dy = item[1] - x, item[2] - y
+        if 9 < dx * c + dy * s < length and abs(dy * c - dx * s) < 2.3:
+            item[1] -= 8 * c + 7 * s
+            item[2] += 7 * c - 8 * s
     last = None
-    # Cross the kerb on a short paved apron, then carry wheel ruts along
-    # the flat grass platform at z=0. Taper the verges into the soil.
-    for t, z in [(2.65, 0.073), (3.52, 0.175), (6.44, 0.175), (8.4, 0.053)] + [
-        (9 + i * (length - 9) / 32, 0.048 + 0.011 * sin(i * 1.7)) for i in range(33)
-    ]:
+    # Start below the 74 mm asphalt, clear the 162 mm kerb, then fade
+    # the ruts into the lawn at the surveyed end of the track.
+    apron = [(2.35, 0.069), (3.45, 0.175), (6.44, 0.175), (8.4, 0.053)]
+    ruts = [(9 + i * (length - 9) / 32, 0.048 + 0.011 * sin(i * 1.7)) for i in range(32)]
+    for t, z in apron + ruts + [(length, -0.004)]:
         half = 1.87 if t < 9 else 1.68 + 0.12 * sin(t * 0.63) + 0.09 * cos(t * 0.9)
+        crown = 0.025 if 9 <= t < length else 0
         row = [
             (x + t * c - r * s, y + t * s + r * c, z + dz)
             for r, dz in (
@@ -45,7 +56,7 @@ def _spur(b, x, y):
                 (-half, 0),
                 (-1.08, 0),
                 (-0.52, 0),
-                (0, 0.025),
+                (0, crown),
                 (0.52, 0),
                 (1.08, 0),
                 (half, 0),
@@ -68,10 +79,10 @@ def _spur(b, x, y):
     return atan2(s, c)
 
 
-def _turn(b, line, exit_line, plant):
+def _turn(b, line, exit_line, plant, props):
     x, y = line[-1]
     assert (x, y) == tuple(exit_line[0])
-    trail = _spur(b, x, y)
+    trail = _spur(b, x, y, props)
     a = atan2(y - line[-2][1], x - line[-2][0])
     a = 0.5 * (a + atan2(y - exit_line[1][1], x - exit_line[1][0]))
 
@@ -154,8 +165,9 @@ def _turn(b, line, exit_line, plant):
                     for u, v in ((-0.29, 0.41), (-0.04, 0.41), (0.27, 0.0), (0.02, 0.0))
                 ]
                 b.face(strip[::sign], "black")
-    for t in (-0.42, -0.04, 0.55):
-        plant("camphor", *p(15.3, a + t, -0.14), 1.19 + 0.21 * t)
+    # Stagger the middle crown behind the outer tree, clear of the track.
+    for r, t, size in ((15.3, -0.42, 1.1018), (24, -0.39, 1.1816), (15.3, 0.55, 1.3055)):
+        plant("camphor", *p(r, a + t, -0.14), size)
 
 
 def build(plan, col, lod):
@@ -183,7 +195,7 @@ def build(plan, col, lod):
     c, s = (u - x) / length, (v - y) / length
     roads = {ident: path for ident, _, _, path in _model()["axes"]}
     b = Kit("北侧道路 · 回车端护墙与警示设施", col, lod=lod)
-    _turn(b, roads[1237724622], roads[1237724621], plant)
+    _turn(b, roads[1237724622], roads[1237724621], plant, plan["props"])
     b.flush()
     ground = _ground(plan["relief"]["z"], lod)
     # Close the 112 mm step from finished ground to the underlying relief.
