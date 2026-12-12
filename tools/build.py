@@ -192,6 +192,8 @@ if not web:
         yibin_soils.sport_finishes()
         import yibin_parked
         yibin_parked.install(sc,plan)
+        import yibin_wind
+        report('风动',yibin_wind.install(sc))
         if args.quality=='movie':
             import yibin_traffic
             yibin_traffic.animate(sc,plan)
