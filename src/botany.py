@@ -786,7 +786,10 @@ def _rushes(b, r, lance=False):
         swatches = [linear(c)[:3] for c in colors]
     else:
         swatches = [b.define(f"Botany.Rush.{i}", c, 0.65) for i, c in enumerate(colors)]
-    # Spend the extra sections above the petiole where the blade curls.
+    if detailed:
+        from yibin_blades import rosette_leaf
+        micro = Random(str(r.getstate()[1][1]) + ' lamina')
+    # The light web asset has no separate stalk.
     sections = (
         (0.0, 0.19, 0.34, 0.46, 0.58, 0.7, 0.81, 0.91, 1.0),
         (0.0, 0.32, 0.49, 0.66, 0.84, 1.0),
@@ -829,6 +832,10 @@ def _rushes(b, r, lance=False):
                 bend *= .75
             roll = r.uniform(-1.27, 1.27)
             tint = r.choice(swatches[1:] if age > 0.86 else swatches[:4])
+            if detailed:
+                rosette_leaf(b,start,d,side,drift,h,reach,bend,width,roll,tint,
+                             pigments,leaf,age,lance,micro)
+                continue
             # Narrow petiole, broad shoulders and a pointed, curling tip.
             # The local cross section rolls about the tangent as it arches.
             verts = []
@@ -843,7 +850,6 @@ def _rushes(b, r, lance=False):
                 w = width * (0.13 + 0.88 * sin(max(0.0, t - 0.29) * tau / 1.42) ** 1.52)
                 if t == 1.0:
                     verts.append(center)
-                    factors = (1.19,)
                 elif b.lod == 2:
                     verts.extend((center - transverse * w, center + transverse * w))
                 else:
@@ -854,12 +860,7 @@ def _rushes(b, r, lance=False):
                             center + transverse * w,
                         )
                     )
-                    factors = (0.84, 1.18, 0.92)
-                if detailed:
-                    for f in factors:
-                        pigments.extend(c * f * (0.58 + 0.61 * t) for c in tint)
-                        pigments.append(1.0)
-            b.mesh(verts, faces, leaf if detailed else tint)
+            b.mesh(verts, faces, tint)
 
     if flowering:
         stem = b.define("Botany.Rush.Stem", "#62803e", 0.71)

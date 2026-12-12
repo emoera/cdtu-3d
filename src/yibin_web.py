@@ -18,6 +18,7 @@ import yibin_facades
 import yibin_landmarks
 import yibin_ridge
 import yibin_ridge_wood
+import yibin_web_reeds
 
 DATA = Path(__file__).resolve().parents[1] / 'data/yibin'
 TERRAIN = '宜宾 · 远山与地形 GLO-30'
@@ -351,7 +352,7 @@ def details(scene):
             bpy.data.objects.remove(replacement,do_unlink=True)
         _stands(scene,terrain,plan,extra)
         bpy.context.view_layer.update()
-        with _perforated(scene,plan):
+        with yibin_web_reeds.planting(scene,plan), _perforated(scene,plan):
             yield
     finally:
         for obj,old,new in originals:
