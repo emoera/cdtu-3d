@@ -4,6 +4,7 @@
 
 - [校门题字](https://emoera.github.io/cdtu-3d/?view=3) · [校徽广场地面](https://emoera.github.io/cdtu-3d/web/?view=4) · [博翠湖拱桥](https://emoera.github.io/cdtu-3d/web/?view=9)
 - [图书馆中庭](https://emoera.github.io/cdtu-3d/web/?view=11)可由齿轮前方走上左侧弧梯。二层以上交通位置为推定，详见[空间依据](atrium.md)。图集、影片与 v0.1.0 附件保留首版。
+- [西南实训楼](https://emoera.github.io/cdtu-3d/web/?view=12)可以转到横翼背面，看见三跨车间。四翼平面参考[宜宾公开改建资料](training.md)，首层室内仍在核对。选择「返回图集」回到山谷全景。
 - [建筑图册](https://emoera.github.io/cdtu-3d/atlas.html)显示校园平面、分翼编号、参考链接及估计值。
 - 当视点与实景不一致，可以在「反馈偏差」中附实际楼名、拍摄时间、朝向和公开参考。此按钮只打开 GitHub 表单，不自动提交内容。公开问题中请勿附带个人信息。
 
@@ -29,7 +30,7 @@ python3 -m http.server 8080 --directory build/www --bind 127.0.0.1
 
 ## 回归检查
 
-另装 Python 的 playwright 和 Chromium 后可选用以下脚本。它核对 8 个图集入口、三维查看器 10 个机位、同一位置复制和重新载入、拱桥返回图集、图册打开及资源错误。存在夜景和短片时也会检查图片和视频能否解码。
+另装 Python 的 playwright 和 Chromium 后可选用以下脚本。它核对 8 个图集入口、三维查看器 12 个机位、同一位置复制和重新载入、拱桥返回图集、图册打开及资源错误。存在夜景和短片时也会检查图片和视频能否解码。
 
 ```sh
 python3 tools/check_pages.py http://127.0.0.1:8080/cdtu-3d/ --touch

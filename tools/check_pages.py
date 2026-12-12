@@ -23,7 +23,7 @@ def main():
         ctx=browser.new_context(viewport=size,has_touch=a.touch,is_mobile=a.touch)
         ctx.grant_permissions(['clipboard-write','clipboard-read'])
         tab=ctx.new_page()
-        tab.set_default_timeout(180000)
+        tab.set_default_timeout(480000 if a.swiftshader else 180000)
         errors=[]
         tab.on('pageerror',lambda e:errors.append(str(e)))
         tab.on('response',lambda r:errors.append(str(r.status)+' '+r.url) if r.status>=400 else None)
@@ -50,7 +50,7 @@ def main():
         capture('gallery')
         tab.locator('#enter').click()
         tab.locator('#view').wait_for()
-        assert tab.locator('#view option').count()==10
+        assert tab.locator('#view option').count()==12
         assert tab.locator('#view').input_value()=='3'
         print(tab.locator('#stats').text_content(),flush=True)
         capture('square')
@@ -66,6 +66,13 @@ def main():
         tab.locator('#view').wait_for()
         tab.locator('#share').click()
         assert tab.url==original,(tab.url,original)
+        for view, name, gallery in [('9','田径场',8), ('10','图书馆中庭',5), ('11','西南实训楼',1)]:
+            tab.locator('#view').select_option(view)
+            assert tab.locator('#view option:checked').inner_text()==name
+            assert tab.locator('#atlas').get_attribute('href')=='../?view='+str(gallery)
+            if name=='图书馆中庭':
+                assert tab.locator('#guard').get_attribute('aria-pressed')=='true'
+        capture('training')
         tab.locator('#view').select_option('8')
         assert tab.locator('#atlas').get_attribute('href')=='../?view=6'
         tab.locator('#atlas').click()
