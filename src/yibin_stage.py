@@ -53,7 +53,7 @@ def _materials(b):
             ('wall', '#8a715e', .81, 0.), ('metal', '#747477', .39, .68),
             ('rail', '#37373d', .38, .4), ('black', '#17171b', .65, 0.),
             ('grille', '#29292e', .74, .15), ('led', '#21242b', .48, .08),
-            ('velvet', '#611a31', .92, 0.), ('legs', '#29252e', .95, 0.),
+            ('velvet', '#611a31' if b.lod == 2 else '#36101f', .92, 0.), ('legs', '#29252e', .95, 0.),
             ('lens', '#f3e9d6', .25, 0.)):
         mat = b.define('stage_'+name, colour, rough, metal)
         if b.lod < 2 and name in ('maple', 'panel'):
@@ -231,8 +231,63 @@ def _proscenium(b, axis, z):
             b.box((11.262, axis+i*1.18, top-.44), (.009, .013, .18), 'stage_rail')
 
 
+def _traveller(b, x, y0, y1, bottom, top):
+    """Pleats hanging from closely spaced carriers, weighted along the bottom.
+
+    The depth and the gathering tape are estimated. A fold may open out as
+    it descends, but the lateral position of each carrier stays fixed.
+    """
+    waves = round((y1-y0)/.18)
+    n = waves*(18 if not b.lod else 12)
+    levels = (0., .006, .011, .019, .032, .056, .094, .16, .27,
+              .43, .63, .82, .93, .979, 1.)
+    if b.lod:
+        levels = (0., .01, .027, .06, .13, .29, .54, .78, .93, 1.)
+    vertices, faces = [], []
+    for j,h in enumerate(levels):
+        fall = 1.-h
+        for i in range(n+1):
+            u = i/n
+            # Alternate tightly gathered folds with wider, relaxed ones.
+            a = tau*waves*u
+            t = 13.6*u+.71*y0
+            carrier = a+.66*sin(1.12*t)+.43*sin(2.38*t+.1)
+            drift = 1.03*sin(1.61*t+.45)+.53*cos(.88*t)
+            hem = .5*sin(1.24*t+.3)+.42*cos(2.81*t)
+            phase = carrier+fall*drift+fall**4*.67*sin(2.26*t+.3)
+            # Soft diagonal creases near the weighted returns.
+            crease = .024*fall**6*sin(2.71*t+24.*h+.4*sin(a))
+            fullness = .079+.015*sin(t+2.3)+.011*sin(2.69*t+h)+.012*fall
+            depth = fullness*(sin(phase)+.19*sin(2*phase+.56)+.13*cos(.73*t))
+            depth += crease+.017*fall*sin(.4*t+1.5*h)
+            if h<.011:
+                depth += .003*sin(tau*h/.022)
+            v = y0+(y1-y0)*u+.044*fall*sin(tau*u)*sin(9*u+y0)
+            # Bottom corners open a little under the tension of the hem.
+            v += fall**2 * (.043*u**5-.063*(1.-u)**5)
+            v += fall**4 * .018*sin(8.*u-9.*h)
+            slack = (.033+.021*hem+.019*cos(phase)+.014*sin(.62*t))*fall**3
+            vertices.append((x+depth, v, bottom+(top-bottom)*h+max(.001*fall,slack)))
+            k = len(vertices)-1
+            if i and j:
+                faces.append((k-n-2,k-1,k,k-n-1))
+    # The lower 65 mm turn behind the face. Do not extend the final
+    # segment vertically through the boards at the bottom of the stage.
+    k = len(vertices)
+    for i in range(n+1):
+        px,py,pz = vertices[i]
+        vertices.append((px+.005,py,pz+.001))
+        vertices.append((px+.007,py,pz+.066))
+        if i:
+            f=k+2*i
+            faces += [(i-1,i,f,f-2),(f-2,f,f+1,f-1)]
+    b.mesh(vertices,faces,'stage_velvet')
+
+
 def _drape(b, x, y0, y1, bottom, top, front=False):
     """Hanging cloth with irregular pleats, a small flare and a weighted hem."""
+    if front and b.lod < 2:
+        return _traveller(b, x, y0, y1, bottom, top)
     steps = (8, 6, 4)[b.lod]
     waves = round((y1-y0)/(.18 if front else .28))
     n = waves*steps

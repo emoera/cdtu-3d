@@ -245,6 +245,25 @@ def _door(b,centre,angle,z):
     for side in (-1,1):
         panel(.952*side,-.117,1.102,.036,.311,2.204,'return')
         panel(.464*side,-.24,1.09,.919,.065,2.16,'door')
+        if b.lod<2:
+            # Y03-007: the lights are roughly 16 px apart in a 53 px
+            # opening. Leave the rear lobby leaves in the older finish.
+            offset = (.30 if centre[0]!=REAR else .38)*side
+            panel(offset,-.201,1.46,.240,.013,.818,'frame')
+            panel(offset,-.194,1.46,.207,.007,.777,glass)
+            for end in (-1,1):
+                panel(offset+end*.113,-.192,1.46,.012,.014,.82,'trim')
+                panel(offset,-.192,1.46+end*.404,.214,.014,.012,'trim')
+                panel(.125*side,-.198,.979+end*.128,.062,.019,.052,'frame')
+                panel(.125*side,-.171,.979+end*.128,.018,.042,.018,'nosing')
+            # Pull bar mounted on two returns. Shape and hardware are inferred.
+            x,y=centre
+            b.cylinder((x+.125*side*cos(angle)+.149*sin(angle),
+                        AXIS+y+.125*side*sin(angle)-.149*cos(angle),z+.979),
+                       .011,.306,'theatre_nosing',n=12)
+            for height in (.21,1.015,1.93):
+                panel(.926*side,-.202,height,.014,.014,.104,'trim')
+            continue
         panel(.38*side,-.201,1.46,.242,.013,.81,'frame')
         panel(.38*side,-.19,1.46,.194,.018,.751,glass)
         panel(.125*side,-.166,.979,.019,.045,.281,'nosing')
