@@ -88,7 +88,7 @@ def install(scene):
     mix=next(n for n in tree.nodes if n.label=='远处空气散射')
     fac=next(s for s in mix.inputs if s.identifier=='Factor_Float')
     strength=fac.links[0].from_node.inputs[1]
-    for shot,k in enumerate((.125,.092,.196,.235,.245,.194,.26,.141)):
+    for shot,k in enumerate((.153,.123,.226,.235,.245,.194,.26,.159)):
         for f in (1+shot*180,180+shot*180):
             strength.default_value=k
             strength.keyframe_insert(data_path='default_value',frame=f)
@@ -96,7 +96,7 @@ def install(scene):
     if scene.objects[SUN].animation_data:
         for i in range(8):
             for f in (1+i*180,180+i*180):
-                sat.inputs['Saturation'].default_value=.94 if i in {3,4,6} else 1.06
+                sat.inputs['Saturation'].default_value=.94 if i in {3,4,6} else .962 if i in {0,1,7} else 1.035
                 sat.inputs['Saturation'].keyframe_insert(data_path='default_value',frame=f)
     else:
         sat.inputs['Saturation'].default_value=1.06

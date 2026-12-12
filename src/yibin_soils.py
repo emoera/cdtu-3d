@@ -92,7 +92,7 @@ def install(plan):
         if name=='grass':
             medium=g.noise(pos,.065,3.,-1480,-4190,'草皮更新')
             dry=g.remap(medium,.488,.655,0.,1.,-1200,-4190)
-            growth=g.mix((.60,.89,.72,1.),(1.21,.94,.57,1.),dry,-965,-4170)
+            growth=g.mix((.79,.85,1.12,1.),(1.08,.895,1.05,1.),dry,-965,-4170)
             base=g.mix(base,growth,.92,472,1360,mode='MULTIPLY')
             shade=g.mix((1.,1.,1.,1.),(.31,.46,.38,1.),root,-770,-3720)
             base=g.mix(base,shade,.89,708,1350,mode='MULTIPLY')
@@ -102,7 +102,7 @@ def install(plan):
             earth=g.mix((.028,.019,.009,1.),(.203,.106,.045,1.),noise,-650,-3970)
             result=g.mix(base,earth,bare,935,1320,label='踏损、树穴、残叶')
             # Earth and cut grass have low, broad reflection lobes.
-            g.set(p.inputs['Specular IOR Level'],.185)
+            g.set(p.inputs['Specular IOR Level'],.254)
         else:
             tone=(.34,.31,.24,1.) if name=='asphalt' else (.38,.427,.33,1.)
             result=g.mix(base,tone,grime,630,1280,'MULTIPLY','雨水携尘')

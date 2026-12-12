@@ -993,7 +993,10 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
         elif main and i==0:
             _glazed_front(f,kind,h,pitch,floors)
         elif main or kind in ('teaching','office'):
-            _academic(f,i,kind,z0,pitch,n,rng,roomed)
+            if kind=='office' and floors==6 and i in (2,3):
+                _office_piers(f,i-2,h,pitch)
+            else:
+                _academic(f,i,kind,z0,pitch,n,rng,roomed)
             if roomed:
                 for u in (-f.length*.485,f.length*.485):
                     rooms.riser(f,u,h,pitch)
@@ -1086,27 +1089,117 @@ def _workshop(b,w,d,h):
             b.box((x,0,h+.094),(.05,d+.52,.055),'plaster')
 
 
+def _weathered_render(b):
+    """Fine render under the eaves. Both ends share the same metre scale."""
+    m=b.define('cdtuf_rainscreen','#cfccc6',.81)
+    if b.lod==2 or not b.uv:
+        return
+    p=next(n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+    if p.inputs['Base Color'].is_linked:
+        return
+    from lookdev import Graph
+    g=Graph(m.node_tree)
+    xyz=g.node('TexCoord',-1700,350,'楼体米制坐标').outputs['Object']
+    uv=g.vec('MULTIPLY',xyz,(1.,1.,.067),-1480,430)
+    streak=g.noise(uv,2.25,3.7,-1250,440,'竖向雨痕')
+    broad=g.noise(xyz,.185,4.5,-1250,110,'粉刷色差')
+    z=g.node('SeparateXYZ',-1450,-270)
+    g.set(z.inputs[0],xyz)
+    soil=g.remap(z.outputs[2],.19,3.17,.52,1.,-1090,-240,'地面溅水')
+    rain=g.remap(streak,.325,.596,.726,1.,-922,439)
+    tone=g.remap(broad,.28,.688,.80,1.09,-898,95)
+    value=g.op('MULTIPLY',rain,tone,-658,362)
+    value=g.op('MULTIPLY',value,soil,-462,340)
+    base=g.vec('SCALE',tuple(m.diffuse_color)[:3],value,-253,352)
+    g.set(p.inputs['Base Color'],base)
+    grit=g.noise(xyz,74.,2.9,-745,-393,'抹面砂浆')
+    g.set(p.inputs['Normal'],g.bump(grit,.22,.0023,-374,-274))
+
+
+def _tower_end(f,high,h,pitch,floors):
+    """Retain the mostly blind S10 gable and S11–12 paired stair lights."""
+    d=f.length
+    f.box(0,-.14,h/2,d,.248,h,'cdtuf_soffit')
+    if f.lod<2:
+        # An actual recessed expansion joint behind each course. The
+        # movement joints are independent of the stair glazing.
+        n=max(4,round(d/3.1))
+        for u in _centers(d,n):
+            for i in range(2*floors):
+                f.box(u,-.002,(i+.5)*pitch*.5,d/n-.018,.039,pitch*.5-.016,'cdtuf_rainscreen')
+        f.box(0,.035,.359,d,.149,.718,'concrete')
+        f.box(0,.065,.743,d+.057,.186,.057,'room_flash')
+        f.box(0,.067,h-.088,d+.042,.187,.148,'room_course')
+        f.box(0,.119,h-.196,d+.048,.061,.085,'cdtuf_zinc')
+        # One outside stack, located on the solid return. Feed through the
+        # parapet and discharge into the sock of a trapped yard drain.
+        u=d*(-.423 if high else .425)
+        f.line((u,.189,h-.307),(u,-.258,h-.143),.076,'cdtuf_pipe',8)
+        f.line((u,.189,.351),(u,.189,h-.289),.075,'cdtuf_pipe',9)
+        f.line((u,.189,.372),(u,.364,.177),.076,'steel',8)
+        f.line((u,.364,.2),(u,.364,.013),.086,'steel',8)
+        f.box(u,.37,.012,.444,.479,.029,'steel')
+        for i in range(floors):
+            z=(i+.722)*pitch
+            f.box(u,.122,z,.176,.291,.042,'steel')
+            f.line((u,.189,z-.063),(u,.189,z+.057),.092,'cdtuf_zinc',8)
+    else:
+        f.box(0,-.018,h/2,d,.072,h,'cdtuf_rainscreen')
+    if high:
+        f.box(d*.327,-.036,h/2,1.81,.22,h,'glass_dark')
+        for i in range(floors):
+            for s in (-1,1):
+                x = -.128*d+s*.624
+                z=(i+.57)*pitch
+                f.sheet(x,.031,z,.827,1.54,'glass_dark')
+                if f.lod<2:
+                    f.box(x,.094,z,.059,.139,1.58,'frame')
+                    f.box(x,.075,z-.789,.925,.19,.059,'room_flash')
+            f.box(d*.327,.049,i*pitch+.26,1.83,.104,.52,'steel')
+    else:
+        x=-d*.37
+        f.box(x,.029,h*.5,3.54,.28,h,'glass_dark')
+        f.grid(x,.186,h*.5,3.54,h,3,floors,'silver')
+        if f.lod<2:
+            for i in range(floors):
+                f.box(x,.197,i*pitch+.162,3.54,.073,.324,'frame')
+                if i>0 and i%3==1:
+                    f.sheet(x+1.18,.256,(i+.844)*pitch,1.104,pitch*.252,'glass',.192)
+                    f.box(x+1.18,.45,(i+.718)*pitch,1.153,.056,.063,'frame')
+
+
+def _tower_lights(f,x,z,width,height,rng):
+    """Projecting corner units, screened vents and fixed return panes."""
+    depth=rng.choice((-.116,-.116,-.072))
+    f.sheet(x,-.217,z,width,height,'cdtuf_shadow')
+    for side in (-1,1):
+        u=x+side*width*.25
+        shade=rng.random()
+        if shade<.39:
+            drop=height*rng.uniform(.18,.89)
+            f.sheet(u,-.189,z+(height-drop)*.5,width*.48,drop,
+                    rng.choice(('room_shade0','room_shade1','room_shade2')))
+        top=height*.263
+        f.sheet(u,depth,z-top*.5,width*.5,height-top,rooms.glass(rng.choice((1,2,3))))
+        open_by=rng.uniform(.119,.282) if rng.random()<.155 else 0.
+        f.sheet(u,depth,z+(height-top)*.5,width*.5,top,rooms.glass(rng.choice((1,2,3))),open_by)
+        if open_by:
+            f.box(u,depth+open_by,z+height*.5-top,width*.5,.06,.053,'frame')
+    f.box(x,depth+.031,z,.054,.088,height,'frame')
+    f.box(x,depth+.027,z+height*.237,width,.085,.058,'frame')
+    f.box(x,.049,z-height*.5,width+.065,.315,.083,'room_flash')
+
+
 def _tower(b,w,d,h,floors,seed,entrance):
     """Residential slabs. Two projecting stairs or one bronze crown."""
+    _weathered_render(b)
     high = floors>=14
     pitch = h/floors
     b.box((0,0,h*.5),(w-.46,d-.46,h),'cdtuf_ceiling')
     for k,f in enumerate(_sides(b,w,d)):
         rng = Random(f'{seed}-{k}')
         if k%2:
-            f.box(0,-.112,h/2,d,.264,h,'cdtuf_panel')
-            if high:
-                f.box(d*.327,-.036,h/2,1.81,.22,h,'glass_dark')
-                for i in range(floors):
-                    for s in (-1,1):
-                        x = -.128*d+s*.624
-                        f.sheet(x,.031,(i+.57)*pitch,.827,1.54,'glass_dark')
-                        if b.lod<2:
-                            f.box(x,.094,(i+.57)*pitch,.059,.139,1.58,'frame')
-                    f.box(d*.327,.049,i*pitch+.26,1.83,.104,.52,'steel')
-            else:
-                f.box(-d*.37,.029,h*.5,3.54,.28,h,'glass_dark')
-                f.grid(-d*.37,.186,h*.5,3.54,h,3,floors,'silver')
+            _tower_end(f,high,h,pitch,floors)
             continue
         n = max(5,round(w/3.7))
         step = w/n
@@ -1117,15 +1210,21 @@ def _tower(b,w,d,h,floors,seed,entrance):
                 z = (i+.524)*pitch
                 f.box(u-step*.5+.19,-.075,z,.38,.336,pitch-1.07,'plaster')
                 x = u+.19
-                f.sheet(x,-.21,z,step-.36,pitch-1.04,
-                        rng.choice(('glass_dark','glass','glass')))
-                if b.lod<2:
-                    f.box(x,-.092,z,.055,.25,pitch-1.03,'frame')
-                    f.box(x,-.095,z+.48,step-.37,.24,.049,'frame')
-                    if not high and j%4==i%4:
-                        f.box(u+.16,.178,z,step*.72,.54,pitch-.98,'glass')
-                        f.box(u+.16,.16,z-.93,step*.79,.59,.173,'cdtuf_panel')
-                        f.box(u+.16,.456,z,.085,.062,pitch-.99,'silver')
+                if b.lod<2 and not high:
+                    _tower_lights(f,x,z,step-.36,pitch-1.04,rng)
+                    if j in (0,n-1) or (j%4==1 and i%2):
+                        f.box(x,.077,z-.926,step*.88,.67,.131,'cdtuf_panel')
+                        f.box(x,.375,z-.432,step*.81,.047,.866,'glass_room0')
+                        f.box(x,.379,z+.014,step*.84,.082,.054,'silver')
+                        for side in (-1,1):
+                            f.box(x+side*step*.401,.163,z-.431,.064,.531,.889,'silver')
+                else:
+                    f.sheet(x,-.21,z,step-.36,pitch-1.04,
+                            rng.choice(('glass_dark','glass','glass')))
+                    if b.lod<2:
+                        f.box(x,-.092,z,.055,.25,pitch-1.03,'frame')
+                        f.box(x,-.095,z+.48,step-.37,.24,.049,'frame')
+        f.box(0,.072,.284,w,.154,.548,'concrete')
         if high and k==2:
             for s in (-1,1):
                 x = s*w*.197
@@ -1141,10 +1240,54 @@ def _tower(b,w,d,h,floors,seed,entrance):
     _roof(b,w,d,h,None,seed,'apartment')
     if not high:
         for f in _sides(b,w,d):
-            f.box(0,-.078,h+1.11,f.length,.24,2.21,'cdtuf_bronze')
+            if b.lod==2:
+                f.box(0,-.078,h+1.11,f.length,.24,2.21,'cdtuf_bronze')
+            else:
+                for z in (.809,2.148):
+                    f.box(0,.031,h+z,f.length,.178,.102,'cdtuf_bronze')
             for x in _centers(f.length,round(f.length/.61)):
                 f.box(x,.082,h+1.11,.115,.24,2.25,'cdtuf_copper')
             f.box(0,.009,h+2.294,f.length+.154,.56,.17,'plaster')
+
+
+def _office_piers(f, side, h, pitch):
+    """White vertical returns framing Y22's tall dark daylight slots."""
+    n = max(5,round((f.length-1.8)/2.03))
+    span = (f.length-1.72)/n
+    rng = Random(473316+side)
+    # The floor behind a two-storey band has a recessed insulated spandrel.
+    for u in (-1,1):
+        f.box(u*(f.length-.86)*.5,-.117,(h+pitch)*.5,.86,.436,h-pitch,'cdtuf_panel')
+    for j,x in enumerate(_centers(f.length-1.72,n)):
+        for level in range(1,6):
+            z = (level+.5)*pitch
+            a = 0 if level<3 else 1 if level==3 else 2
+            width = span*(.668,.773,.477,.729,.588,.805,.569,.747)[(j+3*a)%8]
+            for sign in (-1,1):
+                f.box(x+sign*(span+width)*.25,-.105,z,(span-width)*.5,
+                      .412,pitch,'cdtuf_panel')
+            if f.lod==2:
+                f.sheet(x,-.22,z,width,pitch,'glass_dark')
+                continue
+            # The very dark insulated return is recessed from the pane.
+            f.sheet(x,-.341,z,width,pitch,'cdtuf_shadow')
+            if rng.random()<.31:
+                drop = pitch*rng.uniform(.148,.74)
+                f.sheet(x,-.312,z+pitch*.5-drop*.5,width-.09,drop,
+                        rng.choice(('room_shade0','room_shade1','room_shade2')))
+            glass = rooms.glass(rng.choice((1,2,2,3,4)))
+            f.sheet(x,-.186,z,width,pitch,glass,rng.uniform(-.009,.009))
+            for sx in (-1,1):
+                f.box(x+sx*(width-.062)*.5,-.141,z,.065,.122,pitch,'frame')
+            f.box(x,-.115,z-pitch*.449,width,.143,pitch*.101,'room_gasket')
+            f.box(x,-.103,z+pitch*.219,width,.114,.052,'frame')
+            if level in (1,3,4):
+                f.box(x,-.055,z-pitch*.5,span,.361,.13,'cdtuf_panel')
+                f.box(x,.128,z-pitch*.5-.061,span,.083,.079,'room_flash')
+            if not f.lod and rng.random()<.175:
+                f.sheet(x,-.049,z+.357*pitch,width-.093,pitch*.261,glass,.167)
+                f.box(x,.122,z+.226*pitch,width,.084,.056,'frame')
+    f.box(0,-.087,h-.121,f.length,.431,.242,'cdtuf_panel')
 
 
 def _office_corner(f,side,h,pitch):
@@ -1172,7 +1315,13 @@ def _office_corner(f,side,h,pitch):
         for i in (1,2):
             f.box(x,.207,pitch*i,width,.077,.252,'room_gasket')
     f.grid(x,.32,high/2,width,high,divisions,5,'frame')
-    f.box(x,.414,high,width+1.11,1.31,.33,'red')
+    # Butt the two red fascia runs at the inside edge of the longer one.
+    # Its outer reach is 1.069 m, well beyond the old 0.555 m end return.
+    if side==0:
+        f.box(x+.257,.414,high,width+1.624,1.31,.33,'red')
+        f.box(f.length*.5+.164,.164,high*.5,.392,.392,high,'frame')
+    else:
+        f.box(x+.398,.414,high,width+.314,1.31,.33,'red')
     f.box(x+width*(.5 if side==1 else -.5),.414,high/2,.33,1.31,
           high,'red')
     if side==1:
@@ -1180,7 +1329,15 @@ def _office_corner(f,side,h,pitch):
         x = f.length*.5-width*.5-.26
         high = pitch*2.01
         z = h-high*.5
-        f.box(x,.132,z,width,.44,high,'glass_dark')
+        if f.lod==2:
+            f.box(x,.132,z,width,.44,high,'glass_dark')
+        else:
+            for i in range(15):
+                for k in (-1,1):
+                    f.sheet(x+width*((i+.5)/15-.5),.342,z+k*.25*high,
+                            width/15,.5*high,'yb_cornercoat'+str(rng.choice((1,2,2))),
+                            rng.uniform(-.012,.012))
+            f.box(x,.397,z,width,.096,.223,'frame')
         for s in (-1,1):
             f.box(x,.53,z+s*high*.5,width+.76,1.67,.35,'red')
         for i,u in enumerate(_centers(width,15)):

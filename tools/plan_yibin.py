@@ -549,6 +549,40 @@ for i in range(111):
 delta=prep(geo(foot_finish.union(road_finish).difference(street.union(walkway)).buffer(.05)))
 plan['props']=[p for p in plan['props'] if p[0] not in
     ('camphor','sapling','ginkgo','hedge','plum','shrub','bamboo') or not delta.contains(Point(*p[1:3]))]
+# The Y22 overflight resolves a swathe of crown-height planting on the
+# shoulders of the library, behind the lake-facing dorms and on the outside
+# of the turning lane. Keep the lawn on the main axis and sightlines clear.
+green=site.difference(union([water.buffer(1.95),foot_finish.buffer(.75),
+    footprint.buffer(2.3),sport.buffer(1.55),road_finish.buffer(1.7),
+    rect(0,-144,96,251),activity_cut.buffer(9)]))
+garden=prep(green)
+overstorey=prep(green.buffer(-1.2))
+near_promenade=prep(foot_finish.buffer(11.9))
+rng.seed(410821)
+anchors=sh.points([(prop0[1],prop0[2]) for prop0 in plan['props'] if prop0[0] in
+    ('camphor','willow','ginkgo','sapling','topiary','plum','bamboo')])
+groves=prep(loc(union(sh.buffer(anchors,3.15,quad_segs=3))))
+newtrees=[]
+for i in range(4700):
+    x,y=rng.uniform(-212,211),rng.uniform(-232,325)
+    p=Point(x,y)
+    if not garden.contains(p) or not near_promenade.contains(p):continue
+    focus=-172<x<19 and 0<y<216 or 16<y<205 and 75<x<170
+    if rng.random()>(.91 if focus else .26):continue
+    if overstorey.contains(p) and not groves.contains(p) and not any(hypot(x-u,y-v)<4.15 for u,v in newtrees):
+        kind=rng.choice(('camphor','camphor','ginkgo','sapling','plum'))
+        prop(kind,x,y,rng.randrange(360),rng.uniform(.91,1.56),0.,1)
+        newtrees.append((x,y))
+    if not focus and rng.random()>.36:continue
+    angle=rng.uniform(0,tau)
+    group=rng.choice(('shrub','shrub','topiary','shrub','bamboo'))
+    for h in range(rng.randint(3,7)):
+        u=x+1.25*h*cos(angle)+rng.gauss(0,.44)
+        v=y+1.25*h*sin(angle)+rng.gauss(0,.44)
+        if garden.contains(Point(u,v)):
+            prop(group if h==0 else 'shrub',u,v,rng.randrange(360),
+                 rng.uniform(.68,1.42) if h==0 else rng.uniform(.59,1.09),-.005,1)
+print('Y22 groves',len(newtrees))
 (DATA/'site.json').write_text(json.dumps(plan,ensure_ascii=False,separators=(',',':'))+'\n')
 print(len(B),'architecture',len(plan['props']),'instances',Counter(o[0] for o in plan['props']))
 print('terrain',len(plan['surfaces']),'layers,',sum(len(s['f']) for s in plan['surfaces']),'surface triangles')

@@ -124,7 +124,7 @@ def optics(scene):
     def slot(s,key):return next(t for t in s if t.identifier==key)
     link(density,slot(scatter.inputs,'Factor_Float'))
     link(render.outputs['Image'],slot(scatter.inputs,'A_Color'))
-    link((.57,.70,.87,1.),slot(scatter.inputs,'B_Color'))
+    link((.405,.575,.87,1.),slot(scatter.inputs,'B_Color'))
     sat=node('CompositorNodeHueSat','日光色彩',101,272)
     link(slot(scatter.outputs,'Result_Color'),sat.inputs['Image'])
     sat.inputs['Saturation'].default_value=1.02
@@ -288,7 +288,7 @@ def reflected_air(m):
     k=g.op('MULTIPLY',k,.27,-45,-1580)
     k=g.op('MULTIPLY',k,ray.outputs['Is Glossy Ray'],182,-1580)
     emit=g.node('Emission',371,-810,'远山散射')
-    g.set(emit.inputs[0],(.57,.70,.87,1.))
+    g.set(emit.inputs[0],(.405,.575,.87,1.))
     out=next(n for n in tree.nodes if n.type=='OUTPUT_MATERIAL')
     mix=g.node('MixShader',680,132,'玻璃与湖面反射的山色')
     mix.name='YB reflected mountain air'
