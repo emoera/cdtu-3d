@@ -12,6 +12,8 @@ from mathutils.bvhtree import BVHTree
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'src'))
+sys.path.insert(0,str(ROOT/'tools'))
+from verify_yibin_theatre_view import T181
 import campuskit
 import yibin_theatre as hall
 
@@ -43,7 +45,36 @@ def check(lod):
           'unique triangles',sum(len(o.data.loop_triangles) for o in objects),'placed triangles',probes,'floor probes',flush=True)
     return sc
 
+def optics(scene):
+    """Physical lights feed the glare threshold. No screen-space placement."""
+    if not hasattr(scene,'compositing_node_group'):
+        return
+    tree=bpy.data.node_groups.new('礼堂 · 光圈与溢光','CompositorNodeTree')
+    scene.compositing_node_group=tree
+    tree.interface.new_socket(name='Image',in_out='OUTPUT',socket_type='NodeSocketColor')
+    prev=tree.nodes.new('CompositorNodeRLayers')
+    for i,(kind,brightness,threshold) in enumerate((('Streaks',.022,13.),('Fog Glow',.112,2.2))):
+        node=tree.nodes.new('CompositorNodeGlare')
+        node.location=(300*(i+1),0.)
+        node.inputs['Type'].default_value=kind
+        node.inputs['Quality'].default_value='High'
+        node.inputs['Threshold'].default_value=threshold
+        node.inputs['Strength'].default_value=brightness
+        node.inputs['Size'].default_value=.165
+        if i==0:
+            for name,value in (('Streaks',10),('Streaks Angle',.146),('Iterations',2),
+                               ('Color Modulation',.018),('Fade',.905)):
+                node.inputs[name].default_value=value
+        tree.links.new(prev.outputs[0],node.inputs[0])
+        prev=node
+    out=tree.nodes.new('NodeGroupOutput')
+    out.location=(920,0)
+    tree.links.new(prev.outputs[0],out.inputs[0])
+    scene.render.use_compositing=True
+
+
 def cameras(sc,args):
+    optics(sc)
     sc.world=bpy.data.worlds.new('室内')
     sc.world.color=(.03,.03,.03)
     sc.render.engine='CYCLES'
@@ -52,7 +83,7 @@ def cameras(sc,args):
     sc.cycles.max_bounces=6
     sc.cycles.diffuse_bounces=4
     sc.render.resolution_x=args.width
-    sc.render.resolution_y=int(args.width*.664)
+    sc.render.resolution_y=round(args.width*1133/1700)
     sc.render.resolution_percentage=100
     sc.render.threads_mode='FIXED'
     sc.render.threads=args.threads
@@ -61,10 +92,14 @@ def cameras(sc,args):
     sc.view_settings.exposure=args.exposure
     sc.render.image_settings.file_format='PNG'
     for name,eye,target,lens in (
-        ('seating',(-9.61,-2.024,6.087),(-2.9,18.1,6.32),19.2),
+        ('seating',*T181[:3]),
         ('stage',(-5.55,-1.89,4.71),(10.5,5.71,5.52),18.)):
+        if args.angle and args.angle!=name:
+            continue
         cam=bpy.data.cameras.new(name)
         cam.lens=lens
+        if name=='seating':
+            cam.shift_x,cam.shift_y=T181[3:]
         obj=bpy.data.objects.new(name,cam)
         sc.collection.objects.link(obj)
         obj.location=eye
@@ -85,6 +120,7 @@ if __name__=='__main__':
     parser.add_argument('--width',type=int,default=1224)
     parser.add_argument('--exposure',type=float,default=0.)
     parser.add_argument('--threads',type=int,default=2)
+    parser.add_argument('--angle',choices=('seating','stage'))
     parser.add_argument('--lod',choices=(0,1,2),type=int)
     args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
     args.out=args.out.resolve()

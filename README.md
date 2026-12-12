@@ -6,6 +6,8 @@
 
 [西南实训楼漫游](https://emoera.github.io/cdtu-3d/web/?view=12) · [按图纸重建前后](https://emoera.github.io/cdtu-3d/compare/#training) · [公开图纸与校准方法](docs/yibin/training.md) · [采购资料如何区分校区](docs/yibin/fitout-sources.md)
 
+[走进学生活动中心大礼堂](https://emoera.github.io/cdtu-3d/web/?view=13) · [礼堂内景与座位量算](docs/yibin/theatre.md) · [博翠湖北岸木台](docs/yibin/north-terrace.md)
+
 ## 一起把校园建起来
 
 **[投一张校园照片](https://github.com/emoera/cdtu-3d/issues/new?template=campus-photo.yml)** · **[看建模教程和提示词](docs/contribute.md)** · **[加入 QQ 群](https://qm.qq.com/q/Zzxkl1IiwC)**
