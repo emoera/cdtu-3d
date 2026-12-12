@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 import campuskit
 import yibin_facades
+import yibin_training_site as training
 
 
 def check_rooms(mesh, details, bvh):
@@ -162,7 +163,17 @@ def check_geometry(obj, details, lod):
 def main():
     plan = json.loads((ROOT / 'data/yibin/site.json').read_text(encoding='utf-8'))
     campuskit.base_palette()
-    landmarks = {'library', 'gate', 'emblem'}
+    # The four Y48 wings have dedicated opening, stair and span tests
+    # (verify_yibin_training.py and verify_yibin_training_hall.py).
+    specialised = [row for row in plan['buildings'] if row['kind'] == 'training']
+    assert len(specialised) == len(training.WINGS)
+    assert {p['id'] for p in specialised} == set(training.WINGS)
+    for p in specialised:
+        x, y, width, depth, height, floors = training.WINGS[p['id']]
+        assert math.dist(p['pose'][:2], training.world(x, y)) < .001
+        assert abs(p['pose'][2] - training.YAW) < .001
+        assert p['size'] == [width, depth, height] and p['floors'] == floors
+    landmarks = {'library', 'gate', 'emblem', 'training'}
     totals = []
     for lod in range(3):
         triangles = count = courts = probes = deep = 0
@@ -187,6 +198,7 @@ def main():
                 mesh = obj.data
                 bpy.data.objects.remove(obj, do_unlink=True)
                 bpy.data.meshes.remove(mesh)
+        assert count == len(plan['buildings']) - len(specialised) - 3
         if probes:
             print(f'LOD {lod} has >3 m clear depth on {deep} of {probes} facade probes')
         totals.append(triangles)

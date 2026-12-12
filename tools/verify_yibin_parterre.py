@@ -118,10 +118,15 @@ def check():
                 height, cover = entrance(origin)
             else:
                 surface = tops[ground.ray_cast(origin, DOWN)[2]]
-                # Ignore the inclined tree braces overhead. Cast through
-                # the soil and coping alone, down to the site substrate.
+                # Keep the high ray so that a raised kerb or slab still fails.
+                # An inclined brace can cross the ray well above the crown's
+                # root. Only in that case probe the entire 4 cm root zone
+                # again. A brace inside the zone still fails the same test.
                 origin.z = q.z + .34
                 height, cover = max((surface['z'], surface['mat']), *(bed(origin) for bed in beds))
+                if cover == 'yb_stake' and height - q.z > .04:
+                    origin.z = q.z + .04
+                    height, cover = max((surface['z'], surface['mat']), *(bed(origin) for bed in beds))
             assert cover in {'grass', 'soil'} and 0. < height-q.z < .04, (
                 obj.name, local @ q, cover, height, q.z)
         checked[kind] += 1
