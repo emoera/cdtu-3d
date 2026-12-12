@@ -16,8 +16,12 @@ h2{font:650 clamp(21px,2vw,29px)/1.45 var(--serif);margin-top:.22em}
 .samples{flex-wrap:wrap;justify-content:space-between;gap:0 12px;margin:0 0 18px;border-bottom:1px solid var(--line)}
 .samples a{padding:7px 0 10px;border-bottom:3px solid transparent}
 .samples a[aria-current]{color:var(--accent);border-color:currentColor;font-weight:650}
+.compact figure{margin-inline:auto}
+#angles:not([hidden]){display:flex;justify-content:center;gap:10px;margin-bottom:12px;font-size:14px}
+#angles button{padding:8px 18px;border:1px solid var(--line);border-radius:3px}
+#angles button[aria-pressed="true"]{color:var(--accent);border-color:currentColor;font-weight:650}
 .frame{--cut:45%;position:relative;isolation:isolate;overflow:hidden;background:#e5e6de}
-.frame img,.frame input{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;user-select:none}
+.frame img,.frame input{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;user-select:none}
 .frame #after{position:relative;height:auto}
 .frame #before{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
 .divider{position:absolute;left:clamp(1px,var(--cut),calc(100% - 1px));top:0;bottom:0;width:2px;transform:translateX(-1px);background:#fff;box-shadow:0 0 4px #0006}
@@ -32,11 +36,18 @@ button{border:0;padding:9px 0;background:none;font:inherit;color:var(--ink);curs
 .actions a,aside a{border-bottom:1px solid var(--accent);color:var(--accent);white-space:nowrap}
 aside{border-top:1px solid var(--line);gap:22px;justify-content:space-between;padding:26px 0}
 aside h2{font-size:21px}
-@media(max-width:870px){.samples{display:grid;grid-template-columns:repeat(3,1fr);text-align:center}}
+@media(min-width:900px){
+ .compact{display:grid;grid-template-columns:54% 1fr;gap:5%;align-items:start}
+ .compact figure{width:100%}
+ .compact .read{display:block;border:0;padding-top:12px}
+ .compact .read h2{margin-bottom:16px}
+ .compact .actions{column-gap:20px}
+}
+@media(max-width:1040px){.samples{display:grid;grid-template-columns:repeat(6,1fr);text-align:center}}
 @media(max-width:700px){
  header{padding-block:12px}.brand{font-size:16px;gap:7px}.brand img{width:34px;height:34px}.brand small{font-size:6px}
  nav{font-size:13px;gap:15px}nav a:nth-child(2){display:none}
- .samples{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;font-size:14px;gap:0;margin-bottom:12px}
+ .samples{grid-template-columns:repeat(3,1fr);font-size:14px;gap:0;margin-bottom:12px}
  .read,aside{display:block}.read{padding:19px 0 26px}.read h2{margin-bottom:12px}
  .frame input{height:100%}
  .actions{font-size:14px;justify-content:space-between;gap:3px}

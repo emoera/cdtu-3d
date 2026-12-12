@@ -5,25 +5,34 @@ from urllib.parse import parse_qs, urljoin, urlsplit
 from pathlib import Path
 
 def check_comparisons(tab, site, capture):
-    """Switch all studies, including the two layouts with date-specific labels."""
+    """Switch all studies and check the paired images at each camera angle."""
+    def check_pair(label):
+        tab.wait_for_function("""() => ['#before','#after'].every(selector => {
+          const img = document.querySelector(selector);
+          return img.complete && img.naturalWidth > 0;
+        })""")
+        assert tab.evaluate('document.documentElement.scrollWidth <= innerWidth'), label
+        before = tab.locator('#before').bounding_box()
+        after = tab.locator('#after').bounding_box()
+        assert max(abs(before[k]-after[k]) for k in ('x','y','width','height')) < 1, label
+        assert tab.locator('.frame img').evaluate_all("""imgs => imgs.every(img => {
+          const rect = img.getBoundingClientRect();
+          return Math.abs(rect.width * img.naturalHeight / img.naturalWidth - rect.height) < 1;
+        })"""), label
+
     tab.goto(urljoin(site, 'compare/#court'))
     links = tab.locator('.samples a')
-    keys = ['lake', 'glass', 'cogs', 'plaza', 'training', 'roof', 'gym', 'court', 'bench']
-    jumps = dict(training=12, roof=7, gym=14, court=14)
+    keys = ['lake', 'glass', 'cogs', 'plaza', 'training', 'roof', 'gym', 'court', 'bench',
+            'skylight', 'dorm', 'door']
+    jumps = dict(training=12, roof=7, gym=14, court=14, skylight=11, door=14)
     assert links.count() == len(keys)
     assert tab.locator('.samples [aria-current]').get_attribute('href') == '#court'
     for key in keys[7:] + keys[:7]:
         tab.locator(f'.samples a[href="#{key}"]').click()
         tab.locator(f'.samples a[href="#{key}"][aria-current]').wait_for()
-        tab.wait_for_function("""() => ['#before','#after'].every(selector => {
-          const img = document.querySelector(selector);
-          return img.complete && img.naturalWidth > 0;
-        })""")
-        assert tab.evaluate('document.documentElement.scrollWidth <= innerWidth'), key
-        before = tab.locator('#before').bounding_box()
-        after = tab.locator('#after').bounding_box()
-        assert max(abs(before[k]-after[k]) for k in ('x','y','width','height')) < 1
-        assert tab.locator('#station').inner_text().startswith(f'{keys.index(key)+1:02d} / 09')
+        check_pair(key)
+        assert tab.locator('#station').inner_text().startswith(f'{keys.index(key)+1:02d} / {len(keys):02d}')
+        assert tab.locator('#angles').is_visible() == (key == 'dorm')
         jump = tab.locator('#jump')
         assert jump.is_visible() == (key in jumps)
         if key in jumps:
@@ -32,10 +41,18 @@ def check_comparisons(tab, site, capture):
             assert jump.get_attribute('href') is None
         slider = tab.locator('input[type=range]')
         assert slider.input_value() == '45'
-        expected = '两场复核' if key == 'court' else '修订后'
+        expected = {'court': '两场复核', 'dorm': '二次试拍'}.get(key, '修订后')
         assert expected in slider.get_attribute('aria-valuetext')
-        if key in ('gym','court','bench'):
+        if key in ('gym','court','bench','skylight','dorm','door'):
             capture('compare-' + key)
+        if key == 'dorm':
+            for angle in ('aisle', 'desk', 'wash'):
+                if angle != 'aisle':
+                    tab.locator(f'#angles [value="{angle}"]').click()
+                assert tab.locator('#angles [aria-pressed="true"]').get_attribute('value') == angle
+                check_pair(angle)
+                for side in ('before', 'after'):
+                    assert tab.locator('#'+side).get_attribute('src') == f'dorm-{angle}-{side}.webp'
         for cut in ('100','0'):
             tab.locator(f'button[data-show="{cut}"]').click()
             assert slider.input_value() == cut
