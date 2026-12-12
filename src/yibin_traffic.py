@@ -28,7 +28,7 @@ def _sample(t, stations, path):
 class Lane:
     """Positive offset is right of travel. Smooth bends before computing length."""
 
-    def __init__(self, path, offset, turn=None):
+    def __init__(self, path, offset, turn=None, crossings=()):
         axis = np.array(path, float)
         tangent = np.diff(axis, axis=0)
         tangent /= _dist(tangent)[:, None]
@@ -56,9 +56,9 @@ class Lane:
                 28.0,
             )
             if _dist(a - b) > 0.78 and a[0] * b[1] - b[0] * a[1] < 0:
-                span = min(span, 3.27)
+                span = min(span, 4.4)
             if turn == i:
-                span = 5.3
+                span = 6.2
             elif turn is not None and abs(turn - i) == 1:
                 span = min(1.6, span)
             u = p - span * tangent[i - 1]
@@ -71,19 +71,38 @@ class Lane:
         self.length = self.stations[-1]
         self.turn = self.stations[1 + (turn - 1) * 81 + 40] if turn is not None else None
 
+        # Look ahead to tight corners on the ring road as well as the two
+        # feeder turns. Derive a lateral-acceleration limit from local curvature.
+        self.arc = np.linspace(0, self.length, int(self.length * 4) + 1)
+        ds = self.arc[1]
+        xy = _sample(self.arc, self.stations, self.points)
+        tangent = np.gradient(xy, ds, axis=0)
+        k = _dist(np.gradient(tangent, ds, axis=0))
+        self.limit = np.sqrt(1.65 / np.maximum(k, 1.0e-6))
+        self.crossings = crossings
+
     def trip(self, seconds, start, speed):
-        t = start + seconds * speed if self.turn is None else None
-        if self.turn is not None:
-            # Signed start is relative to the junction. Travel time, integrated
-            # along the lane, preserves following distances through the bend.
-            s = np.linspace(0, self.length, int(self.length * 3))
+        s = self.arc
+        if self.turn is None:
+            v = np.full_like(s, speed)
+        else:
+            start += self.turn
             approach, departure = speed
-            corner = 3.8
-            v = np.interp(s - self.turn, [-39, -7, 7, 39], [approach, corner, corner, departure])
-            elapsed = np.r_[0.0, (2 * np.diff(s) / (v[:-1] + v[1:])).cumsum()]
-            times = seconds + np.interp(self.turn + start, s, elapsed)
-            assert times[-1] < elapsed[-1], (start, speed, self.length - self.turn)
-            t = np.interp(times, elapsed, s)
+            v = np.interp(s - self.turn, [-42, -6, 6, 41], [approach, 3.05, 3.05, departure])
+        # Ease off through the gate crossing and the junction to the west.
+        # Negative stations measure back from the end of the opposite lane.
+        for crossing in self.crossings:
+            station = crossing if crossing > 0 else self.length + crossing
+            distance = np.clip((s - station) / 78, -1, 1)
+            v *= 1 - 0.23 * np.cos(distance * pi / 2) ** 2
+        # Bound acceleration in both directions using v² = u² + 2 a ds.
+        # Integrate the travel time along this lane once for each driver.
+        v2 = np.minimum(v, self.limit) ** 2
+        v2 = np.minimum.accumulate((v2 + 2 * 1.35 * s)[::-1])[::-1] - 2 * 1.35 * s
+        v = np.sqrt(np.minimum.accumulate(v2 - 2 * 1.08 * s) + 2 * 1.08 * s)
+        elapsed = np.r_[0.0, (2 * np.diff(s) / (v[:-1] + v[1:])).cumsum()]
+        times = seconds + np.interp(start, s, elapsed)
+        t = np.interp(times, elapsed, s)
         assert t[0] > 3 and t[-1] < self.length - 3, (t[0], t[-1], self.length)
         xy = _sample(t, self.stations, self.points)
         direct = _sample(t + 1.15, self.stations, self.points) - _sample(
@@ -95,6 +114,11 @@ class Lane:
 
 
 def _routes(seconds):
+    """World-space motion independent of Blender and vehicle meshes."""
+    return [(way, trip) for way, trip, _ in _journeys(seconds)]
+
+
+def _journeys(seconds):
     data = Path(__file__).resolve().parents[1] / "data/yibin/survey"
     roads = {k: p for k, _, _, p in _model()["axes"]}
     for fn in ("campus_m.geojson", "context_m.geojson"):
@@ -103,11 +127,14 @@ def _routes(seconds):
                 roads.setdefault(f["properties"]["osm_id"], f["geometry"]["coordinates"])
     trips = []
 
-    def flow(label, path, offset, speed, starts, turn=None):
-        lane = Lane(path, offset, turn)
-        for s in starts:
+    def flow(label, path, offset, drivers, turn=None, crossings=()):
+        lane = Lane(path, offset, turn, crossings)
+        for s, speed, model in drivers:
             start = lane.length + s if turn is None and s < 0 else s
-            trips.append((label, lane.trip(seconds, start, speed)))
+            trips.append((label, lane.trip(seconds, start, speed), model))
+
+    def existing(label, path, offset, speed, starts):
+        flow(label, path, offset, [(s, speed, None) for s in starts])
 
     # The ring road is interrupted by the gate plaza. Split it on the two
     # sides of that plaza, and keep the footbridge free of motor traffic.
@@ -123,44 +150,154 @@ def _routes(seconds):
         (1280204335, 1.37, 2.64, [29, 91], [-261]),
         (1240078036, 1.88, 4.78, [42, 98], [-342, -388]),
     ):
-        flow(key, roads[key], offset, speed, forward)
-        flow(key, roads[key][::-1], offset, speed * 0.95, backward)
+        existing(key, roads[key], offset, speed, forward)
+        existing(key, roads[key][::-1], offset, speed * 0.95, backward)
 
-    # University Road. Long through runs and both feeder roads are continuous.
+    # University Road. Each entry is a start station in metres, free
+    # speed in m/s and vehicle finish. Assign them by lane instead of cycling
+    # the original three sedan prototypes in scene insertion order.
     south, north = roads[723631024], roads[860266822]
     east, west = roads[1237724621], roads[1237724622]
-    flow(723631024, south, -4.05, 12.2, [76, 264, 421, 584, 843, 1102, 1408])
-    flow(723631024, south, 0.0, 10.75, [29, 132, 185, 346, 467, 521, 669, 912, 1036, 1239, 1438])
-    flow(723631024, south, 4.05, 9.2, [83, 231, 313, 479, 660, 901, 1176])
-    flow(860266822, north, 0.0, 7.25, [-678, -754, -894, -986, -1181, -1375, -1616])
-    flow(860266822, north, -4.05, 12.3, [-793, -906, -1109, -1435])
-    flow(860266822, north, 4.05, 8.4, [-815, -953, -1227, -1518])
+
+    def through(key, offset, drivers):
+        crossings = {723631024: (245, 594), 860266822: (-255, -616)}
+        flow(key, roads[key], offset, drivers, crossings=crossings[key])
+
+    through(
+        723631024,
+        -4.05,
+        [
+            (74, 12.9, "藏蓝轿车"),
+            (267, 11.7, "石墨轿车"),
+            (421, 12.1, "银灰轿车"),
+            (584, 13.3, "墨绿越野"),
+            (843, 11.8, "酒红轿车"),
+            (1102, 12.4, "白越野"),
+            (1408, 12.6, "石墨轿车"),
+        ],
+    )
+    through(
+        723631024,
+        0,
+        [
+            (25, 9.5, "珍珠轿车"),
+            (142, 11.1, "红两厢"),
+            (189, 10.9, "钛灰越野"),
+            (339, 9.7, "白两厢"),
+            (472, 10.2, "深蓝越野"),
+            (521, 10.6, "石墨轿车"),
+            (669, 11.2, "银灰轿车"),
+            (912, 9.9, "黑商务"),
+            (1036, 10.5, "珍珠轿车"),
+            (1239, 11.1, "深蓝越野"),
+            (1438, 10.8, "银灰轿车"),
+        ],
+    )
+    through(
+        723631024,
+        4.05,
+        [
+            (99, 8.3, "香槟商务"),
+            (224, 9.1, "墨绿越野"),
+            (311, 8.6, "薄荷微型"),
+            (479, 9.6, "黑商务"),
+            (660, 8.4, "雾银微面"),
+            (901, 9.3, "浅蓝两厢"),
+            (1176, 8.5, "白越野"),
+        ],
+    )
+    through(
+        860266822,
+        0,
+        [
+            (-683, 7.7, "石墨轿车"),
+            (-754, 7.1, "雾银微面"),
+            (-894, 8.3, "深蓝越野"),
+            (-986, 7.6, "珍珠轿车"),
+            (-1181, 7.9, "银灰轿车"),
+            (-1375, 8.6, "墨绿越野"),
+            (-1616, 7.3, "石墨轿车"),
+        ],
+    )
+    through(
+        860266822,
+        -4.05,
+        [
+            (-793, 12.3, "藏蓝轿车"),
+            (-906, 11.8, "白越野"),
+            (-1109, 12.9, "银灰轿车"),
+            (-1435, 11.4, "酒红轿车"),
+        ],
+    )
+    through(
+        860266822,
+        4.05,
+        [
+            (-815, 8.8, "钛灰越野"),
+            (-953, 8.2, "杏色微型"),
+            (-1227, 8.9, "黑商务"),
+            (-1518, 8.5, "银灰轿车"),
+        ],
+    )
     # Right from the sports-field road to University Road. At the opposite
     # corner traffic turns right to the east. The two streams do not cross.
     flow(
         1237724621,
         east[:7] + south,
         [1.72] * 7 + [3.78] * (len(south) - 1),
-        (6.9, 9.2),
-        [-83, -149, -277, -395, -461, -564],
-        7,
+        [
+            (-83, (7.3, 9.2), "浅蓝两厢"),
+            (-149, (6.4, 8.7), "黑商务"),
+            (-277, (7.1, 9.6), "白越野"),
+            (-395, (6.9, 8.8), "钛灰越野"),
+            (-461, (6.1, 8.5), "雾银微面"),
+            (-564, (7.3, 9.1), "石墨轿车"),
+        ],
+        turn=7,
+        crossings=(873,),
     )
     flow(
         860266822,
         north[:-1] + east[-1:],
         [3.78] * (len(north) - 2) + [1.72],
-        (8.4, 3.35),
-        [-141, -213, -294, -412, -527, -611, -703],
-        len(north) - 2,
+        [
+            (-130, (8.9, 3.75), "墨绿越野"),
+            (-209, (8.1, 3.45), "珍珠轿车"),
+            (-313, (8.7, 3.90), "酒红轿车"),
+            (-416, (8.2, 3.55), "白越野"),
+            (-540, (9.2, 3.65), "深蓝越野"),
+            (-612, (8.5, 3.85), "香槟商务"),
+            (-705, (8.7, 3.45), "石墨轿车"),
+        ],
+        turn=len(north) - 2,
+        crossings=(2066, 1704),
     )
     # Keep through traffic out of the construction cul-de-sac. The median
     # break is currently paved over in the model, so there is no left turn.
-    flow(860266822, north, 0.0, 7.25, [-452, -508, -592])
-    flow(1237724622, west, 1.9, 6.62, [19, 84, 151, 210])
+    through(
+        860266822,
+        0,
+        [
+            (-452, 7.25, "藏蓝轿车"),
+            (-508, 7.65, "浅蓝两厢"),
+            (-592, 7.35, "石墨轿车"),
+        ],
+    )
+    flow(
+        1237724622,
+        west,
+        1.9,
+        [
+            (19, 6.7, "雾银微面"),
+            (93, 6.0, "石墨轿车"),
+            (151, 7.0, "薄荷微型"),
+            (210, 6.4, "珍珠轿车"),
+        ],
+    )
     for k, j in ((1367611957, 1237724597), (1237724612, 1367611955)):
         highway = roads[k][:-1] + roads[j]
-        flow(k, highway, 0.0, 13.8, [91, 336, 504, 707, 870, 1056, 1204])
-        flow(k, highway, 3.94, 11.7, [213, 417, 655, 833, 1133, 1287])
+        existing(k, highway, 0.0, 13.8, [91, 336, 504, 707, 870, 1056, 1204])
+        existing(k, highway, 3.94, 11.7, [213, 417, 655, 833, 1133, 1287])
     return trips
 
 
@@ -202,7 +339,8 @@ def _keyframes(obj, frames, values):
     action = bpy.data.actions.new("宜宾车流 · " + obj.name)
     obj.animation_data_create().action = action
     linear = bpy.types.Keyframe.bl_rna.properties["interpolation"].enum_items["LINEAR"].value
-    for path, i, v in zip(("location",) * 3 + ("rotation_euler",) * 2, (0, 1, 2, 0, 2), values.T):
+    paths = ("location",) * 3 + ("rotation_euler",) * 3
+    for path, i, v in zip(paths, (0, 1, 2, 0, 1, 2), values.T):
         keep = np.r_[True, abs(np.diff(v, 2)) > 1.0e-8, True]
         keys = np.column_stack((frames[keep], v[keep])).astype("f")
         if hasattr(action, "fcurve_ensure_for_datablock"):
@@ -219,6 +357,8 @@ def animate(scene, plan):
     """Bake trips after scene assembly. No handlers, visibility keys or cuts."""
     import bpy
 
+    from yibin_vehicles import FLEET, vehicle_mesh
+
     parked = sum(1 for k, _, _, z, *_ in plan["props"] if k == "car" and z >= 0.13)
     cars = [o for o in scene.objects if o.name.startswith("car · ")]
     moving = [o for o in cars if o.location.z < 0.13 or o.get("traffic_way")]
@@ -229,7 +369,7 @@ def animate(scene, plan):
 
     frames = np.arange(scene.frame_start, scene.frame_end + 1)
     seconds = (frames - frames[0]) * scene.render.fps_base / scene.render.fps
-    routes = _routes(seconds)
+    routes = _journeys(seconds)
     pool = list(moving)
     while len(moving) < len(routes):
         template = pool[(len(moving) * 17) % len(pool)]
@@ -238,22 +378,46 @@ def animate(scene, plan):
         moving.append(o)
     assert len(moving) == len(routes)
     sample = _roadbed()
-    for obj, (way, trip) in zip(moving, routes):
+
+    meshes, soles = {}, {}
+    for obj, (way, trip, model) in zip(moving, routes):
+        axles, track = (1.395, -1.375), 1.58
+        if model:
+            if model not in meshes:
+                meshes[model] = vehicle_mesh(model, obj.users_collection[0])
+            obj.data = meshes[model]
+            obj["traffic_model"] = model
+            car = FLEET[model].body
+            track = car.width - 0.218
+            base = car.wheelbase
+            axles = (base / 2, -base / 2)
+        # Some legacy 18-segment tyres have no vertex exactly at six
+        # o'clock. Use the true tread height of each mesh, including those.
+        if obj.data not in soles:
+            soles[obj.data] = min(v.co.z for v in obj.data.vertices)
         x, y, yaw = trip.T
-        pitch = np.zeros_like(x)
-        z = np.full_like(x, 0.075)
-        # All campus roads are level. Outside, align to the front and rear
-        # tyre contacts instead of jumping the whole chassis at a ramp.
+        pitch, roll = np.zeros_like(x), np.zeros_like(x)
+        z = np.full_like(x, 0.074)
         if way not in (1240078037, 1240078039, 1280204335, 1240078036):
+            # Fit a rigid plane to all four contacts. On a diagonal ramp
+            # one side may rise before the other one.
             dx, dy = np.sin(yaw), -np.cos(yaw)
-            front, rear = [
-                np.fromiter((sample(u, v) for u, v in zip(x + r * dx, y + r * dy)), float)
-                for r in (1.395, -1.375)
-            ]
-            pitch = np.arctan2(rear - front, 2.77)
-            z = (front + rear) * 0.5 + 0.001
+            heights = np.array(
+                [
+                    np.fromiter(map(sample, x + a * dx - r * dy, y + a * dy + r * dx), float)
+                    for a in axles
+                    for r in (-track / 2, track / 2)
+                ]
+            ).reshape(2, 2, -1)
+            front, rear = heights.mean(axis=1)
+            left, right = heights.mean(axis=0)
+            wheelbase = axles[0] - axles[1]
+            pitch = np.arctan2(rear - front, wheelbase)
+            roll = np.arctan2(left - right, track)
+            z = (axles[0] * rear - axles[1] * front) / wheelbase
+        z -= soles[obj.data]
         obj["traffic_way"] = way
-        _keyframes(obj, frames, np.column_stack((x, y, z, pitch, yaw)))
+        _keyframes(obj, frames, np.column_stack((x, y, z, pitch, roll, yaw)))
     scene["Yibin moving cars"] = len(moving)
     scene["Yibin parked cars"] = parked
     scene.frame_set(scene.frame_current)

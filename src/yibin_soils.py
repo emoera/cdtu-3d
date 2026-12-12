@@ -90,10 +90,17 @@ def install(plan):
         variation=g.remap(noise,.29,.69,.34,1.14,-1420,-3900)
         grime=g.op('MULTIPLY',edge,variation,-1140,-3840)
         if name=='grass':
-            medium=g.noise(pos,.065,3.,-1480,-4190,'草皮更新')
-            dry=g.remap(medium,.488,.655,0.,1.,-1200,-4190)
-            growth=g.mix((.79,.85,1.12,1.),(1.08,.895,1.05,1.),dry,-965,-4170)
-            base=g.mix(base,growth,.92,472,1360,mode='MULTIPLY')
+            # Grass is a mosaic of recovering shade lawns, worn and
+            # water-limited patches. Texture scans alone average to a nearly
+            # uniform colour in a drone footprint of 10 to 40 cm per pixel.
+            medium=g.noise(pos,.108,4.7,-1480,-4190,'草皮更新')
+            short=g.noise(pos,1.52,3.15,-1480,-4570,'新旧叶层')
+            drying=g.op('MULTIPLY',medium,short,-1240,-4410)
+            patch=g.remap(drying,.135,.375,.77,1.16,-1010,-4490)
+            dry=g.remap(medium,.448,.659,0.,1.,-1200,-4190)
+            growth=g.mix((.611,.764,.87,1.),(1.21,.93,.93,1.),dry,-965,-4170)
+            varied=g.mix(growth,patch,.94,-724,-4287,mode='MULTIPLY')
+            base=g.mix(base,varied,.93,472,1360,mode='MULTIPLY')
             shade=g.mix((1.,1.,1.,1.),(.31,.46,.38,1.),root,-770,-3720)
             base=g.mix(base,shade,.89,708,1350,mode='MULTIPLY')
             edge_loss=g.op('MULTIPLY',grime,.63,-942,-3890)
@@ -104,6 +111,11 @@ def install(plan):
             # Earth and cut grass have low, broad reflection lobes.
             g.set(p.inputs['Specular IOR Level'],.254)
         else:
+            # Larger road repairs weather differently to individual slabs.
+            # Keep the local scan normal and the cast shadows of the kerbs.
+            age=g.noise(pos,.123,4.48,-1350,-4340,'干湿斑块')
+            value=g.remap(age,.312,.66,.66,1.12,-1071,-4320)
+            base=g.mix(base,value,.683,352,1060,mode='MULTIPLY')
             tone=(.34,.31,.24,1.) if name=='asphalt' else (.38,.427,.33,1.)
             result=g.mix(base,tone,grime,630,1280,'MULTIPLY','雨水携尘')
         g.set(socket,result)

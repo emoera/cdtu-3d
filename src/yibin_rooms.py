@@ -265,7 +265,23 @@ def _table(f,x,y,z,w,full,rng):
 
 def _laminates(b):
     """Lacquered light timber and the powder coat on the prototype classroom fixtures."""
-    b.define('room_steel','#494d51',.291,.414)
+    metal=b.define('room_steel','#44494d',.315,.414)
+    if getattr(metal,'node_tree',None):
+        from lookdev import Graph
+        g=Graph(metal.node_tree)
+        paint=next(n for n in metal.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+        uv=g.node('TexCoord',-1610,-110).outputs['Object']
+        powder=g.noise(uv,154.,2.,-1320,-270,'喷粉颗粒')
+        abrasion=g.noise(uv,12.8,4.,-1320,306,'手汗与擦痕')
+        edge=g.node('NewGeometry',-1070,590,'圆管和棱边').outputs['Normal']
+        top=g.vec('DOT_PRODUCT',edge,(0.,0.,1.),-820,591)
+        fleck=g.remap(abrasion,.55,.723,.0,1.,-886,321)
+        flake=g.op('MULTIPLY',fleck,top,-652,481)
+        color=g.mix(metal.diffuse_color,(.28,.25,.21,1.),flake,-351,456,'MIX','边缘磨亮')
+        rough=g.remap(abrasion,.26,.72,.54,.214,-667,23)
+        g.set(paint.inputs['Base Color'],color)
+        g.set(paint.inputs['Roughness'],rough)
+        g.set(paint.inputs['Normal'],g.bump(powder,.23,.00019,-320,-267))
     b.define('room_latch','#a1a2a0',.218,.72)
     b.define('room_edge','#c58b56',.395)
     b.define('room_reveal','#745541',.505)
@@ -294,14 +310,14 @@ def _laminates(b):
         pattern = _scan(g,'white_oak_veneer_diff_1k.jpg',tex_uv,438)
         wear = _scan(g,'white_oak_veneer_rough_1k.jpg',tex_uv,14,rough=True)
         if pattern is not None and wear is not None:
-            variance = g.remap(pattern,.117,.341,.84,1.19,-665,391)
+            variance = g.remap(pattern,.104,.398,.614,1.358,-665,391)
             gloss = g.remap(wear,.667,.824,.258+i*.018,.411+i*.013,-654,33)
         else:
             grain = g.vec('MULTIPLY',coord,(24.,1.,1.),-1080,223)
             pattern = g.noise(grain,7.2,2.,-933,300,'细纹')
             variance = g.remap(pattern,.18,.79,.94,1.08,-675,382)
             gloss = g.remap(pattern,.18,.79,.267,.409,-653,40)
-        g.set(p.inputs['Base Color'],g.mix(m.diffuse_color,variance,.674,-330,390,'MULTIPLY'))
+        g.set(p.inputs['Base Color'],g.mix(m.diffuse_color,variance,.854,-330,390,'MULTIPLY'))
         g.set(p.inputs['Roughness'],gloss)
         g.set(p.inputs['Normal'],g.bump(pattern,.16,.00012,-388,-144))
         g.set(p.inputs['Coat Weight'],.14-i*.014)
@@ -722,6 +738,27 @@ def _reading_desk(f,x,y,z,w,rng,row,col):
         if rng.random()<.75:
             u = x+rng.uniform(.071,.401)*s
             f.line((u,y+.657,z+.814),(u+.028,y+.657,z+.811),.0014,'room_latch',5)
+    # Concentrate pressure damage on individual corners of the edge
+    # band. The abrasion follows the lip rather than the page surfaces.
+    edge=Random(f'band/{row}/{col}')
+    for _ in range(edge.choice((0,0,1,1,2))):
+        s=edge.choice((-1,1))
+        u=x+s*(w*.5-edge.uniform(.055,.263))
+        for k in range(edge.randint(2,6)):
+            p=u+edge.uniform(-.027,.022)
+            h=z+.749+edge.uniform(-.004,.006)
+            amount=edge.uniform(.006,.032)
+            f.line((p,y+.2116,h),(p+amount,y+.2118,h+edge.uniform(-.003,.002)),
+                   edge.uniform(.0006,.00182),'room_scuff' if k%3 else 'room_edgewear',5)
+    if (row,col) in ((1,1),(3,1),(2,0),(4,2)):
+        # Ballpoint and rubbed-out graphite near the end of a used desk.
+        u=x+w*edge.choice((-.398,.372))
+        base=y+edge.uniform(.035,.11)
+        for k in range(8):
+            t=base+.006*k
+            p=u+.004*k
+            f.line((p,t,z+.75932),(p+.019+edge.uniform(-.01,.019),t+.014,z+.75926),
+                   .0006,'room_pencil',4)
     _in_use(f,x,y,z+.759,row,col)
 
 
@@ -1175,76 +1212,219 @@ def roof_services(faces,h,hole,seed):
                 f.box(x0+.853*k,y0+1.732,h+.073,.812,.86,.052,'cdtuf_soffit')
 
 
-def lake_band(f,x,width,z,step,rng):
-    """Ventilated screen in front of a separate vision unit, not an opaque strip."""
-    hh = .728*step
-    mid = z+step*.558
-    f.box(x,-.137,z+.097*step,width,.408,.196*step,'cdtuf_panel')
-    f.box(x,-.136,z+.96*step,width,.405,.08*step,'cdtuf_panel')
-    f.box(x,.072,z+.058,width,.157,.071,'room_grout')
+def _lake_palette(b):
+    """Powder-coated perforated sheets and deeper solid folded returns."""
+    b.define('lake_trim','#f2b953',.394,.21)
+    b.define('lake_fascia','#394453',.427,.24)
+    plate = b.define('lake_screen','#eab359',.49,.15)
+    if b.lod>=2 or not getattr(plate,'node_tree',None):
+        return
+    p = next((n for n in plate.node_tree.nodes if n.type=='BSDF_PRINCIPLED'),None)
+    if not p or p.inputs['Alpha'].is_linked:
+        return
+    # A diagonal punched grid on a single sheet. The small holes, pitch
+    # and open area are estimates from the close-up, not survey dimensions.
+    from lookdev import Graph
+    g = Graph(plate.node_tree)
+    uv = g.node('TexCoord',-1290,250,'冲孔板米制坐标').outputs['UV']
+    radius = []
     for sign in (-1,1):
-        f.box(x,.021,mid+sign*hh*.5,width,.61,.154,'cdtuf_gasket')
-        f.box(x,.253,mid+sign*(hh*.5-.094),width,.239,.106,'cdtuf_copper')
-        f.box(x,.424,mid+sign*(hh*.5-.064),width,.118,.039,'room_flash')
-    div = max(3,round(width/1.305))
-    pitch = width/div
-    off = rng.randrange(4)
-    for j in range(div):
-        u = x+pitch*((j+.5)-div/2)
-        shade = (j+off)%5 in (0,1) or rng.random()<.098
-        light(f,u,mid,pitch-.043,hh-.05,-.228,rng,curtain=not shade)
-        f.box(u,-.183,mid+hh*.232,pitch,.116,.063,'frame')
-        f.box(u,-.168,mid-hh*.272,pitch,.12,.089,'frame')
-        f.box(u-pitch*.5,.002,mid,.089,.563,hh-.123,'cdtuf_copper')
-        if shade:
-            slats = 8 if not f.lod else 6
-            twist = rng.uniform(.15,.77)
-            colour = rng.choice(('cdtuf_copper','cdtuf_louver','cdtuf_bronze'))
-            for i in range(slats):
-                p = u+pitch*((i+.5)/slats-.5)
-                f.b.box(f.pt(p,.249,mid),(.068,.224,hh-.196),colour,f.a+twist)
+        y = 198+sign*178
+        axis = g.vec('DOT_PRODUCT',uv,(17.,sign*17.,0.),-1086,y)
+        cell = g.op('FRACT',axis,0.,-873,y)
+        delta = g.op('SUBTRACT',cell,.5,-682,y)
+        radius.append(g.op('MULTIPLY',delta,delta,-497,y))
+    d2 = g.op('ADD',*radius,-308,231)
+    g.set(p.inputs['Alpha'],g.remap(d2,.036,.068,0.,1.,-113,238,'错列圆孔'))
+
+
+def _lake_panel(f,u,width,z,height,out):
+    """Single gold perforated panel, held between the folded metal jambs."""
+    f.sheet(u,out,z,width-.042,height,'lake_screen')
+    if not f.lod:
+        for side in (-1,1):
+            f.box(u+side*(width*.5-.041),out+.005,z,.043,.029,height,'lake_trim')
+        f.box(u,out-.038,z-.19*height,width,.052,.037,'lake_trim')
+
+
+def _lake_divisions(width,course,wide):
+    # The straight end view shows narrow white piers interleaved with
+    # windows of two widths and perforated screens, often in pairs.
+    # Keep the same sequence in the sealed web mesh and both film meshes.
+    sizes = {'p':.61,'w':1.08,'W':1.91,'s':1.21,'G':5.42}
+    groups = ('wpwsw','swwps','wpWss','wspws','pwsW','sswsw')
+    count = max(1,round(width/5.42))
+    order = [groups[(i+course)%len(groups)] for i in range(count)]
+    if wide is not None:
+        order[int(count*wide)] = 'G'
+    order = ''.join(order)
+    scale = width/sum(sizes[key] for key in order)
+    for key in order:
+        yield key,sizes[key]*scale
+
+
+def lake_band(f,x,width,z,step,rng,course=0,wide=None):
+    """Dark perimeter reveals around the pale masonry and inset windows."""
+    # Approximately 50 px of clear height per 70 px storey on the north end.
+    hh = .777*step
+    mid = z+step*.552
+    clear = hh-.277
+    f.box(x,-.069,z+.082*step,width,.538,.164*step,'cdtuf_panel')
+    f.box(x,-.069,z+.97*step,width,.538,.06*step,'cdtuf_panel')
+    for sign in (-1,1):
+        f.box(x,-.054,mid+sign*hh*.5,width,.574,.275,'lake_fascia')
+        f.box(x,.113,mid+sign*(clear*.5-.032),width,.39,.077,'lake_trim')
+        f.box(x+sign*(width*.5-.076),-.061,mid,.152,.573,clear,'lake_fascia')
+    a = x-width*.5+.155
+    span = width-.31
+    if f.lod>=2:
+        f.sheet(x,-.267,mid,span,clear,'glass_dark')
+    for key,pitch in _lake_divisions(span,course,wide):
+        u = a+pitch*.5
+        f.box(a,-.002,mid,.065,.641,clear,'lake_trim')
+        a += pitch
+        if key=='p':
+            f.box(u,-.042,mid,pitch-.054,.559,clear,'cdtuf_panel')
+            continue
+        if key=='G':
+            f.sheet(u,-.186,mid,pitch-.033,clear,'glass' if f.lod>=2 else 'glass_room2')
+            f.grid(u,-.122,mid,pitch-.035,clear,5,1,'frame',.069)
+            f.box(u,-.122,mid+clear*.327,pitch,.09,.061,'frame')
+            continue
+        if key=='s':
+            _lake_panel(f,u,pitch,mid,clear,.275)
+        if f.lod>=2:
+            continue
+        if key=='s':
+            f.sheet(u,-.283,mid,pitch-.034,clear,'glass_room2')
+        else:
+            light(f,u,mid,pitch-.035,clear,-.283,rng)
+            f.box(u,-.239,mid+clear*.232,pitch,.116,.064,'frame')
+            f.box(u,-.245,mid-clear*.365,pitch,.121,.074,'frame')
+            if key=='W':
+                f.box(u,-.217,mid,.054,.138,clear,'frame')
+    f.box(a,-.002,mid,.065,.641,clear,'lake_trim')
+
+
+def _lake_base(f,step):
+    """Screen the end arcade only. Keep its existing recessed glazing."""
+    span = f.length/7
+    height = step-.327
+    mid = .097+height*.5
+    f.box(0,-.047,mid+height*.5+.034,f.length,.284,.132,'lake_trim')
+    for i in range(7):
+        x = span*(i-3)
+        for offset in (-.33,.27):
+            pitch = span*.197
+            u = x+offset*span
+            _lake_panel(f,u,pitch,mid,height,-.045)
             for sign in (-1,1):
-                f.box(u,.232,mid+sign*hh*.408,pitch,.082,.051,'cdtuf_bronze')
-        elif j%3==0:
-            f.box(u,-.132,mid,.041,.09,hh-.104,'steel')
+                f.box(u+sign*pitch*.5,-.117,mid,.079,.281,height,'lake_trim')
+            f.box(u,-.098,mid-height*.5,pitch,.248,.077,'lake_trim')
+
+
+def _lake_curtain(f,x,width,bottom,height,rng):
+    """The wider lights at the lake fold and its separate street return."""
+    cols = max(3,round(width/1.29))
+    rows = max(2,round(height/2.))
+    f.grid(x,.143,bottom+height*.5,width,height,cols,rows,'room_guide',.084)
+    for j in range(cols):
+        u = x+width*((j+.5)/cols-.5)
+        tint = 'glass' if f.lod>=2 else glass(rng.choice((0,1,1,2)))
+        f.sheet(u,.066,bottom+height*.5,width/cols,height,tint)
+    for sign in (-1,1):
+        f.box(x+sign*width*.5,.047,bottom+height*.5,.251,.721,height,'cdtuf_panel')
+        f.box(x,.05,bottom+height*(.5+sign*.5),width+.25,.731,.185,'cdtuf_panel')
 
 
 def lakeside(f,side,z0,step,n,seed,exposed=None):
+    """Zhonghong, with one arrangement of openings across all three LODs."""
+    _lake_palette(f.b)
     rng = Random(str(seed)+'lake'+str(side))
     length = f.length
-    tower = side==0 and 45.<length<47.5
-    bay = min(7.86,length*.164)
+    width,depth = (length,2*f.r) if side%2==0 else (2*f.r,length)
+    north = min(width,depth)>30
+    middle = not north and width>44
+    south = not north and not middle
+    tower = north and side==1 and n>=2
+    end = north and side==2 and z0>1
+    street = middle and side==2
+    fascia = [(-length*.5,length*.5)]
+    # The two-storey interruption in the long lake elevation is roughly
+    # three fifths of the way from the south wing to the far corner (Y12/Y20).
+    tower_x = -.157*length
+    bay = length*.207
     for i in range(n):
         z = z0+i*step
-        closed = min(length*.19,7.762)
-        direction = -1 if (i+side)%2==0 else 1
-        center = -direction*closed*.5
-        avail = length-closed
+        left,right = -length*.5,length*.5
+        course = 2*i+side
         if tower and i<2:
-            # The single vertical glazed stair interrupts two courses at the fold.
-            avail = length-bay-.51
-            center = -(bay+.51)*.5
-        else:
-            f.box(direction*avail*.5,-.139,z+step*.5,closed,.388,step,'cdtuf_panel')
-            cladding(f,direction*avail*.5,.064,z+step*.5,closed,step,(seed,i))
-        lake_band(f,center,avail,z,step,rng)
+            for a,c in ((left,tower_x-bay*.5),(tower_x+bay*.5,right)):
+                wide = .94 if i==0 and c==right else None
+                lake_band(f,(a+c)*.5,c-a,z,step,rng,course,wide)
+            continue
+        # At the near end of the south return the only solid corner
+        # visible from across the water is on the left of the second floor.
+        continuous = (tower or (middle and side in (0,2)) or
+                      (north and side==3 and i<2) or
+                      (south and (side==2 or (side==1 and i>0))))
+        if street and not i:
+            # Y22: white reeded wall immediately left of the street glazing.
+            # Keep the arcade and its entrance positions below this band.
+            clear = length*.314
+            solid = length*.214
+            x = right-clear-solid*.5
+            height = z+step-.11
+            f.box(x,-.139,.11+height*.5,solid,.388,height,'cdtuf_panel')
+            for j in range(8):
+                f.box(x+solid*((j+.5)/8-.5),.061,.11+height*.5,.071,.137,height,'room_panel1')
+            _lake_curtain(f,right-clear*.5,clear,z+.007,step-.014,rng)
+            fascia = [(left,x-solid*.5),(x+solid*.5,right)]
+            right -= clear+solid
+        elif not continuous:
+            closed = min(length*.222,9.46)
+            direction = -1 if (i+side)%2==0 else 1
+            if south and side==1:
+                direction = -1
+            center = direction*(length-closed)*.5
+            f.box(center,-.139,z+step*.5,closed,.388,step,'cdtuf_panel')
+            cladding(f,center,.064,z+step*.5,closed,step,(seed,i))
+            if direction<0:
+                left += closed
+            else:
+                right -= closed
+        # Wider unscreened openings are visible in both street views and
+        # on two successive floors over the lake terrace (Y12, Y22).
+        wide = None
+        if north and side==3 and i==1:
+            wide = .307
+        elif middle and side==0 and i>0:
+            wide = .465
+        lake_band(f,(left+right)*.5,right-left,z,step,rng,course,wide)
     if tower:
-        x = (length-bay)*.5-.363
-        f.grid(x,.167,z0+step,bay,step*2,6,6,'room_guide',.106)
-        for j in range(6):
-            u = x+bay*((j+.5)/6-.5)
-            f.sheet(u,.089,z0+step,bay/6,step*2,glass(rng.choice((0,1,1,2))))
-        for sign in (-1,1):
-            f.box(x+sign*bay*.5,.047,z0+step,.446,.834,step*2,'plaster')
-            f.box(x,.05,z0+step*(1+sign),bay+.53,.886,.237,'plaster')
+        _lake_curtain(f,tower_x,bay,z0,2*step,rng)
+    if end:
+        _lake_base(f,z0)
     top = z0+n*step
     # The fascia stops at the roof re-entrant corners of the joined wings.
     for lo,hi in (((-length/2,length/2),) if exposed is None else exposed):
-        f.box((lo+hi)*.5,.116,top+.164,hi-lo,.469,.283,'cdtuf_panel')
-        f.box((lo+hi)*.5,.201,top+.335,hi-lo,.638,.064,'frame')
-    f.box(0,.147,z0-.022,length,.676,.271,'room_flash')
-    f.box(0,.082,z0-.169,length,.433,.069,'room_grout')
-    if side%2==0 and length>27:
+        u = (lo+hi)*.5
+        f.box(u,.016,top+.164,hi-lo,.361,.328,'cdtuf_panel')
+        f.box(u,.039,top+.355,hi-lo,.396,.106,'lake_fascia')
+        if f.lod<2 and hi-lo>.3:
+            # The clear guard above the coping ends at the joined wings.
+            f.box(u,-.091,top+1.112,hi-lo,.048,.041,'room_flash')
+            count = max(1,round((hi-lo)/1.422))
+            for j in range(count):
+                pitch = (hi-lo)/count
+                a = lo+pitch*j
+                f.sheet(a+pitch*.5,-.091,top+.954,pitch-.011,.303,'glass_room0')
+                f.box(a+.015,-.089,top+.95,.029,.036,.339,'room_flash')
+    for lo,hi in fascia:
+        f.box((lo+hi)*.5,.043,z0-.022,hi-lo,.413,.271,'lake_fascia')
+    if f.lod>=2:
+        return
+    if side%2==0 and length>27 and not end:
         for s in (-1,1):
             x = s*length*.305
             # Seats occupy the sheltered zone between the columns and the path.

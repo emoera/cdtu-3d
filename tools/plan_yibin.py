@@ -86,9 +86,9 @@ for i in (1280199188,1280199189):
     x,y,w,d,a=oriented(fs[i]);arch(i,'知行苑 · 北区 '+str(i)[-2:],'dorm',x,y,w,d,24.8,8,a+(180 if i==1280199188 else 0))
 x,y,w,d,a=oriented(fs[1280199191])
 arch(1280199191,'悦彬楼（暂定）','office',x,y,w-1,d-1,24.2,6,a,(16,16),note='原轮廓切角简化')
-arch(1280204331,'仲弘楼 · 湖侧','waterside',-41.6,153.6,46,16.2,16.4,4,66.6,entry=False)
-arch(1280204331,'仲弘楼 · 南端','waterside',-31.7,123,36,15.4,16.4,4,-19.3)
-arch(1280204331,'仲弘楼 · 北院','waterside',-39.4,191.5,41,36.5,16.35,4,23,(13,13))
+arch(1280204331,'仲弘楼 · 湖侧','waterside',-42.754,148.229,44.8,14.5,16.4,4,66.8,entry=False,note='东侧长边与轴线夹角按轮廓拟合，转角分翼简化')
+arch(1280204331,'仲弘楼 · 南端','waterside',-31.825,123.494,36,15.4,16.4,4,19.67,note='南立面长边由西向东递增，东北端凹角近似')
+arch(1280204331,'仲弘楼 · 北院','waterside',-39.818,190.752,42.4,36.5,16.35,4,-23.4,(13,13),note='北立面长边由西向东递减，内庭尺寸推定')
 # Lake-facing glazing parallel to the south-east edge of the activity centre.
 arch(1280204340,'学生活动中心','activity',31,268.5,66.3,42,15,3,22.3,source='设计方三层和局部吊层，标高估计')
 arch(1280204340,'学生活动中心 · 西翼','office',-7.2,291.4,41,26,10,2,-25)
@@ -270,6 +270,21 @@ corner_walk=union([
 ])
 mask18=fs['P18'].buffer(1.51).difference(street.buffer(2.35)).difference(sport.buffer(1.6))
 garden_paths=walkway.difference(mask18).union(corner_walk)
+# Broad apron outside Zhonghong Hall and the two smaller courts flanking
+# the road, traced at the same scale as the revised three-wing footprint.
+# Blend pedestrian paving locally, preserving the terrain under the bridge.
+north_apron=Poly([(-82,190),(-65,226),(-53,225),(-14,209),(-6,200),(-11,187),
+                  (-21,190),(-52,180),(-68,171),(-78,179)]).buffer(2.1)
+prefunction=Poly([(-83,187),(-61,193),(-49,171),(-41,153),(-52,134),
+                  (-62,126),(-68,144),(-82,156),(-87,169)])
+grove_bed=Poly([(-68,169),(-53,162),(-57,145),(-69,150)]).buffer(.9)
+forecourt=union([north_apron,prefunction,
+    curve([(-86,145),(-91,136),(-86,126),(-78,126)],5.9),
+    curve([(-76,157),(-64,132),(-60,106),(-47,106)],4.7),
+    curve([(-18,177),(-22,168),(-28,153),(-21,147)],4.1),
+    curve([(-11,209),(-5,198),(-9,188)],3.23)])
+forecourt=forecourt.buffer(1.71).buffer(-1.71).difference(grove_bed).difference(footprint.buffer(-.04)).difference(water.buffer(.59))
+garden_paths=garden_paths.union(forecourt)
 verge=box(-237,-314,245,-307).union(box(-205,-348,232,-343))
 foot_finish=garden_paths.union(apron).union(verge).difference(road_finish)
 surface('车行路','asphalt',road_finish,.074,-.025)
@@ -569,7 +584,7 @@ for i in range(111):
     if i%3==1:prop('sapling',x,y,rng.randrange(360),rng.uniform(.66,.98),0.,1)
 delta=prep(geo(foot_finish.union(road_finish).difference(street.union(walkway)).buffer(.05)))
 plan['props']=[p for p in plan['props'] if p[0] not in
-    ('camphor','sapling','ginkgo','hedge','plum','shrub','bamboo') or not delta.contains(Point(*p[1:3]))]
+    ('camphor','sapling','ginkgo','hedge','plum','shrub','bamboo','topiary','willow','grass') or not delta.contains(Point(*p[1:3]))]
 # The Y22 overflight resolves a swathe of crown-height planting on the
 # shoulders of the library, behind the lake-facing dorms and on the outside
 # of the turning lane. Keep the lawn on the main axis and sightlines clear.

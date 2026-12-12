@@ -232,11 +232,12 @@ _SHARED_ROOF = {
     ('dorm',22.,25.): {0: ((-11.,10.2),), 1: (), 2: ((-10.2,11.),)},
     ('dorm',76.,25.8): {0: ((-38.,17.671),(37.461,38.))},
     ('dorm',15.5,20.): {0: ((-4.76,7.75),), 2: ((-7.75,4.76),), 3: ()},
-    ('waterside',46.,16.2): {
-        0: ((-17.486,23.),), 1: ((-7.905,.129),),
-        2: ((-14.635,23.),), 3: ((-7.905,3.207),)},
-    ('waterside',36.,15.4): {2: ((-18.,12.732),), 3: ((-2.543,7.505),)},
-    ('waterside',41.,36.5): {0: ((-20.5,-11.749),(-.342,20.5))},
+    # New wing poses from 1280204331. Intersect wall centre lines 104 mm
+    # behind the face with adjacent wings inflated by half a coping width.
+    ('waterside',44.8,14.5): {
+        0: ((-19.496,21.815),), 1: (), 2: ((-21.847,22.4),), 3: ((-7.055,4.13),)},
+    ('waterside',36.,15.4): {2: ((-18.,9.894),(14.195,18.))},
+    ('waterside',42.4,36.5): {0: ((-21.2,6.746),), 1: ((-17.647,18.055),)},
 }
 
 
@@ -554,40 +555,6 @@ def _academic(f, side, kind, z0, step, n, rng, roomed=False):
                             f.sheet(x+t,-.269,z+.139*height,.018,.661*height,'steel')
                     if j%4==0:
                         f.sheet(x-span*.5,.028,z,.017,step,'stone')
-
-
-def _screen_wall(f, side, z0, step, n, rng):
-    """Alternating closed ends and bronze sun screens on Zhonghong's wings."""
-    length = f.length
-    for i in range(n):
-        z = z0+i*step
-        closed = min(length*.217,8.62)
-        direction = -1 if (i+side)%2==0 else 1
-        center = -direction*closed/2
-        avail = length-closed
-        f.box(direction*avail*.5,-.139,z+step*.5,closed,.388,step,'cdtuf_panel')
-        f.box(center,-.137,z+.097*step,avail,.408,.196*step,'cdtuf_panel')
-        f.box(center,-.136,z+.96*step,avail,.405,.08*step,'cdtuf_panel')
-        hh = .727*step
-        zz = z+step*.558
-        f.box(center,-.274,zz,avail,.102,hh,'glass_dark')
-        for s in (-1,1):
-            f.box(center,.021,zz+s*hh*.5,avail,.61,.16,'cdtuf_gasket')
-            f.box(center,.268,zz+s*(hh*.5-.127),avail,.145,.10,'cdtuf_copper')
-        div = max(3,round(avail/1.32))
-        for j,u in enumerate(_centers(avail,div)):
-            x = center+u
-            w = avail/div
-            if j%4==0 or (j%7==0 and rng.random()<.6):
-                f.box(x,.031,zz,w-.047,.526,hh-.22,'cdtuf_bronze')
-                if f.lod<2:
-                    for c in _centers(w-.05, 8 if not f.lod else 4):
-                        f.box(x+c,.312,zz,.045,.052,hh-.26,'cdtuf_copper')
-            else:
-                f.sheet(x,-.206,zz,w-.052,hh-.21,'glass' if j%3==1 else 'glass_dark')
-                if f.lod<2:
-                    f.box(x,-.162,zz+hh*.258,w,.077,.058,'frame')
-            f.box(x-w*.5,.016,zz,.091,.584,hh-.18,'cdtuf_copper')
 
 
 def _ribbon(f, side, kind, z0, pitch, n, rng):
@@ -1004,11 +971,8 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
                 # The road-facing corner lies west of this block in Y22.
                 _office_corner(f,i-2,h,pitch)
         elif kind=='waterside':
-            if roomed:
-                spans = _SHARED_ROOF.get((kind,w,d),{}).get(i)
-                rooms.lakeside(f,i,z0,pitch,n,seed,exposed=spans)
-            else:
-                _screen_wall(f,i,z0,pitch,n,rng)
+            spans = _SHARED_ROOF.get((kind,w,d),{}).get(i)
+            rooms.lakeside(f,i,z0,pitch,n,seed,exposed=spans)
         else:
             _ribbon(f,i,kind,z0,pitch,n,rng)
             if kind=='canteen' and i==0:

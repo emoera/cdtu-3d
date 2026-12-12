@@ -148,6 +148,35 @@ class _Pack:
             skip-=l
         if faces:self.add(vertices,faces,'stitch')
 
+    def teeth(self,path,normal,spacing=.00382):
+        # Interlocking coil links with their root embedded in the tape.
+        # Normal in the tape points across its width, rising out of the
+        # fabric along the cross product with the local tangent.
+        vertices=[]
+        faces=[]
+        carry=.001
+        odd=1
+        for a,b in zip(path,path[1:]):
+            length=(b-a).length
+            if length<.00001:continue
+            tangent=(b-a)/length
+            across=Vector(normal)
+            across=(across-tangent*across.dot(tangent)).normalized()
+            if across.length<.01:continue
+            outward=across.cross(tangent)
+            while carry<length:
+                k=len(vertices)
+                centre=a+carry*tangent+.00066*odd*across
+                for dz in (-.00075,.00077):
+                    for u,v in ((-.0008,-.00132),(.0008,-.00132),(.00069,.00134),(-.00069,.00134)):
+                        vertices.append(centre+tangent*u+across*v+outward*dz)
+                faces.extend(tuple(k+r for r in q) for q in (
+                    (0,1,2,3),(7,6,5,4),(4,5,1,0),(5,6,2,1),(6,7,3,2),(7,4,0,3)))
+                carry+=spacing*.5
+                odd=-odd
+            carry-=length
+        if faces:self.add(vertices,faces,'zip')
+
     def shape(self,u,v,w,part='main'):
         """Map a welded cube to a fabric panel with a compressed footprint.
 
@@ -267,7 +296,7 @@ class _Pack:
                 shift=.058 if part=='main' else .121
                 self.sweep(line(depth+s*shift,.001),'edge',.0021*scale)
                 self.stitch(line(depth+s*shift*1.62,.00054),.0051,.00035)
-            self.sweep(line(depth,.0024),'zip',.00085,sides=5)
+            self.teeth(line(depth,.00263),(0,1,0))
         # Bind the front gusset to the body just inside its seam allowance.
         for side in (-1,1):
             seam=[]
@@ -288,7 +317,7 @@ class _Pack:
                 seam.append(self.shape(u,depth,h)+outward)
                 stitches.append(self.shape(u-side*.038,depth,h)+outward)
             self.sweep(seam,'strap',.00178,sides=6)
-            self.stitch(stitches,.0051,.00032)
+            self.stitch(stitches,.0051,.00043)
         # Front zipper cut into the pouch follows its displacement.
         edge=[]
         for i in range(47):
@@ -297,9 +326,10 @@ class _Pack:
             w=(.293 if self.warm else .366)+.054*sin(3*t+self.phase)+.061*u
             edge.append(self.shape(u,1,w,'pouch'))
         self.sweep(edge,'coil',.0042,.0015,(0,0,1),sides=10)
-        self.sweep([p+Vector((0,.00151,0)) for p in edge],'zip',.00084,sides=6)
+        self.teeth([p+Vector((0,.00198,0)) for p in edge],(0,0,1),.0034)
         self.sweep([p+Vector((0,.001,.0053)) for p in edge],'edge',.00165)
-        self.stitch([p+Vector((0,.0007,.0092)) for p in edge])
+        self.stitch([p+Vector((0,.00092,.0092)) for p in edge],.0057,.00046)
+        self.stitch([p+Vector((0,.001,-.0068)) for p in edge],.0052,.00041)
         self.pull(edge[38 if self.warm else 5],.043,-1 if self.warm else 1)
         if not self.warm:
             # A short binding tape stitched across the lower pocket.

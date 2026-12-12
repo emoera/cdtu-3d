@@ -8,6 +8,7 @@ from pathlib import Path
 from random import Random
 
 import yibin_east_bank as east_bank
+import yibin_lingang as lingang
 
 DATA = Path(__file__).resolve().parents[1] / 'data/yibin/survey/outskirts.json'
 
@@ -88,7 +89,11 @@ def _buildings(b, d, z):
             for (x,y),(u,v) in zip(ccw,ccw[1:]+ccw[:1]):
                 b.face([(x,y,bottom),(u,v,bottom),(u,v,h),(x,y,h)],wall)
         else:
-            precinct.academic(b,ident,kind,ccw,roof,base,bottom,h,n)
+            if ident in lingang.HIPS:
+                lingang.west_wing(b,ident,ccw,roof,base,bottom)
+            else:
+                precinct.academic(b,ident,kind,ccw,roof,base,bottom,h,n)
+                if kind!='link':lingang.roof_detail(b,ident,ccw,h)
 
 
 def _tangent(x,y,a,u,v,h):
@@ -205,6 +210,9 @@ def _fields(b,d):
         mat = {'running':'yo_track','soccer':'yo_field','basketball':'yo_sport'}.get(kind,'yo_turf')
         if sum(x*v-y*u for (x,y),(u,v) in zip(outline,outline[1:]+outline[:1]))<0:
             outline=outline[::-1]
+        if ident in lingang.FIELDS:
+            lingang.field(b,_grade,ident,outline)
+            continue
         b.face([(x,y,_grade(y)+.033) for x,y in outline],mat)
         if kind not in ('running','soccer') or b.lod==2:
             continue
@@ -371,6 +379,7 @@ def build(plan,col,lod):
     b = Kit('宜宾周边 · 外延路网与滨水',col,lod=lod)
     import yibin_precinct_edge as edge
     edge.palette(b)
+    lingang.palette(b)
     _layers(b,d)
     _fields(b,d)
     if lod!=2:
@@ -387,6 +396,9 @@ def build(plan,col,lod):
     b.flush()
     b = Kit('大学路 · 滨水场地与外延道路',col,lod=lod)
     east_bank.build(b,d,_grade,ground,extra)
+    b.flush()
+    b = Kit('邻校 · 临港一期校园与看台',col,lod=lod)
+    lingang.grounds(b,_grade,ground,exclude,extra)
     b.flush()
     _trees(col,lod,d['trees']+extra,ground)
     b = Kit('大学路 · 站台与道路附属物',col,lod=lod)

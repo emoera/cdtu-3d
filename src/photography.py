@@ -61,7 +61,11 @@ def glass(m):
     if corner:trans*=.47
     coords=g.node('NewGeometry',-1600,40,'玻璃位置').outputs['Position']
     slow=g.noise(coords,.37,2.1,-1400,40,'玻璃面轻微波曲')
-    normal=g.bump(slow,.28,.028,-1140,20,'玻璃微扰')
+    if corner:
+        # Large heat-treated panes bow gently within the mullion grid.
+        # Each batch has a different low-iron tint and reflection spread.
+        slow=g.noise(coords,.684,1.18,-1510,-410,'热弯残差')
+    normal=g.bump(slow,.33 if corner else .28,.036 if corner else .028,-1140,20,'玻璃微扰')
     fres=g.node('Fresnel',-880,280,'掠射角反射')
     g.set(fres.inputs['Normal'],normal)
     g.set(fres.inputs['IOR'],1.52)
@@ -72,9 +76,9 @@ def glass(m):
     g.set(gloss.inputs['Color'],(.19+.055*pane,.26+.066*pane,.29+.074*pane,1.))
     g.set(gloss.inputs['Roughness'],.038+.010*pane)
     if corner:
-        g.set(gloss.inputs['Color'],(.51,.68,.76,1.))
-        g.set(gloss.inputs['Roughness'],.033)
-        diffuse.inputs[0].default_value=(.28,.47,.52,1.)
+        g.set(gloss.inputs['Color'],((.407,.587,.646,1.),(.465,.62,.698,1.),(.528,.681,.778,1.))[pane-2])
+        g.set(gloss.inputs['Roughness'],(.046,.034,.028)[pane-2])
+        diffuse.inputs[0].default_value=(.32,.55,.586,1.)
     g.set(gloss.inputs['Normal'],normal)
     mix=g.node('MixShader',-96,40,'中空玻璃')
     g.set(mix.inputs[0],fact)
