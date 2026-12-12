@@ -397,6 +397,7 @@ def apply(scene):
     from yibin_grove import apply as groves
     from yibin_lakeside import apply as lakeside
     from yibin_parterre import apply as parterre
+    from yibin_willow import apply as willows
 
     stock = {}
     counts = {}
@@ -445,6 +446,7 @@ def apply(scene):
         "parterre": parterre(scene),
         "root_collars": dress(avenue),
         "lakeside": lakeside(scene),
+        "willows": willows(scene),
         "instances": counts,
         "unique_meshes": len(stock),
         "triangles": sum(len(m.polygons) for m in stock.values()),
