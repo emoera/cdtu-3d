@@ -54,6 +54,44 @@ def anchors(label):
     return points
 
 
+def check_footpaths(terrain):
+    """Check the physical seam and all mapped bends, including hairpins."""
+    path = bpy.data.objects['山麓 · 林间山径']
+    mesh = path.data
+    points = np.empty((len(mesh.vertices), 3), 'f')
+    mesh.vertices.foreach_get('co', points.ravel())
+    x, y, z = points.astype(float).T
+    faces = np.empty((len(mesh.polygons), 3), 'i')
+    mesh.loops.foreach_get('vertex_index', faces.ravel())
+    # All cells must follow the parent DSM diagonal. Crossing a fold can
+    # lift or bury the tread even if every single vertex has a valid height.
+    base = southwest._sample(terrain, x, y)
+    center = southwest._sample(terrain, x[faces].mean(axis=1), y[faces].mean(axis=1))
+    assert np.max(abs(center - base[faces].mean(axis=1))) < .0001
+    edges = np.empty(len(mesh.loops), 'i')
+    mesh.loops.foreach_get('edge_index', edges)
+    counts = np.bincount(edges, minlength=len(mesh.edges))
+    assert counts.min() == 1 and counts.max() == 2
+    ends = np.empty((len(mesh.edges), 2), 'i')
+    mesh.edges.foreach_get('vertices', ends.ravel())
+    cover = np.min((base - z)[ends[counts == 1]])
+    assert cover > .07, cover
+
+    surface = BVHTree.FromObject(path, bpy.context.evaluated_depsgraph_get())
+    gaps = []
+    for line in outskirts._model()['paths']:
+        p = np.asarray(line)
+        xy = np.linspace(p[:-1], p[1:], 11).reshape(-1, 2)
+        h = southwest._sample(terrain, *xy.T)
+        for (u, v), height in zip(xy, h):
+            hit = surface.ray_cast((u, v, height + 1.), (0., 0., -1.), 2.)[0]
+            assert hit is not None, (u, v)
+            gaps.append(hit.z - height)
+    print('Hill path samples', len(gaps), 'tread above ground (m)', min(gaps), max(gaps),
+          'minimum edge burial (m)', cover)
+    assert min(gaps) > .01 and max(gaps) < .16
+
+
 def check(plan):
     terrain = bpy.data.objects['宜宾 · 远山与地形 GLO-30']
     actual = np.empty((601, 601, 3), 'f')
@@ -63,6 +101,7 @@ def check(plan):
     error = np.max(abs(actual[::3, ::3, 2] - (expected - .112)))
     print('DSM controls', expected.size, 'maximum error (m)', error)
     assert error < .00005
+    check_footpaths(actual[..., 2].astype(float))
 
     valley = anchors('山麓 · 乔木与林缘幼树')
     label = '山林 · 林冠与林缘灌丛'

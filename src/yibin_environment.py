@@ -264,11 +264,14 @@ def _group_planting(plan, *, detailed=False):
 
 
 def surfaces(plan,col,level):
+    import yibin_turning
     plan["props"] = _group_planting(plan, detailed=level<2)
     for k,c in [('kerb','#bbb6ac'),('mountain','#425d39'),('sandstone','#a69b80'),('slate','#787d7e'),('roadpaint','#e1ded4'),('yellowline','#ebbb57')]:
         material(k,c,.86,0)
     for item in plan['surfaces']:
         b=Kit(item['label'],col,lod=level)
+        if level<2 and item['label']=='路缘石':
+            item=yibin_turning.stones(plan,item,b)
         z=item['z'];d=item['bottom']
         v=[(x,y,z) for x,y in item['v']]
         b.mesh(v,item['f'],item['mat'])
@@ -278,7 +281,8 @@ def surfaces(plan,col,level):
                 if i!=j:b.face([(x,y,d),(xx,yy,d),v[j],v[i]],item['mat'])
         b.flush()
     b=Kit('交通标线与拼缝',col,lod=level)
-    for x,y,w,h,a,m,z in plan['markings']:b.box((x,y,z),(w,h,.005),m,radians(a))
+    for x,y,w,h,a,m,z in yibin_turning.markings(plan,b):
+        b.box((x,y,z),(w,h,.005),m,radians(a))
     b.flush()
     # Preserve the 30 m GLO-30 samples. Intermediate relief and tree positions
     # are inferred. The WorldCover grid and the terrain share their AEQD origin.

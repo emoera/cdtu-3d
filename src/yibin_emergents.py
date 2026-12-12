@@ -5,8 +5,8 @@ from mathutils.bvhtree import BVHTree
 
 from campuskit import material
 from lookdev import Graph
-from yibin_blades import SHOOT
-from yibin_shore import activity_bank
+from yibin_blades import SHOOT, reed_stock
+from yibin_shore import ROOT, activity_bank
 from yibin_web_reeds import _riprap
 
 
@@ -55,6 +55,66 @@ def _trim(source, blocked):
         bm.free()
 
 
+def _masonry(scene):
+    """Use both faces of the coping and the actual cut beside the steps."""
+    points, triangles = [], []
+    for name in ('滨岸', '博翠湖 · 台阶挡墙'):
+        wall = scene.objects.get(name)
+        if wall:
+            offset = len(points)
+            points.extend(wall.matrix_world @ v.co for v in wall.data.vertices)
+            triangles.extend(tuple(offset+i for i in f.vertices) for f in wall.data.loop_triangles)
+    if triangles:
+        return BVHTree.FromPolygons(points, triangles, all_triangles=True)
+
+
+def _fringe(edge, obstacles):
+    """Clear individual sedges in the combined gravel and planting mesh.
+
+    The two half-blades of yibin_life._tuft have coincident, unwelded
+    midribs. Follow shared positions so neither half survives on its own.
+    """
+    mesh = edge.data
+    slots = {i for i,m in enumerate(mesh.materials)
+             if m.name in ('life_rush','life_rush2','life_tip','life_reed')}
+    xyz = {}
+    neighbours = {}
+    faces = []
+    for tri in mesh.loop_triangles:
+        if tri.material_index not in slots:
+            continue
+        face = tuple(tri.vertices)
+        for i in face:
+            if i not in xyz:
+                xyz[i] = tuple(edge.matrix_world @ mesh.vertices[i].co)
+        faces.append(face)
+        for i in face:
+            neighbours.setdefault(xyz[i],set()).update(face)
+    if not faces:
+        return
+    indices = {i:j for j,i in enumerate(xyz)}
+    hull = BVHTree.FromPolygons(list(xyz.values()),[tuple(indices[i] for i in f) for f in faces],
+                                all_triangles=True)
+    todo = {faces[i][0] for solid in obstacles for i,_ in hull.overlap(solid)
+            if activity_bank(*xyz[faces[i][0]][:2])}
+    if not todo:
+        return
+    remove = set()
+    while todo:
+        i = todo.pop()
+        remove.add(i)
+        todo.update(neighbours[xyz[i]]-remove)
+    bm = bmesh.new()
+    try:
+        bm.from_mesh(mesh)
+        bm.verts.ensure_lookup_table()
+        bmesh.ops.delete(bm, geom=[bm.verts[i] for i in remove], context='VERTS')
+        bm.to_mesh(mesh)
+        mesh.update()
+    finally:
+        bm.free()
+
+
 def seat(scene):
     """Apply only to detailed linked meshes, preserving every object transform.
 
@@ -62,17 +122,27 @@ def seat(scene):
     and its wrapped base share one ID. A flower stalk and all of its florets
     also have a single ID, so a collision cannot leave petals suspended in air.
     """
-    rocks = _riprap(scene, -1.58)
+    # Test down to the roots. A blade whose base penetrates submerged rock
+    # can still appear to grow out of a bare boulder above the waterline.
+    obstacles = [tree for tree in (_riprap(scene, ROOT-.01), _masonry(scene)) if tree]
     checked = trimmed = shoots = 0
     cache = {}
     originals = {}
-    if rocks:
+    reeds = {}
+    if obstacles:
+        edge = scene.objects.get('校园生活 · 岸石与水草')
+        if edge:
+            _fringe(edge, obstacles)
         for obj in scene.objects:
-            if obj.type != 'MESH' or not obj.name.startswith(('rushes · ', 'lanceleaf · ')):
+            if obj.type != 'MESH' or not obj.name.startswith(('rushes · ', 'lanceleaf · ', 'reed · ')):
                 continue
             if not activity_bank(*obj.location.xy):
                 continue
             source = obj.data
+            if obj.name.startswith('reed · ') and SHOOT not in source.attributes:
+                if source not in reeds:
+                    reeds[source] = reed_stock(source)
+                obj.data = source = reeds[source]
             if SHOOT not in source.attributes:
                 continue
             checked += 1
@@ -84,7 +154,8 @@ def seat(scene):
             vertices, triangles, ids = originals[source]
             transform = obj.matrix_world
             hull = BVHTree.FromPolygons([transform@v for v in vertices], triangles, all_triangles=True)
-            blocked = frozenset(int(ids[triangles[i][0]]) for i,_ in hull.overlap(rocks))
+            blocked = frozenset(int(ids[triangles[i][0]]) for solid in obstacles
+                                for i,_ in hull.overlap(solid))
             if not blocked:
                 continue
             key = source, blocked

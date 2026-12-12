@@ -83,6 +83,70 @@ def fringe(colour, x, y, depth, ground, width):
         colour[rim, i] = (1 - t)*base + t*colour[rim, i]
 
 
+def _path_grid(paths, divisions):
+    """Nearest OSM track segment on a sparse subdivision of the 10 m DSM."""
+    step = 10. / divisions
+    stride = 600 * divisions + 1
+    # Work on short segments (maximum 3 m in the survey). Accumulating their
+    # minimum distance gives a single surface even on the inside of hairpins.
+    rows = [np.asarray(path) for path in paths]
+    x, y = np.vstack([row[:-1] for row in rows]).T[..., None]
+    dx, dy = np.vstack([np.diff(row, axis=0) for row in rows]).T[..., None]
+    radius = int(np.ceil((2.25 + .5 * max(abs(dx).max(), abs(dy).max())) / step))
+    offsets = np.arange(-radius, radius + 1, dtype="i")
+    i = np.rint((x + .5 * dx) / step).astype('i') + np.tile(offsets, len(offsets))
+    j = np.rint((y + .5 * dy) / step).astype('i') + np.repeat(offsets, len(offsets))
+    u, v = i * step - x, j * step - y
+    t = np.clip((u * dx + v * dy) / (dx * dx + dy * dy), 0., 1.)
+    d = np.hypot(u - t * dx, v - t * dy)
+    inside = d < 2.25
+    code = (j[inside] + stride // 2) * stride + (i[inside] + stride // 2)
+    keys, index = np.unique(code, return_inverse=True)
+    distance = np.full(len(keys), np.inf)
+    np.minimum.at(distance, index, d[inside])
+
+    # The SW–NE diagonal in every subcell coincides with the parent
+    # triangle at every crease. Include all cells touching the verge to
+    # close the buried skirt on both sides of each bend.
+    mid = keys[distance < 2.25 - np.sqrt(2.) * step]
+    a = np.unique(np.concatenate((mid, mid - 1, mid - stride, mid - stride - 1)))
+    b, c = a + 1, a + stride
+    faces = np.vstack((np.column_stack((a, b, c + 1)), np.column_stack((a, c + 1, c))))
+    vertices, ids = np.unique(faces.ravel(), return_inverse=True)
+    j, i = np.divmod(vertices, stride)
+    return ((i - stride // 2) * step, (j - stride // 2) * step,
+            distance[np.searchsorted(keys, vertices)], ids.reshape(-1, 3))
+
+
+def _footpaths(terrain, ground, terrain_object, lod):
+    """Model worn earth and broken grassy lips over the final slope triangles."""
+    from yibin_outskirts import _model
+
+    x, y, distance, faces = _path_grid(_model()['paths'], 25 if lod == 0 else 20)
+    rng = np.random.default_rng(1139)
+    grain = rng.uniform(-1., 1., len(x))
+    tuft = np.sin(1.53*x - .87*y) * np.cos(.66*x + 1.44*y)
+    wet = np.sin(.32*x + .62*y) * np.cos(.28*x - .16*y)
+    width = .59 + .12 * wet + .14 * tuft + .11 * grain
+    bank = _smooth((distance - width + .37) / .82)
+    # Keep the worn centre just above the soil, let short vegetation and
+    # litter rise at either side and sink the outermost ring below ground.
+    growth = np.clip(.13 + .13*tuft + .105*grain + .04*wet, .01, .29)
+    depth = .032 + .013*grain + bank*growth
+    falloff = _smooth((distance - .84) / .76)
+    depth = depth * (1. - falloff) - .086 * falloff
+    z = _sample(terrain, x, y)
+    # Use the same world-space texture as the mountain, fading to the
+    # underlying WorldCover attributes where the two surfaces meet.
+    green = .18 + .29*bank + .095*grain + .072*tuft
+    clay = .79 - .46*bank + .065*wet + .071*grain
+    exposure = .18 + .064*wet + .054*grain + .15*bank
+    colour = np.column_stack((green, clay, exposure, np.ones_like(x)))
+    fringe(colour, x, y, 1 - falloff, ground, .89)
+    obj = terrain_object("山麓 · 林间山径", np.column_stack((x, y, z + depth)), faces, colour)
+    obj["source"] = "OSM paths over GLO-30. Tread width, verge cover and wear inferred."
+
+
 def ledges(terrain, edge, terrain_object, lod, ground):
     """Relief strips. Anchor to the final ground after all 30 m samples are set.
 
@@ -91,6 +155,7 @@ def ledges(terrain, edge, terrain_object, lod, ground):
     """
     from yibin_outskirts import exclude
 
+    _footpaths(terrain, ground, terrain_object, lod)
     vertices, triangles, cover = [], [], []
     resolution = 1.17 if lod == 0 else 1.51
     offset = 0

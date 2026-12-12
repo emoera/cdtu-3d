@@ -149,6 +149,9 @@ def install(plan):
                 value=g.op('MULTIPLY',group,value,-890,-5210)
             base=g.mix(base,value,.762,490,1510,mode='MULTIPLY')
             result=g.mix(base,tone,grime,630,1280,'MULTIPLY','雨水携尘')
+            if name=='asphalt':
+                import yibin_turning
+                result=yibin_turning.finish(plan,g,p,pos,result)
         g.set(socket,result)
 
     # Keep the shared lawn intact. Apply the extra humus shading only

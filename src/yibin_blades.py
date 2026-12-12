@@ -19,6 +19,49 @@ def tag_shoots(mesh, ends):
                                    for _ in range(b-a)])
 
 
+def reed_stock(source):
+    """Recurve the linked L1 reeds, preserving root, bend height, tip and hue.
+
+    botany.grass emits one quad and one triangle per L1 reed. Rebuild this
+    stock only for the detailed lake edge, retaining the lighter distant mesh.
+    """
+    import bpy
+    from campuskit import planar_uv
+
+    if len(source.vertices)*2 != len(source.polygons)*5:
+        return source
+    points, faces, slots, ends = [], [], [], []
+    for i in range(0,len(source.vertices),5):
+        left,right,a,b,tip = (source.vertices[i+j].co for j in range(5))
+        root = (left+right)*.5
+        arch = ((a+b)*.5-root.lerp(tip,.46)).z
+        side = (b-a)*.38
+        slot = source.polygons[2*(i//5)].material_index
+        for j in range(6):
+            t = j/6
+            mid = root.lerp(tip,t*(.42+.58*t))
+            mid.z = root.z+(tip.z-root.z)*t+4*arch*t*(1.-t)
+            width = side*(.63*(1.-t)+.69*sin(pi*t))
+            k = len(points)
+            points.extend((mid-width,mid+width))
+            if j:
+                faces.append((k-2,k-1,k+1,k))
+        points.append(tip)
+        faces.append((k,k+1,k+2))
+        slots.extend([slot]*6)
+        ends.append(len(points))
+    mesh = bpy.data.meshes.new(source.name+'.Shore')
+    mesh.from_pydata(points,[],faces)
+    for material in source.materials:
+        mesh.materials.append(material)
+    mesh.polygons.foreach_set('material_index',slots)
+    mesh.shade_smooth()
+    planar_uv(mesh)
+    tag_shoots(mesh,ends)
+    mesh.update()
+    return mesh
+
+
 def venation(tree, bsdf, dye):
     """Blade coordinates follow the keel. The lateral veins fan toward the tip."""
     from lookdev import Graph
@@ -50,22 +93,23 @@ def rosette_leaf(b, start, heading, side, drift, height, reach, bend,
                  half_width, roll, tint, pigment, mat, age, lance, rng):
     # An adult pickerelweed leaf grows on the end of a round petiole.
     # Delineate the blade from the stalk instead of tapering a single spear.
-    width = min(.114 if lance else .063, half_width * (.97 if lance else .82))
-    length = min(height*.69, rng.uniform(2.9,4.6)*width*1.35)
+    width = min(.114 if lance else .058, half_width * (.97 if lance else .75))
+    length = min(height*.69, rng.uniform(2.9,4.6)*width*(1.35 if lance else 1.62))
     length = max(min(.155,.56*height),length)
     fraction = 1.-length/height
     # The blade continues the petiole tangentially, then arches out and down.
     def point(t):
         x=drift*t+heading*reach*(.36*t+.64*t*t)
         return start+x+UP*height*(t-bend*t**4)
-    def tangent(t):
-        return (drift+heading*reach*(.36+1.28*t)+UP*height*(1-4*bend*t**3)).normalized()
+    def tangent(t, droop=0.):
+        return (drift+heading*reach*(.36+1.28*t)+UP*(height*(1-4*bend*t**3)-droop)).normalized()
 
     radius=rng.uniform(.0041,.007)
-    segments=6 if not b.lod else 4
+    segments=6
     verts=[]
     faces=[]
-    for i,t in enumerate((0.,fraction*.23,fraction*.61,fraction+.009/height)):
+    stalk=(0.,fraction*.19,fraction*.43,fraction*.66,fraction*.85,fraction+.009/height)
+    for i,t in enumerate(stalk):
         fwd=tangent(t)
         normal=fwd.cross(side).normalized()
         axis=normal.cross(fwd)
@@ -85,7 +129,7 @@ def rosette_leaf(b, start, heading, side, drift, height, reach, bend,
                 right=back+(j+1)%segments
                 faces.append((left,right,right+segments,left+segments))
     faces.append(tuple(range(segments-1,-1,-1)))
-    faces.append(tuple(range(segments*3,segments*4)))
+    faces.append(tuple(range(len(verts)-segments,len(verts))))
     for j,face in enumerate(faces):
         b.print_uv[len(b.f)+j]=[(.46,-1.)]*len(face)
     b.mesh(verts,faces,mat)
@@ -96,8 +140,8 @@ def rosette_leaf(b, start, heading, side, drift, height, reach, bend,
     asym=rng.uniform(-.13,.14)
     curl=rng.uniform(.065,.23)
     dip=age*length*rng.uniform(.06,.24)
-    rows=15 if not b.lod else 11
-    spans=(-1.,-.78,-.45,-.067,0.,.067,.45,.78,1.) if not b.lod else (-1.,-.67,-.08,0.,.08,.67,1.)
+    rows=17 if not b.lod else 15
+    spans=(-1.,-.78,-.45,-.095,0.,.095,.45,.78,1.)
     # Some newly unfurled blades are still rolled. Old edges bleach and curl.
     tube=(1.-age)**5*rng.uniform(.38,1.22)
     weathered=max(0.,(age-.66)/.34)
@@ -110,7 +154,9 @@ def rosette_leaf(b, start, heading, side, drift, height, reach, bend,
     for k in range(rows):
         s=.5-.5*cos(pi*k/rows)
         t=fraction+(1.-fraction)*s
-        fwd=tangent(t)
+        # Follow the sagging tip with the entire section, keeping the two
+        # margins perpendicular to the midrib even on an old, drooping leaf.
+        fwd=tangent(t,3*dip*s*s/(1.-fraction))
         z=fwd.cross(side).normalized()
         a=z.cross(fwd)
         phi=roll*(.46+.54*s)+.21*sin(phase+s*4.)+twist*s*s
@@ -122,7 +168,7 @@ def rosette_leaf(b, start, heading, side, drift, height, reach, bend,
         for j,q in enumerate(spans):
             u=abs(q)
             ripple=(.069*sin(phase+14*s+q*1.84)+.036*sin(phase2+28*s))*u*u
-            up=camber*u**1.6+.055*(1-min(1.,u*11)) + ripple - curl*s*s*u**3
+            up=camber*u**1.6+.028*(1-min(1.,u*10)) + ripple - curl*s*s*u**3
             up+=tube*u*u*.82
             delta=.13 if lance else .35
             neck=(1.-s)**7*u*width*delta
@@ -155,9 +201,13 @@ def inflorescence(b, rng, root, height, stem, violet, lance):
     dry = b.define('Botany.Spike.Dry','#a0916d',.79)
     hue = dry if lance else stem
     reach = rng.uniform(.064,.24)
+    # In the lake photograph ann-8 only a short stretch of the violet
+    # spikes clears the foliage. Keep the tall, spent panicles of Y03/024.
+    if not lance:
+        height *= .85
     prev = root
-    for t in (.34,.69,1.):
-        node = root + UP*height*t + direction*reach*(.16*t+.84*t*t)
+    for t in (.18,.36,.54,.72,.87,1.):
+        node = root + UP*height*t + direction*reach*(.16*t+1.34*t*t-.5*t**3)
         b.rod(prev,node,.008-.002*t,hue,n=6,r2=.007-.002*t)
         prev = node
     top = prev
@@ -173,7 +223,8 @@ def inflorescence(b, rng, root, height, stem, violet, lance):
             b.sphere(tip,(.004,.004,.008),dry,5,3)
         return
 
-    b.rod(top,top+shaft,.008,violet[0],n=6,r2=.003)
+    shaft = shaft*.83 + direction*(.48*reach/height*shaft.z)
+    b.rod(top,top+shaft,.006,violet[0],n=6,r2=.0025)
     gold = b.define('Botany.Spike.Nectar','#efcc73',.62)
     count = rng.randint(23,34)
     flowering = rng.uniform(.39,.86)
@@ -185,7 +236,7 @@ def inflorescence(b, rng, root, height, stem, violet, lance):
         forward = (ray+UP*(.32+1.63*t*t)).normalized()
         side = UP.cross(ray)
         up = forward.cross(side)
-        size = (.94-.47*t*t)*rng.uniform(.013,.019)
+        size = (.94-.47*t*t)*rng.uniform(.011,.016)
         mouth = node+forward*size*1.09
         if t>flowering:
             # Closed buds are tucked tight against the tip.

@@ -195,6 +195,7 @@ for x,y,a in doors:
     walks.append(line([(x,y),(x+sin(t)*7,y-cos(t)*7)],6))
 # Bays beside teaching buildings, dormitories and the western workshops.
 lots=[]
+legacy_bay_tiles=[]
 def lot(x,y,a,count):
     slots=[]
     for j in range(count):
@@ -202,10 +203,15 @@ def lot(x,y,a,count):
         tile=rect(p.x,p.y,2.65,5.35,a)
         if tile.intersects(footprint.buffer(1.25)) or tile.intersects(sport) or tile.intersects(water) or tile.intersects(street) or not site.contains(tile):continue
         slots.append((p.x,p.y,a))
-        walks.append(tile.buffer(.5))
+        # Keep the original scatter mask, including the retired row by
+        # Zaoqing B. Its tiled pad is removed before creating any mesh.
+        if y==-209:legacy_bay_tiles.append(tile.buffer(.5))
+        else:walks.append(tile.buffer(.5))
     lots.extend(slots)
 for args in [(-119,-209,0,13),(-133,-142,180,9),(-53,-91,90,11),(109,-59,180,9),(144,-62,-90,13),(190,-101,0,14),(133,80,90,9),(182,133,90,9),(-161,-118,74,11),(-96,25,56,8),(-244,308,-25,12),(-280,356,-25,8),(-86,392,-23,9)]:
     lot(*args)
+walks_without_old_bays=walks.copy()
+walks.extend(legacy_bay_tiles)
 # Widened paved margins around the library, assembly flagstand and entrance steps.
 walks.extend((rect(0,-59,39,14),rect(0,-33,34,18),rect(-50,8,12,82),rect(55,2,14,72)))
 walkway=clean(union(walks).difference(street).difference(water.buffer(.25)).difference(sport.buffer(-1.)).difference(union(beds)))
@@ -356,6 +362,17 @@ surface('车行路','asphalt',road_finish,.074,-.025)
 bypass=in_west(box(yibin_court.WALL-2.32,-15.41,yibin_court.END+.02,15.41))
 assert bypass.disjoint(road_finish) and bypass.distance(in_west(Point(*yibin_court.TREE)))>2.5
 upper_walk=court_finish.union(bypass).difference(sunken)
+# Axis-aligned aerial Yibin entrance. There is no vehicle access to
+# (-119,-209). Keep the strip of hardscape further south, linked to the
+# existing footway by the bend, and the two small planting notches.
+old_bay_pad=union(legacy_bay_tiles).difference(union(walks_without_old_bays))
+south_apron=union([box(-176,-232.7,-83.3,-224.2),
+    box(-171.5,-227.8,-152.2,-216.7),box(-142,-226,-116,-221.8)])
+south_apron=south_apron.difference(union([egg(-148,-224.2,2.6,3.8),
+    egg(-112.6,-224.5,3.2,4.4),egg(-97.8,-224,2.5,4.1)]))
+south_apron=south_apron.buffer(-.85).buffer(.85).difference(road_finish.buffer(.23))
+assert south_apron.disjoint(footprint) and south_apron.intersects(upper_walk)
+upper_walk=clean(upper_walk.difference(old_bay_pad.buffer(.065)).union(simplified(south_apron)))
 surface('石材广场及步道','paving',upper_walk,.134,.008,prepared=True)
 surface('仲弘楼 · 种植池压边石','kerb',hall_rims,.207,.118,prepared=True)
 surface('花池','grass',union(beds),.215,.01)
@@ -392,6 +409,12 @@ for g,w in paths+avenues:
             u,v=offset(x,y,a,0,-1.7)
             if street.contains(rect(u,v,4.9,2.3,a)):prop('car',u,v,a+90,1,.075)
 for x,y,a in lots:
+    if abs(y+209)<.001:
+        # Consume exactly the old occupancy and paint choices. Teachers'
+        # bikes, lamp posts and planting elsewhere must not jump between builds.
+        if rng.random()<.53:
+            rng.uniform(-2,2);rng.uniform(.9,1.06);rng.randrange(3)
+        continue
     for s in (-1,1):mark(*offset(x,y,a,1.29*s,0),.066,5.28,a,z=.142)
     mark(*offset(x,y,a,0,2.57),2.6,.063,a,z=.142)
     if rng.random()<.53:prop('car',x,y,a+rng.uniform(-2,2),rng.uniform(.9,1.06),.14)
@@ -654,6 +677,27 @@ for i in range(111):
 delta=prep(geo(foot_finish.union(road_finish).difference(street.union(walkway)).buffer(.05)))
 plan['props']=[p for p in plan['props'] if p[0] not in
     ('camphor','sapling','ginkgo','hedge','plum','shrub','bamboo','topiary','willow','grass') or not delta.contains(Point(*p[1:3]))]
+# Verify against the final paving, not the scatter mask. At each gatehouse
+# the first four clumps were inside the stone apron and others floated 9 cm
+# above the verge. A crossing also ended between two benches.
+keep=[]
+soft=random.Random(10425)
+planting_cut=prep(geo(south_apron.buffer(.42)))
+for item in plan['props']:
+    k,x,y,z,a,s,l,v=item
+    if k=='bamboo' and z==.09:
+        q=loc(Point(x,y))
+        u,w=q.x+soft.uniform(-.22,.22),q.y+soft.uniform(-.8,.8)
+        if upper_walk.distance(Point(u,w))<.72:continue
+        X,Y,A0=obj(u,w,soft.uniform(-180,180))
+        item=[k,X,Y,-.012,A0,s,l,soft.randrange(3)]
+    elif k in ('bench','bin','lamp'):
+        q=loc(Point(x,y))
+        if abs(q.y+252)<7.4 and min(abs(q.x+33),abs(q.x-37))<3.0:continue
+    elif k in ('sapling','ginkgo','camphor','willow','plum','grass','shrub','topiary'):
+        if z<=.03 and planting_cut.contains(Point(x,y)):continue
+    keep.append(item)
+plan['props']=keep
 # The Y22 overflight resolves a swathe of crown-height planting on the
 # shoulders of the library, behind the lake-facing dorms and on the outside
 # of the turning lane. Keep the lawn on the main axis and sightlines clear.

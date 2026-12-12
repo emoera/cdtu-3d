@@ -237,11 +237,28 @@ def _scrub(heights, forest, soil, edge, shelves, occupied):
     margin = _smooth((influence - .06) / .34) * _smooth((.84 - f) / .31)
     rate = margin * np.clip(.53 + .48*patch - .31*shelf, .035, .93)
     rate *= np.maximum(_smooth(shelf*3.), _smooth((dry - .31) / .16))
-    rate *= _smooth((1150. - np.hypot(x, y)) / 185.)
-    keep = (dry < .725) & (rng.random(len(x)) < rate)
-    x, y, f, patch = [a[keep] for a in (x, y, f, patch)]
-    keep = _clear(x, y, occupied, 1.18)
-    x, y, f, patch = [a[keep] for a in (x, y, f, patch)]
+    # Ground cover returns to the cut banks beyond the path setback.
+    # Use the same forest prior and clearance checks as the field margins.
+    from yibin_outskirts import _model
+    trail = np.zeros_like(heights)
+    for path in _model()['paths']:
+        i, j = np.rint((np.asarray(path).T + 3000.) / 10.).astype(int)
+        trail[j, i] = 1.
+    verge = _sample(trail, x, y)
+    verge = margin * _smooth(verge * 2.1) * np.clip(.83 + .27*patch, .06, .94)
+    region = _smooth((1150. - np.hypot(x, y)) / 185.)
+    draw = rng.random(len(x))
+    field = (dry < .725) & (draw < rate * region)
+    keep = field | ((dry < .725) & (draw < verge * region))
+    x, y, f, patch, field = [a[keep] for a in (x, y, f, patch, field)]
+    clear = _clear(x, y, occupied, 1.18)
+    # Draw the original cohort first so its shapes and bearings stay fixed.
+    cohorts = [_thicket(heights, rng, x[k], y[k], f[k], patch[k])
+               for k in (clear & field, clear & ~field)]
+    return tuple(np.concatenate(pair) for pair in zip(*cohorts))
+
+
+def _thicket(heights, rng, x, y, f, patch):
     n = len(x)
     height = np.clip(.105 + .213*f + .038*patch + rng.normal(0., .087, n), .082, .465)
     width = height**.784 * rng.uniform(.68, 1.21, n)
