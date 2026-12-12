@@ -86,7 +86,7 @@ def _compact(path, data, scene):
     """
     allowed = {"KHR_materials_clearcoat", "KHR_materials_specular", "KHR_materials_ior",
                "KHR_materials_emissive_strength", "KHR_materials_transmission",
-               "KHR_materials_volume", "KHR_materials_unlit", "KHR_texture_transform"}
+               "KHR_materials_volume", "KHR_materials_sheen", "KHR_materials_unlit", "KHR_texture_transform"}
     if set(data.get("extensionsUsed", [])) - allowed or data.get("skins") or data.get("animations"):
         return 0
     if any("sparse" in a or "bufferView" not in a for a in data["accessors"]):
