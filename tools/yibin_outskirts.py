@@ -6,7 +6,7 @@ import hashlib
 import json
 import sys
 import xml.etree.ElementTree as ET
-from math import hypot
+from math import hypot, radians, sin, cos
 from random import Random
 
 import numpy as np
@@ -122,12 +122,21 @@ def generate(xml):
                        (724,-79,17,40), (579,193,71,24), (652,165,56,20),
                        (648,239,80,23), (718,213,46,19), (588,261,22,43)]:
         add(x, y, w, d, -20.6, 'court')
-    # Low temporary buildings beside University Road.
-    for x, y, w, d, a in [(486,-194,53,12,-20), (552,-218,51,13,-20),
-                          (505,-218,67,12,-20), (558,-237,32,9,-20),
-                          (79,-329,47,13,-42), (103,-347,27,10,-42),
+    # The blue and grey roofs on the east bank follow two different
+    # alignments. The local grid matches the site fence in yibin_east_bank.
+    def roof(u,v,w,d):
+        a=radians(-20.)
+        add(512+u*cos(a)-v*sin(a),-211+u*sin(a)+v*cos(a),w,d,-20,'shed')
+    for u,v,w,d in ((-65.8,.2,7.5,28.9),(-57.2,1.1,7.5,27.8),
+                    (-46.6,-.5,8.1,29.6),(-16.,2.2,8.3,26.4)):
+        roof(u,v,w,d)
+    # Maintain existing IDs -17 to -20 across the valley.
+    for x, y, w, d, a in [(79,-329,47,13,-42), (103,-347,27,10,-42),
                           (-44,-623,48,13,46),(-77,-603,43,12,46)]:
         add(x, y, w, d, a, 'shed')
+    for u,v,w,d in ((-2.3,1.2,7.48,29.1),(8.4,.5,8.32,29.7),
+                    (-52.9,-26.7,69.8,9.88),(-2.1,-26.5,29.6,9.8)):
+        roof(u,v,w,d)
     street = sh.union_all(streets).buffer(0)
     # The mapped stream continues through a gap between two full pond polygons.
     gap = ways[1231620461][1].intersection(box(405,-671,545,-412))

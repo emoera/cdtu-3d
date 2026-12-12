@@ -131,7 +131,7 @@ TRACKS=(
      (580,-478),(604,-463),(617,-453)),
     ((276,-434),(291,-455),(318,-480),(343,-504),(362,-524),(384,-531),(403,-525)),
 )
-# Work compound centred on four temporary buildings already in the inventory.
+# Work compound centred on temporary buildings already in the inventory.
 COURT=(512.,-211.)
 BEARING=-pi/9
 
@@ -146,7 +146,7 @@ def reserved(x,y):
     if x<105 or x>650 or y< -711 or y> -92:return False
     if y> -288:
         u,v=_yard_coords(x,y)
-        if -99<u<93 and -43<v<75:return True
+        if -99<u<93 and -43<v<83:return True
     # Keep an irregular fringe on the meadow, well off the main campus.
     d=x-y
     if d<702:return False
@@ -197,45 +197,61 @@ def _meadow():
 
 
 def _compound(b,grade,rng):
+    """Survey grid from the fence azimuth; positions read to 1–3 metres."""
     p=_local(*COURT,BEARING)
-    _platform(b,p,grade,-5,14,172,94,.028,'fringe_pad')
-    _platform(b,p,grade,-4,35,151,46,.046,'fringe_slab')
-    _platform(b,p,grade,-4,35,134,37,.059,'fringe_paver')
-    # West access and the gap between the temporary cabins.
-    _platform(b,p,grade,-75,1,15,62,.080,'fringe_deck')
-    _platform(b,p,grade,-87,-16,33.2,9.62,.092,'fringe_deck')
-    _platform(b,p,grade,0,-.92,140,3.31,.078,'fringe_deck')
-    for x0,y0,w,d in ((-5,-33,172,0),(81,14,0,94),(-5,61,172,0),(-91,14,0,94)):
-        n=round(max(w,d)/5.12)
-        a=BEARING if w else BEARING+pi/2
+    # The southeast corner is unpaved. A diagonal footpath bypasses the
+    # temporary offices. Do not run the main driveway through a roof.
+    rim=((-91,-33),(17,-33),(64,5),(64,78),(-91,78))
+    top=[p(u,v,.028) for u,v in rim]
+    b.face(top,'fringe_pad')
+    for i,(x,y) in enumerate(rim):
+        prev=rim[i-1]
+        b.face([p(*prev,-.99),p(x,y,-.99),top[i],top[i-1]],'fringe_walls')
+        a=atan2(y-prev[1],x-prev[0])
+        n=round(hypot(x-prev[0],y-prev[1])/4.93)
         for j in range(n):
-            k=(j+.5)/n-.5
-            x,y=x0+w*k,y0+d*k
-            if (x0==-91 and -22<y<-9) or (y0==61 and abs(x+75)<8):continue
-            b.box(p(x,y,1.18),(max(w,d)/n,.12,2.42),
-                  'fringe_awning' if j%5 else 'yo_alloy',a)
-            if b.lod!=2:
-                b.box(p(x,y,2.43),(max(w,d)/n,.16,.134),'yo_chalk',a)
-    for j in range(6):
-        s=-52+20*j
-        _platform(b,p,grade,s,35,17,28,.117,'fringe_sand' if j%2 else 'fringe_stack')
-        for k in range((3,5,0,2,6,4)[j]):
-            t=23.8+4.3*k
-            h=rng.uniform(.29,.84)
-            b.box(p(s+(-5 if j%2 else 5),t,h*.5+.086),(5.56,2.6,h),
-                  'fringe_stack' if k%3 else 'fringe_slab',BEARING)
-    if b.lod==2:return
-    for j in range(11):
-        u=-55+j*12
-        for sign in (-1,1):
-            b.box(p(u,-24+sign*2,.48),(9.6,2.9,.84),'fringe_fill',BEARING)
-            for k in range(3):
-                b.box(p(u-2.7+k*2.75,-24+sign*2,.97),
-                      (.35,3.12,.18),'yo_alloy',BEARING)
-    for j in range(7):
-        u=-62+j*9.15
-        b.box(p(u,53,.6),(6.41,3.11,1.06),'fringe_awning',BEARING)
-        b.box(p(u,53,1.28),(6.44,3.14,.32),'fringe_pale',BEARING)
+            u=prev[0]+(x-prev[0])*(j+.5)/n
+            v=prev[1]+(y-prev[1])*(j+.5)/n
+            if (x==prev[0]==-91 and -22<v<-9) or (y==prev[1]==78 and abs(u+75)<7):continue
+            w=hypot(x-prev[0],y-prev[1])/n
+            b.box(p(u,v,1.18),(w,.12,2.42),'fringe_awning' if j%5 else 'yo_alloy',a+BEARING)
+            if b.lod!=2:b.box(p(u,v,2.43),(w,.16,.134),'yo_chalk',a+BEARING)
+    for u,v,w,d,h in ((-77.8,26,11.7,90,.064),(-87,-16,33.2,9.62,.092),
+                      (-31,-18.3,87,4.68,.066),(-4,19.3,136,4.26,.066)):
+        _platform(b,p,grade,u,v,w,d,h,'fringe_deck')
+    # Two differently sized construction courts, intersecting pale rafts
+    # around a green opening, plus three independent long strips.
+    slabs=((-42.3,70.8,45.1,7.1),(-45.1,30.3,40.7,7.36),
+           (-21.5,43.8,7.12,32.68),(-8.94,50.55,7.14,46.62),
+           (20.35,30.21,30.8,7.15),(32.32,56.99,7.16,34.67),
+           (42.43,50.23,7.38,46.22),(57.62,50.4,7.23,46.85))
+    for j,(u,v,w,d) in enumerate(slabs):
+        _platform(b,p,grade,u,v,w+.92,d+.92,.083,'fringe_fill')
+        _platform(b,p,grade,u,v,w,d,.163,'fringe_stack' if j%3 else 'fringe_slab')
+        if b.lod==2:continue
+        a=BEARING+(0 if w>d else .5*pi)
+        for k in range(1,round(max(w,d)/5.23)):
+            t=max(w,d)*(k/round(max(w,d)/5.23)-.5)
+            o=p(u+t if w>d else u,v if w>d else v+t,.166)
+            b.box(o,(.024,min(w,d),.012),'fringe_lichen',a)
+    _platform(b,p,grade,-45,50.2,21.9,17.,.089,'fringe_lichen')
+    _platform(b,p,grade,13.8,54.1,27.,37.2,.088,'fringe_paver')
+    if b.lod!=2:
+        # Short stacks and bundles next to the sheds, based on visible gaps.
+        # Paint colours, loads, small props and heights remain estimates.
+        loads=Random(51602)
+        for u,v,n in ((-36.,2.,5),(-28.3,4.1,2),(26,13,6),(-45.,49.,3),(5.3,68.,4),(51.,62.,3)):
+            for i in range(n):
+                x=u+(i-(n-1)/2)*4.5 if u>16 and v<15 else u
+                y=v if u>16 and v<15 else v+(i-(n-1)/2)*3.46
+                h=loads.uniform(.42,1.95)
+                w,d=loads.uniform(2.86,4.09),loads.uniform(1.37,2.77)
+                a=BEARING+loads.uniform(-.072,.103)
+                z=.089 if u==-45. else .088 if u==5.3 else .028
+                b.box(p(x,y,z+h/2),(w,d,h),loads.choice(('fringe_stack','fringe_fill','fringe_slab')),a)
+                b.box(p(x,y,z+h+.062),(w+.09,d+.063,.124),loads.choice(('fringe_pale','fringe_awning','yo_sky')),a)
+    # Preserve the random sequence used to plant the off-site creek.
+    for _ in range(20):rng.random()
 
 
 def _end(b,axis,grade,ground,rng):

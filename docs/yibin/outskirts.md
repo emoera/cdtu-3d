@@ -74,3 +74,11 @@ python tools/check_yibin_outskirts.py
 - 地图数据 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。OSM 衍生空间数据库使用 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。
 - Derived from ESA WorldCover 2021 v200 © ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。
 - Produced using Copernicus WorldDEM™-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA. All rights reserved. [Copernicus DEM 许可](https://spacedata.copernicus.eu/en/web/guest/collections/copernicus-digital-elevation-model/#Licencing)。
+
+### R15 东岸场地
+
+R14 首段被指出临时建筑旁的地面和堆料存在重复。以 (512, −211) 米为局部原点，将平面坐标转到围墙方向，局部横轴相对正东顺时针 20°。按 World Imagery 目视判读，能区分六排纵向较短的蓝灰色屋顶和南边相邻的两段长屋顶。原先推测的四条平行长屋顶与这些轮廓不符。按图修订 −13 到 −16，新增 −21 至 −24。屋顶约 7 至 10 米宽，纵向约 26 至 30 米。负编号只代表场景中的推测对象。
+
+北部浅色区域可以辨认出两组围合场地和长条。按轮廓建平台，移除原六块等距场地，东南侧按斜边退让。原始影像分辨率约 0.52 米每像素，边线目视读数误差估计 1 至 3 米，未含底图偏移。屋面材质、用途、堆料、室内、高度和施工时间均未测量。场内工作面不代表永久建筑。保留源 OSM 文件的校验值，未打包参考影像。
+
+复算得到 61 个 OSM 楼块、8 个校外推定教学体量、11 处推定棚屋、70 个远山民居体量。八处更新轮廓都在场地内，外缘距离校园约 50.8 米。重新计算道路、树位避让及整平范围，并执行外景碰撞检查。

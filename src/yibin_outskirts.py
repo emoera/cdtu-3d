@@ -82,8 +82,8 @@ def _buildings(b, d, z):
         ccw = g[::-1] if sum(a[0]*c[1]-a[1]*c[0] for a,c in zip(g,g[1:]+g[:1]))<0 else g
         if kind in ('hamlet','shed'):
             top=rng.choice(('yo_slate','yo_sky','yo_tile'))
-            if ident in (-13,-14,-15,-16):
-                top='yo_sky' if ident in (-13,-14,-16) else 'fringe_awning'
+            if ident in (-13,-14,-15,-16,-21,-22,-23,-24):
+                top={-15:'yo_slate',-13:'fringe_awning',-21:'fringe_awning'}.get(ident,'yo_sky')
                 wall='yo_chalk'
             _rural(b,g,h,base,top,rng)
             for (x,y),(u,v) in zip(ccw,ccw[1:]+ccw[:1]):
