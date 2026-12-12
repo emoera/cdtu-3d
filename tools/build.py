@@ -58,8 +58,9 @@ if not pidu:
     yibin_outskirts.prepare(plan)
     sc['cover']='Derived from ESA WorldCover 2021 v200 © ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. https://doi.org/10.5281/zenodo.7254221 CC BY 4.0.'
     yibin_life.build(plan,cols[8],lod)
-    import yibin_north_terrace
+    import yibin_north_terrace,yibin_lake_walk
     yibin_north_terrace.build(plan,cols[0],lod)
+    yibin_lake_walk.build(plan,cols[0],lod)
 site.surfaces(plan,cols[0],lod)
 if pidu:
     site.city(plan,cols[9],lod)
@@ -149,6 +150,7 @@ for row,(kind,x,y,z,a,s,level,seed) in enumerate(plan['props']):
         if z>4 and kind in botany.TREES:continue
         # Filter after enumeration, preserving every other plant's seed.
         if yibin_north_terrace.contains(x,y,.88):continue
+        if yibin_lake_walk.contains(x,y,1.10*s):continue
         if not web:seed=(i*5+seed)%7
     if web and abs(z)>6 and i%3:continue
     if kind in botany.TREES:cc=9 if z>5 else 5

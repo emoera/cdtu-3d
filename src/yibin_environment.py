@@ -722,7 +722,10 @@ def axis(plan,col,level):
 
 def _shore_stones(b, bank):
     from yibin_north_terrace import contains
+    import yibin_lake_walk
     for px,py,radius,height in _shore_positions(bank):
+        if yibin_lake_walk.contains(px,py,1.4*radius):
+            continue
         if contains(px,py,radius+.1):
             continue
         boulder(b,px,py,radius,height,'sandstone')

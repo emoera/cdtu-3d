@@ -9,6 +9,7 @@ from random import Random
 
 from campuskit import Kit
 from yibin_shore import Bank, ROOT, boulder
+import yibin_lake_walk
 import props
 
 
@@ -68,6 +69,8 @@ def _leaf(b, rng, x, y, z, size=1., floating=False):
     skew = r*rng.uniform(-.22, .22)
     lift = r*rng.uniform(.016, .048 if floating else .143)
     tint = rng.choice(_LEAVES)[0]
+    if floating and yibin_lake_walk.contains(x,y,r):
+        return
     # Vary folds from the existing draw, leaving the next scatter untouched.
     close = not floating and (not b.lod or r >= .09)
     n = (11 if not b.lod else 9) if close else 5
@@ -125,6 +128,8 @@ def _gravel(b, rng, x, y, radius):
     tint = rng.choice(('life_wet','life_lichen','life_river'))
     from yibin_north_terrace import contains
     height = .17+radius*rng.uniform(.48,.92)
+    if yibin_lake_walk.contains(x,y,1.4*radius):
+        return
     if not contains(x,y,radius+.1):
         boulder(b, x, y, radius, height, tint)
 
@@ -192,6 +197,8 @@ def _tuft(b, rng, x, y, z, height, count, damp=False, *, upright=False):
         k = base+steps*2
         faces.append((k-2,k-1,k))
     from yibin_north_terrace import contains
+    if damp and yibin_lake_walk.contains(x,y,1.36*height):
+        return
     if contains(x,y,.75*height):
         return
     for color, (verts, faces) in groups.items():
@@ -727,6 +734,9 @@ def build(plan,col,lod):
         o.location = origin
         o.rotation_euler.z = angle
     part('岸石与水草', lambda b:_wateredge(b,plan), (0.,0.,0.), 0., smooth=True)
+    if lod < 2:
+        from yibin_floating import build as floating_leaves
+        floating_leaves(plan, col, lod)
     stage = next(q for q in plan['buildings'] if q['kind']=='activity')
     x,y,a = stage['pose']
     part('临水台阶',_stairs,(x,y,.134),radians(a))
