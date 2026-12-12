@@ -7,7 +7,7 @@
 - [实景来源与校区核对](research.md)和[原始链接索引](../../references/yibin.csv)记录 22 条证据。
 - [测绘方法](survey.md)、[地图编号](../../data/yibin/survey/index.svg)和[分翼清单](../../data/yibin/inventory.csv)把地理数据和体量近似分开记录。
 - [图书馆和校门](landmarks.md)、[教学、实验和居住建筑](facades.md)、[体育设施](sports.md)、[生活设施](../props.md)、[植被](../botany.md)和[光照材质](lookdev.md)分别记录实景依据、建模取舍及部分修正图。
-- [相机](camera.md)、[独立审查与迭代](review.md)、[GLB 与浏览器检查](web.md)记录生成后复核。
+- [相机](camera.md)、[Y21 航拍投影复核](registration.md)、[独立审查与迭代](review.md)、[GLB 与浏览器检查](web.md)记录生成后复核。
 
 ## 打开
 
