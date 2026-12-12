@@ -4,6 +4,8 @@
 
 **[进入宜宾校区](https://emoera.github.io/cdtu-3d/)** · [直接步行](https://emoera.github.io/cdtu-3d/web/?view=4) · [走进图书馆](https://emoera.github.io/cdtu-3d/web/?view=11) · [模型对照](https://emoera.github.io/cdtu-3d/compare/) · [建筑图册](https://emoera.github.io/cdtu-3d/atlas.html) · [下载工程](https://github.com/emoera/cdtu-3d/releases/tag/yibin-v0.1.0) · [成片抽帧](docs/yibin/delivery.md) · [八个机位的前后对比](docs/yibin/iterations.md) · [建模和渲染步骤](docs/yibin/production.md)
 
+[西南实训楼漫游](https://emoera.github.io/cdtu-3d/web/?view=12) · [按图纸重建前后](https://emoera.github.io/cdtu-3d/compare/#training) · [公开图纸与校准方法](docs/yibin/training.md) · [采购资料如何区分校区](docs/yibin/fitout-sources.md)
+
 ## 一起把校园建起来
 
 **[投一张校园照片](https://github.com/emoera/cdtu-3d/issues/new?template=campus-photo.yml)** · **[看建模教程和提示词](docs/contribute.md)** · **[加入 QQ 群](https://qm.qq.com/q/Zzxkl1IiwC)**

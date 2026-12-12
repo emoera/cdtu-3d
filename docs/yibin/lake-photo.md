@@ -127,3 +127,13 @@ blender -b --python-exit-code 1 -P tools/yibin_lake_camera.py -- build/lake --as
 ```
 
 门廊、院前石面和门内地面均按门槛标高衔接。两组门后退约 2.08 米，门高 2.26 米，檐下净高 3.88 米。按 002、003 的左端圆弧量图，螺旋梯筒外径约 8.7 米，模型用此值替代原 4.5 米体量。筒体内藏深度、护栏、板底、上层亮窗细分和未拍到的门厅侧面均为推定。临湖侧面向湖面的门位只确认到开口组，无法从照片确定每一扇的实际开启方式。
+
+### 湖面的两种状态
+
+[屋顶同机位对照](https://emoera.github.io/cdtu-3d/compare/#roof)使用 R24 和 R27 的整校工程，保留湖面曝气水流。两次相机位置与镜头参数相同，远山和绿化也随工程版本有所改变。027 实景里湖面更静。另测试停泵、微风下的反射，保留机身与喷头。风浪强度和粗糙度为估计值，没有还原拍摄当天的天气记录。
+
+```sh
+blender -b --python-exit-code 1 -P tools/yibin_lake_camera.py -- build/lake-still --assembled build/CDTU-Yibin.blend --water --calm
+```
+
+停泵参数只作用于这次对照。落点扰动、白沫、飞行水滴与回溅同步停用，保留世界坐标下的动态风浪、原有水色与折射率。省略 `--calm` 即使用主工程的水面。

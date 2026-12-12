@@ -3,6 +3,7 @@
 blender -b --python-exit-code 1 -P tools/yibin_lake_camera.py -- build/lake
 Use --assembled FILE for a complete campus. The default isolated fixture is
 for comparing proportions. It contains no other buildings, terrain or water.
+With --assembled, add --calm to compare the light breeze in Y03-027.
 """
 import argparse
 import json
@@ -21,12 +22,60 @@ import photography
 import yibin_facades
 
 
+def calm_lake(sc):
+    """Switch off all three pumps in this comparison scene, for every view."""
+    from yibin_fountain import AERATORS
+
+    heads=[o for o in sc.objects if o.name.startswith('博翠湖 · 曝气水花')]
+    if len(heads)!=len(AERATORS):
+        raise ValueError(f'Expected {len(AERATORS)} lake aerators, found {len(heads)}')
+    for obj in heads:
+        # Each animated mesh also carries the two rigid cylinders. Select
+        # them by material so the original mesh and shape keys stay intact.
+        mesh=obj.data
+        body={i for i,m in enumerate(mesh.materials) if m.name in {'steel','black'}}
+        keep={v for p in mesh.polygons if p.material_index in body for v in p.vertices}
+        if len(body)!=2 or not keep or len(keep)==len(mesh.vertices):
+            raise ValueError(f'Cannot separate the nozzle and jets on {obj.name}')
+        group=obj.vertex_groups.new(name='曝气机 · 机身与喷头')
+        group.add(sorted(keep),1.,'REPLACE')
+        mask=obj.modifiers.new('停泵','MASK')
+        mask.vertex_group=group.name
+    spray=('博翠湖 · 飞行水滴','博翠湖 · 入水与回溅','博翠湖 · 喷淋扰动')
+    packets=[o for o in sc.objects if o.name.startswith(spray)]
+    for obj in packets:
+        obj.hide_viewport=obj.hide_render=True
+
+    # Bypass the local landing bands, spray shelter and foam created by
+    # yibin_weather_light.aeration. Keep the original tint, refraction and
+    # time-varying, world-space wind spectrum on both reflective layers.
+    tree=bpy.data.materials['water'].node_tree
+    shader=next(n for n in tree.nodes if n.type=='BSDF_PRINCIPLED')
+    nodes={n.label:n for n in tree.nodes if n.label}
+    tint=nodes['曝气白沫'].inputs[1].links[0].from_socket
+    tree.links.new(tint,shader.inputs['Base Color'])
+    for name,value in [('Roughness',.026),('Coat Roughness',.031),('Coat Weight',.44)]:
+        socket=shader.inputs[name]
+        for link in socket.links:
+            tree.links.remove(link)
+        socket.default_value=value
+    # Estimated bump distances in metres for the light breeze in 027.
+    nodes['水波法线'].inputs['Distance'].default_value=.0026
+    wind=nodes['斜风毛细波与重力波']
+    wind.inputs['Distance'].default_value=.00016
+    for name in ('Normal','Coat Normal'):
+        tree.links.new(wind.outputs['Normal'],shader.inputs[name])
+    print('Calm lake',len(heads),'heads retained,',len(packets),'spray objects off',flush=True)
+
+
 def fixture(item,args):
     if args.assembled:
         bpy.ops.wm.open_mainfile(filepath=str(args.assembled.resolve()), load_ui=False,
                                  use_scripts=False)
         sc=bpy.context.scene
         sc.frame_set(1171)
+        if args.calm:
+            calm_lake(sc)
         return sc,sc.objects[item['name']]
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc=bpy.context.scene
@@ -116,8 +165,13 @@ if __name__=='__main__':
     ap.add_argument('--assembled',type=Path)
     ap.add_argument('--save',action='store_true')
     ap.add_argument('--water',action='store_true')
+    ap.add_argument('--calm',action='store_true',
+                    help='Stop the three aerators and keep light wind ripples on the assembled lake')
     ap.add_argument('--check-only',action='store_true')
     ap.add_argument('--threads',type=int,default=2)
     ap.add_argument('--samples',type=int,default=16)
     ap.add_argument('--lod',type=int,choices=[0,1,2],default=1)
-    main(ap.parse_args(sys.argv[sys.argv.index('--')+1:]))
+    args=ap.parse_args(sys.argv[sys.argv.index('--')+1:])
+    if args.calm and not args.assembled:
+        ap.error('--calm requires --assembled FILE')
+    main(args)

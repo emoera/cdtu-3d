@@ -76,3 +76,15 @@ blender -b --factory-startup -t 1 --python-exit-code 1 -P tools/yibin_training_s
 ```
 
 在 Blender 大纲视图选各翼父级空物体，可以整翼移动。隐藏屋面后按小键盘 7 查看各层平面，S06 首层可逐层隐藏饰面。单栋文件沿用图纸轴线，单位为米，未应用校区平移和旋转。
+
+### 两次建模用的是同一台相机
+
+[拖动分隔线查看校准前后](https://emoera.github.io/cdtu-3d/compare/#training)。两图均以校园东、北、上为 XYZ，米制相机位于 (−146.37, −105.94, 89.60)，看向 (−312.79, −177.52, 6.87)，焦距 41 mm，传感器宽度 36 mm。只显示各版本在同一场地的实训区建筑和中性地板。独立研究机位比网页第 12 机位略高，方便把改造前后的轮廓放在画面内。
+
+[复现脚本](../../tools/compare_yibin_training.py)从指定的源码版本读取平面及建模规则。可将建模前的 `df4f79c` 放到相邻的独立工作树，再分别渲染。
+
+```sh
+git worktree add --detach ../cdtu-before-y48 df4f79c
+blender -b --factory-startup -t 1 --python-exit-code 1 -P tools/compare_yibin_training.py -- --source ../cdtu-before-y48 build/training-before.png
+blender -b --factory-startup -t 1 --python-exit-code 1 -P tools/compare_yibin_training.py -- --source . build/training-after.png
+```
