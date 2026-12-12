@@ -18,25 +18,33 @@
     <div class="title"><p>宜宾校区　/　建模记录</p><h1>同一机位，看模型怎么改</h1></div>
     <div class="samples" aria-label="切换对照项目">
       <a href="#lake">临湖立面</a><a href="#glass">玻璃幕墙</a><a href="#cogs">门厅灯箱</a><a href="#plaza">校门铺地</a><a href="#training">西南实训楼</a><a href="#roof">礼堂屋顶</a><a href="#gym">看台背墙</a><a href="#court">球网位置</a><a href="#bench">实训台架</a>
+      <a href="#skylight">中庭天窗</a><a href="#dorm">宿舍样间</a><a href="#door">门外树冠</a>
     </div>
-    <figure>
-      <div class="frame">
-        <img id="after" src="lake-registered.webp" width="930" height="340" alt="修订后，临湖立面分为两组入口">
-        <img id="before" src="lake-before.webp" width="930" height="340" alt="修订前，台阶正中只有一组入口">
-        <i class="divider" aria-hidden="true"></i>
-        <input type="range" min="0" max="100" value="45" aria-label="调整左侧旧版所占比例">
-      </div>
-      <figcaption><button data-show="100">← 修订前</button><span>两侧均为三维试渲染</span><button data-show="0">修订后 →</button></figcaption>
-    </figure>
-    <section class="read" aria-live="polite">
-      <div><p id="station">01 / 09　学生活动中心</p><h2 id="heading">从一道宽门改回两组入口</h2></div>
-      <div><p id="finding">同济设计院公布的一层平面和临湖照片都能辨认出两组门。按门槛重新量起，玻璃幕墙下缘比原先高了 1.70 米。主阶上口净宽由 23.58 米调至 20.10 米。</p>
-        <p id="limit">为便于核对入口，画面只保留建筑、水阶和天空。礼堂最高点的标高起算面仍待核实。</p>
-        <div class="actions"><a id="reference" href="https://www.gooood.cn/student-activity-center-in-yibin-campus-of-chengdu-technological-university-by-tjad.htm">查看原始资料 ↗</a>
-        <a id="jump" hidden>三维漫游 ↗</a>
-        <a id="method" href="https://github.com/emoera/cdtu-3d/blob/main/docs/yibin/lake-photo.md">测量与建模记录 ↗</a></div>
-      </div>
-    </section>
+    <div class="study">
+      <figure>
+        <div id="angles" role="group" aria-label="切换宿舍样间机位" hidden>
+          <button value="aisle" aria-pressed="true">过道</button>
+          <button value="desk" aria-pressed="false">书桌</button>
+          <button value="wash" aria-pressed="false">洗漱台</button>
+        </div>
+        <div class="frame">
+          <img id="after" src="lake-registered.webp" width="930" height="340" alt="修订后，临湖立面分为两组入口">
+          <img id="before" src="lake-before.webp" width="930" height="340" alt="修订前，台阶正中只有一组入口">
+          <i class="divider" aria-hidden="true"></i>
+          <input type="range" min="0" max="100" value="45" aria-label="调整左侧旧版所占比例">
+        </div>
+        <figcaption><button data-show="100">← 修订前</button><span>两侧均为三维试渲染</span><button data-show="0">修订后 →</button></figcaption>
+      </figure>
+      <section class="read" aria-live="polite">
+        <div><p id="station">01 / 12　学生活动中心</p><h2 id="heading">从一道宽门改回两组入口</h2></div>
+        <div><p id="finding">同济设计院公布的一层平面和临湖照片都能辨认出两组门。按门槛重新量起，玻璃幕墙下缘比原先高了 1.70 米。主阶上口净宽由 23.58 米调至 20.10 米。</p>
+          <p id="limit">为便于核对入口，画面只保留建筑、水阶和天空。礼堂最高点的标高起算面仍待核实。</p>
+          <div class="actions"><a id="reference" href="https://www.gooood.cn/student-activity-center-in-yibin-campus-of-chengdu-technological-university-by-tjad.htm">查看原始资料 ↗</a>
+          <a id="jump" hidden>三维漫游 ↗</a>
+          <a id="method" href="https://github.com/emoera/cdtu-3d/blob/main/docs/yibin/lake-photo.md">测量与建模记录 ↗</a></div>
+        </div>
+      </section>
+    </div>
     <aside>
       <div><h2>你镜头里的宜宾校区</h2><p>欢迎提供本人拍摄、可公开分享的非涉密区域照片。请先遮挡人脸、车牌和个人信息，并注明大致拍摄时间和地点。</p></div>
       <a href="https://github.com/emoera/cdtu-3d/blob/main/docs/contribute.md">参与共创 ↗</a>

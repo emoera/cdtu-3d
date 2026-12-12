@@ -44,7 +44,23 @@ const samples={
     headline:'按招标尺寸复建一台线控实训台',
     note:'采购文件写明台架长 1300、宽 800、高 1200 毫米。屏幕、方向盘、踏板和插座分别建模。拖动分隔线，查看台面走线、鼠标轮廓与柜门漆面的修订。',
     limit:'两图均为独立样件。文件没有给出房号、面板布局或交付实物照片，台架尚未放进具体教室。采购清单中的底盘实训车另计。',
-    source:'https://www.ggzy.gov.cn/his/information/deal/html/b/510000/0202/20241127/0051aa584745753b400790c45e77e8076d4c.html',record:'auto-bench.md'}
+    source:'https://www.ggzy.gov.cn/his/information/deal/html/b/510000/0202/20241127/0051aa584745753b400790c45e77e8076d4c.html',record:'auto-bench.md'},
+  skylight:{images:['skylight-before','skylight-after'],width:616,place:'图书馆',view:11,
+    headline:'天窗第二圈有多少根辐条',
+    note:'从圆心往外数，第一圈有 10 根辐条。探校视频第 28.5 秒的仰拍和一张中庭照片都显示，第二圈有 20 根，到第三圈才增至 40 根。旧模型从第二圈就画了 40 根。',
+    limit:'两图在相同日照下从正下方仰拍。辐条数可以从画面核对，玻璃怎样分片、每圈的实际直径仍待查证。',
+    source:'https://www.douyin.com/video/7376983534721830156',record:'atrium.md#r41-从中庭看采光顶'},
+  dorm:{angles:{aisle:['dorm-aisle-before','dorm-aisle-after'],desk:['dorm-desk-before','dorm-desk-after'],wash:['dorm-wash-before','dorm-wash-after']},
+    width:520,place:'宿舍独立样间',labels:['初次试拍','二次试拍'],
+    headline:'四人间的床、书桌和洗漱台',
+    note:'学生视频第 22.5 秒拍到了空房，约 30 秒时能看清两张书桌之间的抽屉梯。样间按视频字幕给出的 0.8 × 1.9 米床位试排。第二次试拍把木纹砖顺着过道铺开，挪动了吊扇，也调整了室内明暗。',
+    limit:'楼号和房号尚未核实。房间尺寸、家具配色和灯具位置均为推定，样间未放入校园漫游。',
+    source:'https://www.bilibili.com/video/BV116Kq6wED6/?t=22',record:'fitout-sources.md#y38-宿舍样间与-y55-同类照片'},
+  door:{images:['door-before','door-after'],width:566,place:'体育馆',view:14,
+    headline:'门外的树为什么模糊了',
+    note:'看台后方的树原本糊成一片绿色。固定整校模型的相机和灯光，把门玻璃的表面粗糙度从 0.06 调到 0.013，门把手后面的枝叶就能分辨了。',
+    limit:'两图截自同一机位的局部渲染。招生办短片能看到门外的树冠，玻璃粗糙度取自渲染试验，现场材质参数仍待实测。',
+    source:'https://www.bilibili.com/video/BV1wF411V7ZE/?t=32',record:'gym.md#r41-从整校-4k-机位检查弧面与玻璃'}
 };
 const slider=$('input');
 let labels;
@@ -64,11 +80,16 @@ function display(){
   $('button[data-show="100"]').textContent='← '+labels[0];
   $('button[data-show="0"]').textContent=labels[1]+' →';
   slider.setAttribute('aria-label','调整左侧'+labels[0]+'所占比例');
-  const title=$('.samples [aria-current]').textContent;
+  $('.study').classList.toggle('compact',!!item.width);
+  $('figure').style.maxWidth=item.width ? item.width+'px' : '';
+  $('#angles').hidden=!item.angles;
+  const angle=$('#angles [aria-pressed="true"]');
+  const images=item.angles ? item.angles[angle.value] : item.images;
+  const title=item.angles ? angle.textContent : $('.samples [aria-current]').textContent;
   for(const [index,id] of ['before','after'].entries()){
     const image=$('#'+id);
     image.alt=item.place+' · '+title+' · '+labels[index];
-    image.src=item.images[index]+'.webp';
+    image.src=images[index]+'.webp';
   }
   const keys=Object.keys(samples);
   const number=n=>String(n).padStart(2,'0');
@@ -85,6 +106,11 @@ function display(){
   split(45);
 }
 slider.addEventListener('input',()=>split(slider.value));
+const angles=document.querySelectorAll('#angles button');
+angles.forEach(button=>button.addEventListener('click',()=>{
+  angles.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+  display();
+}));
 document.querySelectorAll('button[data-show]').forEach(b=>b.addEventListener('click',()=>{
   split(slider.value===b.dataset.show?45:b.dataset.show);
 }));
