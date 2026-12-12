@@ -369,6 +369,9 @@ def _ribbon(side,a,b,z0,z1,step=1.33,recess=.22,tint='glass_yb_blue',
         if i:
             side.box((a+b)/2,recess-.026,bottom+.04,b-a,.092,.458,'glass_yb_tea')
     for x in doors:
+        if entry is not None and side.b.lod<2:
+            from yibin_library_signs import lightbox
+            lightbox(side,x,recess,z0,entry)
         if x==entry:
             side.box(x,recess-.16,z0+2.741,3.76,.12,.13,'silver')
             for sign in (-1,1):
@@ -390,8 +393,9 @@ def _ribbon(side,a,b,z0,z1,step=1.33,recess=.22,tint='glass_yb_blue',
         side.box(x,recess-.048,z0+.407,2.21,.031,.261,'yb_fins')
         side.box(x,recess-.019,z0+1.432,3.715,.022,.092,'yb_pale')
         side.box(x,recess-.018,z0+1.364,3.715,.023,.028,'yb_canopy')
-        side.box(x,recess-.087,z0+2.927,.627,.071,.49,'yb_frame')
-        side.box(x,recess-.149,z0+2.927,.494,.042,.217,'yb_diode' if z0<1.3 else 'yb_fins')
+        if entry is None:
+            side.box(x,recess-.087,z0+2.927,.627,.071,.49,'yb_frame')
+            side.box(x,recess-.149,z0+2.927,.494,.042,.217,'yb_diode' if z0<1.3 else 'yb_fins')
         if not office:
             side.box(x,recess-.591,z0+.083,2.731,.858,.043,'yb_rubber')
 
@@ -764,6 +768,7 @@ def _court_gardens(b):
 
 def _entrance(f,ledge):
     # Suspended edge channels, discreet glass vestibule, book return and directories.
+    import yibin_library_signs as signs
     b=f.b
     for yy in (-2.678,-2.765):
         f.box(6.197,yy,ledge+.112,41.284,.047,.147,'yb_canopy')
@@ -772,16 +777,18 @@ def _entrance(f,ledge):
     for z in (ledge+.249,ledge+.292):
         f.box(6.241,-2.746,z,41.44,.073,.058,'yb_brown')
     f.box(6.235,-2.765,ledge+.051,41.386,.061,.141,'yb_canopy')
-    for i,xx in enumerate((-4.422,.584,5.487,10.654,18.736,25.027)):
+    for xx,plate in ((-4.422,signs.STACKS),(.584,signs.SERVICES),(5.487,signs.READING),
+                     (10.654,signs.LOANS),(18.736,signs.STACKS),(25.027,signs.SERVICES)):
+        for z in (1.467,2.147):
+            f.box(xx,.984,z,.41,.252,.052,'yb_frame')
         f.box(xx,.781,1.807,.674,.154,.996,'yb_frame')
         f.box(xx,.692,1.807,.596,.032,.918,'yb_pale')
-        f.box(xx,.666,2.157,.59,.034,.146,'yb_clay' if i%2 else 'yb_book3')
-        for j in range(5):
-            f.box(xx,.663,1.981-j*.104,.429-.03*(j%3),.028,.037,'yb_wall')
+        signs.panel(f,xx,.676,1.807,.596,.918,plate)
     for xx in (12.314,13.031):
         f.box(xx,-.118,.843,.687,.683,1.356,'yb_lime')
         f.box(xx,-.474,1.109,.576,.064,.688,'yb_rubber')
-        f.box(xx,-.517,1.218,.433,.054,.327,'yb_screen')
+        f.box(xx,-.517,1.218,.458,.054,.352,'yb_frame')
+        signs.panel(f,xx,-.544,1.218,.433,.327,signs.SCREEN,lit=True)
         f.box(xx,-.54,.94,.445,.031,.088,'yb_frame')
         f.box(xx,-.541,.672,.411,.031,.076,'yb_diode')
     for x in (-8.,21.941):
@@ -790,9 +797,7 @@ def _entrance(f,ledge):
             f.box(x+s*.523,-.823,.845,.081,.092,1.536,'yb_frame')
         f.box(x,-.823,1.396,1.132,.164,1.233,'yb_stacks')
         f.box(x,-.916,1.387,.987,.063,1.098,'yb_pale')
-        f.box(x,-.967,1.826,.968,.057,.188,'yb_book2')
-        for i in range(5):
-            f.box(x,-.958,1.602-i*.158,.785-(i%2)*.165,.038,.041,'yb_shadow')
+        signs.panel(f,x,-.9475,1.387,.987,1.098,signs.DIRECTORY)
     for x in (-16.477,24.365):
         for j in range(2):
             px=x+j*.548
