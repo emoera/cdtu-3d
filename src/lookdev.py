@@ -217,19 +217,19 @@ def _ridge(g, p, quality):
     xyz = g.node("NewGeometry", -2440, 330, "山地世界坐标").outputs["Position"]
 
     # Vary stand age and the amount of exposed substrate at subpixel boundaries.
-    stands = g.noise(xyz,.016,4.,-2070,770,"林班与开阔地")
+    stands = g.noise(xyz,.008,3.,-2070,770,"林班与开阔地")
     local = g.noise(xyz,.181,3.0 if quality=="preview" else 4.1,-2070,355,"林冠空隙")
     edge = g.remap(local,.22,.75,-.23,.23,-1760,770)
     density = g.op("ADD",rgb.outputs["X"],edge,-1500,1060)
     canopy = g.remap(density,.095,.86,0.,1.,-1250,1060,"乔木覆盖率")
     canopy.node.interpolation_type = "SMOOTHERSTEP"
-    age = g.remap(stands,.245,.79,0.,1.,-1770,520,"常绿乔木与嫩梢")
-    forest = g.mix((.006,.020,.012,1),(.057,.104,.019,1),age,-1450,490)
+    age = g.remap(stands,.29,.72,0.,1.,-1770,520,"常绿乔木与嫩梢")
+    forest = g.mix((.003,.013,.014,1),(.046,.099,.021,1),age,-1450,490)
     # A muted avocado understory and a scattering of fresh, brighter leaves.
-    sunleaf = g.remap(local,.52,.78,0.,.54,-1520,200)
-    forest = g.mix(forest,(.122,.19,.035,1),sunleaf,-1220,505)
+    sunleaf = g.remap(local,.55,.81,0.,.36,-1520,200)
+    forest = g.mix(forest,(.102,.155,.024,1),sunleaf,-1220,505)
     light = g.remap(rgb.outputs["Z"],.10,.86,.28,1.37,-1660,1370,"枝叶上下明暗")
-    rough = g.remap(local,.26,.76,.36,1.66,-1230,262)
+    rough = g.remap(local,.26,.76,.41,1.47,-1230,262)
     relief = g.op("MULTIPLY",light,rough,-943,509)
     forest = g.mix(forest,relief,.94,-710,540,"MULTIPLY","林中遮蔽")
 
@@ -359,7 +359,7 @@ def _surface(g, p, uv, name, base, quality):
                 bump_value = g.mix(grain, tiles.outputs["Color"], 0.69, -610, 40)
             height = 0.007 if turf else 0.005 if asphalt else 0.003 if paving or stone else 0.00046
             g.set(p.inputs["Normal"], g.bump(bump_value, 0.23, height, -365, 20))
-    if quality == "final" and name in {
+    if quality in ("final","movie") and name in {
         "plaster", "concrete", "stone", "cdtuf_panel", "yb_lime", "yb_ivory",
         "yb_sand", "yb_marble", "brick", "darkbrick", "paving", "tile",
     }:

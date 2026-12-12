@@ -15,17 +15,28 @@ def run():
     p.add_argument('--samples',type=int,default=6)
     p.add_argument('--metal',action='store_true')
     p.add_argument('--test',default='')
+    p.add_argument('--test-width',type=int,default=3840)
+    p.add_argument('--shutter',type=float,default=0.0)
     p.add_argument('--rays',action='store_true')
     p.add_argument('--skip-encode',action='store_true')
     args=p.parse_args(sys.argv[sys.argv.index('--')+1:])
     sc=bpy.context.scene;args.out=args.out.resolve()
     frames=args.out/'frames';frames.mkdir(parents=True,exist_ok=True)
-    args.width=3840;args.denoise=True;args.quality='movie'
+    args.width=args.test_width if args.test else 3840;args.denoise=True;args.quality='movie'
     args.engine='CYCLES' if args.engine=='cycles' else ('BLENDER_EEVEE' if bpy.app.version>=(5,0,0) else 'BLENDER_EEVEE_NEXT')
     render_yibin.configure(sc,args)
     r=sc.render;r.fps=24;r.fps_base=1
     sc.frame_start=1;sc.frame_end=1440;sc.frame_step=1
-    r.use_motion_blur=False
+    if not (0<=args.shutter<=1):p.error('Invalid shutter')
+    r.use_motion_blur=bool(args.shutter)
+    r.motion_blur_shutter=args.shutter
+    if args.metal:
+        r.compositor_device='GPU'
+    if sc.name.startswith('CDTU') and 'lighting' in sc:
+        sc.cycles.sample_clamp_direct=3.8
+        sc.cycles.use_adaptive_sampling=False
+        sc.cycles.denoising_input_passes='RGB_ALBEDO_NORMAL'
+        r.filter_size=1.25
     if args.engine!='CYCLES':
         s=sc.eevee
         s.use_raytracing=args.rays
@@ -50,7 +61,7 @@ def run():
     prefix='PD' if sc.get('campus')=='pidu' else 'YB'
     r.filepath=str(frames/(prefix+'-####'))
     conf={'scene':bpy.path.basename(bpy.data.filepath),'engine':args.engine,'samples':args.samples,
-          'rays':args.rays,'width':3840,'height':2160,'fps':24,'frames':1440}
+          'rays':args.rays,**({'shutter':args.shutter} if args.shutter else {}),'width':3840,'height':2160,'fps':24,'frames':1440}
     confpath=args.out/'render.json'
     if confpath.exists() and json.loads(confpath.read_text())!=conf:raise ValueError('Different settings; use a new directory.')
     confpath.write_text(json.dumps(conf,indent=2))

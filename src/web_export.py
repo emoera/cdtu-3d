@@ -178,7 +178,7 @@ def export(path):
                 use_active_scene=True, use_renderable=True,
                 export_copyright=" ".join(filter(None, [
                     scene.get("attribution", "Map-derived geometry © OpenStreetMap contributors, ODbL 1.0"),
-                    scene.get("dem", ""),
+                    scene.get("dem", ""),scene.get("cover", ""),
                 ])),
                 export_yup=True, export_apply=False, export_gpu_instances=False,
                 export_hierarchy_flatten_objs=False, export_shared_accessors=False,

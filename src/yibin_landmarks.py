@@ -780,7 +780,7 @@ _NAME = [
 ]
 
 
-def _brush(side, x, z, size, strokes):
+def _brush(side, x, z, size, strokes, bevel=False):
     for j,points in enumerate(strokes):
         for _ in range(2 if side.b.lod < 2 else 1):
             smooth = [points[0]]
@@ -798,6 +798,24 @@ def _brush(side, x, z, size, strokes):
                            z+(50-py-sign*r*cos(angle))*size/100) for sign in (1,-1)])
         verts = []
         faces = []
+        if bevel and side.b.lod<2:
+            # Slightly rolled front and foot of each metal stroke. At glancing
+            # angles their highlights remain independent of the stone behind.
+            for i,(p,q) in enumerate(edges):
+                t=-.082-j*.00083
+                k=i*8
+                for u,v in ((.074,t),(.926,t),(1,t+.008),(1,-.008),
+                            (.945,.008),(.055,.008),(0,-.008),(0,t+.008)):
+                    verts.append(side.pt(p[0]+u*(q[0]-p[0]),v,p[1]+u*(q[1]-p[1])))
+                if i==0:
+                    faces.append(tuple(reversed(range(8))))
+                else:
+                    for a in range(8):
+                        c=(a+1)%8
+                        faces.append((k-8+a,k-8+c,k+c,k+a))
+            faces.append(tuple(range(k,k+8)))
+            side.b.mesh(verts,[tuple(reversed(f)) for f in faces],'yb_brass')
+            continue
         for i,(p,q) in enumerate(edges):
             t = -.076-j*.00061
             for point,depth in ((p,t),(q,t),(q,.004),(p,.004)):
@@ -1035,6 +1053,15 @@ def _wicket(b, center, direction, width, d, h, rng):
                 f.box(width*t*u,.57,.97,.29,.70,.06,'yb_frame')
                 f.box(width*t*u,.50,1.23,.072,.075,.50,'steel')
                 f.box(width*t*u,.50,1.51,.19,.13,.28,'yb_frame')
+                f.box(width*t*u,.425,1.49,.155,.025,.205,'yb_screen')
+                f.box(width*t*u,.414,1.576,.051,.024,.066,'yb_rubber')
+                f.box(width*t*u,.128,.778,.248,.051,.089,'yb_diode')
+                f.box(width*t*u,.128,.271,.261,.053,.049,'yb_frame')
+            # Brushed cap, vent grille and removable access panels.
+            for z in (.19,low-.153,h-.151):
+                f.box(.43*width*u,-.034,z,.137*width,.14,.041,'yb_shadow')
+            for n in range(8):
+                f.box(.425*width*u,-.071,.39+n*.047,.712,.078,.022,'yb_fins')
     # Two impact posts outside, one on either side of the pedestrian opening.
     for distance in (.64,.373*width):
         xx = x-s*(width*.5-distance)
@@ -1117,7 +1144,7 @@ def gate(b, w=62, d=10, h=6.0):
         _slab(b,(i-3.5)*sw/8,sw/8-.017,height,tone)
     f = _Side(b,(0,-.962))
     for i,strokes in enumerate(_NAME):
-        _brush(f,(i-2.5)*sw/8,1.28,1.24,strokes)
+        _brush(f,(i-2.5)*sw/8,1.28,1.24,strokes,bevel=True)
     _hedge(b,0,-3.01,sw+.05,4.08)
     for i in (-1,1):
         b.box((0,i*.984,.316),(sw+.02,.075,.08),'stone')
@@ -1129,6 +1156,7 @@ def gate(b, w=62, d=10, h=6.0):
 
 def _medal_letters(b, point, text, r, span, height, z, top=False):
     import bpy
+    from mathutils.geometry import area_tri
     from campuskit import font
     # Bake one master per letter into the same mesh. Duplicate letters reuse
     # vertex tables. No external typeface dependency remains in the GLB.
@@ -1172,9 +1200,14 @@ def _medal_letters(b, point, text, r, span, height, z, top=False):
             angle = -u if top else u
             x,y = r*sin(u), r*cos(u)*(1 if top else -1)
             oy = oy if top else baseline
-            b.mesh([point(x+cos(angle)*(vx-ox)*fx-sin(angle)*(vy-oy)*fy,
+            placed=[point(x+cos(angle)*(vx-ox)*fx-sin(angle)*(vy-oy)*fy,
                           y+sin(angle)*(vx-ox)*fx+cos(angle)*(vy-oy)*fy,z+vz)
-                    for vx,vy,vz in verts],faces,'yb_copper')
+                    for vx,vy,vz in verts]
+            # Subsetting CJK fonts can split straight outlines into three
+            # collinear vertices. Cull these before glTF triangulation.
+            keep=[face for face in faces if len(face)!=3 or
+                  area_tri(*(placed[i] for i in face))>1e-7]
+            b.mesh(placed,keep,'yb_copper')
     finally:
         bpy.data.objects.remove(obj)
         bpy.data.curves.remove(source)

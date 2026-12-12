@@ -30,17 +30,17 @@ def daylight(scene,hour=10.1):
     glint=g.op('MULTIPLY',ray.outputs['Is Glossy Ray'],.21,-428,-140)
     step=g.op('MULTIPLY',ray.outputs['Is Camera Ray'],.83,-428,10)
     gain=g.op('ADD',step,glint,-240,-26)
-    power=g.op('ADD',.292,gain,-86,-92)
+    power=g.op('ADD',.251,gain,-86,-92)
     g.set(light.inputs[1],power)
     out=g.node('OutputWorld',390,240)
     g.set(out.inputs[0],light.outputs[0])
     sun=scene.objects[SUN]
-    sun.data.energy=3.57
+    sun.data.energy=4.25
     sun.data.angle=radians(2.35)
     sun.data.color=(1.,.923,.82)
     scene.view_settings.view_transform='AgX'
     scene.view_settings.look='AgX - Medium High Contrast'
-    scene.view_settings.exposure=.22
+    scene.view_settings.exposure=.11
     if hasattr(scene,'cycles'):
         scene.cycles.transparent_max_bounces=32
         scene.cycles.use_light_tree=True
@@ -52,7 +52,7 @@ def glass(m):
     tr.nodes.clear()
     g=Graph(tr)
     pane=int(m.name[len('glass_room')])
-    trans=(.78,.665,.545,.43,.31)[pane]
+    trans=(.885,.76,.65,.54,.425)[pane]
     coords=g.node('NewGeometry',-1600,40,'玻璃位置').outputs['Position']
     slow=g.noise(coords,.37,2.1,-1400,40,'玻璃面轻微波曲')
     normal=g.bump(slow,.28,.028,-1140,20,'玻璃微扰')
@@ -63,7 +63,7 @@ def glass(m):
     diffuse=g.node('BsdfTransparent',-450,0,'窗后实景透射')
     diffuse.inputs[0].default_value=(.73,.90,.89,1.)
     gloss=g.node('BsdfAnisotropic',-434,-215,'冷色镀膜反射')
-    g.set(gloss.inputs['Color'],(.32+.032*pane,.46+.034*pane,.52+.038*pane,1.))
+    g.set(gloss.inputs['Color'],(.19+.055*pane,.26+.066*pane,.29+.074*pane,1.))
     g.set(gloss.inputs['Roughness'],.038+.010*pane)
     g.set(gloss.inputs['Normal'],normal)
     mix=g.node('MixShader',-96,40,'中空玻璃')
@@ -79,6 +79,7 @@ def optics(scene):
     if not hasattr(scene,'compositing_node_group'):return
     sc=scene
     sc.view_layers[0].use_pass_mist=True
+    sc.view_layers[0].pass_alpha_threshold=.01
     world=sc.world
     world.mist_settings.start=5.
     world.mist_settings.depth=2350.
@@ -97,10 +98,17 @@ def optics(scene):
         link(a,n.inputs[0]);link(b,n.inputs[1])
         return n.outputs[0]
     render=node('CompositorNodeRLayers','三维底片',-1430,300)
-    neg=calc('MULTIPLY',render.outputs['Mist'],-1.23,-1080,-175)
+    # Do not add stochastic transparent coverage back to a denoised beauty pass.
+    # Guide subpixel depth smoothing by the colour edges in the camera result.
+    blur=node('CompositorNodeBilateralblur','玻璃反射的深度稳定',-1254,-72)
+    link(render.outputs['Mist'],blur.inputs['Image'])
+    link(render.outputs['Image'],blur.inputs['Determinator'])
+    blur.inputs['Size'].default_value=3
+    blur.inputs['Threshold'].default_value=.17
+    neg=calc('MULTIPLY',blur.outputs[0],-1.23,-1050,-175)
     falloff=calc('POWER',2.7182818,neg,-868,-162)
     depth=calc('SUBTRACT',1.,falloff,-650,-130)
-    density=calc('MULTIPLY',depth,.48,-424,-96)
+    density=calc('MULTIPLY',depth,.27,-424,-96)
     scatter=node('ShaderNodeMix','远处空气散射',-160,280)
     scatter.data_type='RGBA';scatter.clamp_factor=True
     def slot(s,key):return next(t for t in s if t.identifier==key)
@@ -109,7 +117,7 @@ def optics(scene):
     link((.57,.70,.87,1.),slot(scatter.inputs,'B_Color'))
     sat=node('CompositorNodeHueSat','日光色彩',101,272)
     link(slot(scatter.outputs,'Result_Color'),sat.inputs['Image'])
-    sat.inputs['Saturation'].default_value=.93
+    sat.inputs['Saturation'].default_value=1.02
     bloom=node('CompositorNodeGlare','高光微溢',332,272)
     bloom.inputs['Type'].default_value='Fog Glow'
     bloom.inputs['Quality'].default_value='High'
@@ -119,15 +127,15 @@ def optics(scene):
     link(sat.outputs[0],bloom.inputs[0])
     lens=node('CompositorNodeLensdist','镜头边缘',575,272)
     link(bloom.outputs[0],lens.inputs[0])
-    lens.inputs['Distortion'].default_value=.0028
-    lens.inputs['Dispersion'].default_value=.00056
+    lens.inputs['Distortion'].default_value=.0
+    lens.inputs['Dispersion'].default_value=.0
     lens.inputs['Fit'].default_value=True
     out=node('NodeGroupOutput','底片输出',805,272)
     link(lens.outputs[0],out.inputs[0])
     sc.render.use_compositing=True
     cam=sc.camera.data
     cam.dof.use_dof=True
-    cam.dof.aperture_fstop=7.1
+    cam.dof.aperture_fstop=8.0
     cam.dof.aperture_blades=9
     for i,(a,b) in enumerate([(810,730),(485,418),(35,29),(27,16),(90,71),(132,108),(108,85),(249,342)]):
         for frame,dist in ((1+i*180,a),(180+i*180,b)):
@@ -140,7 +148,11 @@ def apply(scene,quality='final',hour=10.1):
     for m in bpy.data.materials:
         if m.name.startswith('glass_room'):glass(m)
         elif m.name in _SCANS:scans(m)
+    if quality=='movie':
+        scene.cycles.sample_clamp_direct=3.8
     optics(scene)
+    if abs(hour-10.1)<.001:
+        day_cycle(scene)
     scene['lighting']='Farm Field Pure Sky / Poly Haven / CC0, sun in local AEQD coordinates'
 
 # Values in metres. Coordinates are part of editable geometry, not a camera projection.
@@ -189,6 +201,21 @@ def scans(m):
         k=g.remap(patina,.22,.75,.66,1.12,-920,-784)
         base=g.vec('SCALE',base[:3],k,-688,-604)
     colour=g.mix(base,tint,strength,-260,1130,label='扫描颜色与基层')
+    # Soiling accumulates around upright edges. Vary the oxidation and
+    # wetness on two different metre scales instead of repeating the scan.
+    if key in ('grass_ground','concrete_tiles_02','asphalt_04'):
+        breakup=g.noise(uv,.078,6,-1260,-2180,'排水与干湿差')
+        field=g.remap(breakup,.25,.75,0.,1.,-1050,-2340)
+        if key=='grass_ground':
+            tones=g.mix((.34,.56,.44,1.),(1.47,1.15,1.08,1.),field,-770,-2420)
+        else:
+            tones=g.mix((.51,.53,.55,1.),(1.2,1.17,1.12,1.),field,-770,-2420)
+        colour=g.mix(colour,tones,.74,-120,965,mode='MULTIPLY')
+    ao=g.node('AmbientOcclusion',-590,-2670,'基脚与窗缘接触遮蔽')
+    ao.samples=5
+    ao.inputs['Distance'].default_value=1.17 if m.name in ('paving','grass','asphalt') else .58
+    contact=g.remap(ao.outputs['AO'],.17,1.,.27,1.,-345,-2436)
+    colour=g.mix(colour,contact,.82,128,867,'MULTIPLY')
     g.set(p.inputs['Base Color'],colour)
     roughness=g.remap(rough,.45,1.,.32,.88,-1260,-1410)
     g.set(p.inputs['Roughness'],roughness)
@@ -199,3 +226,19 @@ def scans(m):
     if target.is_linked and target.links[0].from_node.type=='BUMP' and key!='concrete_tiles_02':
         target=target.links[0].from_node.inputs['Normal']
     g.set(target,normal.outputs['Normal'])
+
+
+def day_cycle(scene):
+    # Step between measured sun directions only at editorial cuts. This prevents
+    # twenty minutes of shadow travel in a seven-second take.
+    sun=scene.objects[SUN]
+    heading=next(n for n in scene.world.node_tree.nodes if n.bl_idname=='ShaderNodeVectorRotate')
+    for i,hour in enumerate((8.32,8.65,9.72,10.8,11.57,16.38,16.68,17.35)):
+        d=_sun(hour)
+        for frame in (1+i*180,180+i*180):
+            sun.rotation_euler=(-d).to_track_quat('-Z','Y').to_euler()
+            sun.keyframe_insert('rotation_euler',frame=frame)
+            sun.data.color=(1.,.92-.075*abs(hour-13.02)/4,.87-.215*abs(hour-13.02)/4)
+            sun.data.keyframe_insert('color',frame=frame)
+            heading.inputs['Angle'].default_value=radians(-37.178)-atan2(d.y,d.x)
+            heading.inputs['Angle'].keyframe_insert('default_value',frame=frame)

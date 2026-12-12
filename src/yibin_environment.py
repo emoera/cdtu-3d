@@ -3,7 +3,132 @@ from math import sin,cos,pi,tau,atan2,hypot,radians
 from random import Random
 from campuskit import material,Kit
 
+def _group_planting(plan):
+    """Vary the existing survey placements without losing path clearances.
+
+    Swap the uniform shoreline hedge for patches of shrubs, grasses and breaks.
+    Use local triangles already available in site.json so the same build runs
+    in Blender on laptops without Shapely. The new anchors avoid paving,
+    bridges, water and traffic. Existing tree pits and formal beds stay fixed.
+    """
+    from math import floor
+    from collections import defaultdict
+    from botany import TREES
+
+    blocked = defaultdict(list)
+    for surface in plan["surfaces"]:
+        if surface["mat"] not in (
+            "asphalt",
+            "kerb",
+            "stone",
+            "paving",
+            "water",
+            "concrete",
+            "sandstone",
+        ):
+            continue
+        vertices = surface["v"]
+        for tri in surface["f"]:
+            a, b, c = [vertices[q] for q in tri]
+            xx, yy = zip(a, b, c)
+            for i in range(floor(min(xx) / 8), floor(max(xx) / 8) + 1):
+                for j in range(floor(min(yy) / 8), floor(max(yy) / 8) + 1):
+                    blocked[i, j].append((a, b, c))
+
+    def paved(x, y):
+        for a, b, c in blocked.get((floor(x / 8), floor(y / 8)), ()):
+            s = [(x - u) * (w - v) - (y - v) * (t - u) for (u, v), (t, w) in ((a, b), (b, c), (c, a))]
+            if min(s) >= 0 or max(s) <= 0:
+                return True
+        return False
+
+    def clear(x, y, radius):
+        if paved(x, y):
+            return False
+        for bridge in plan["bridges"]:
+            for (u, v), (p, q) in zip(bridge, bridge[1:]):
+                dx, dy = p - u, q - v
+                t = max(0, min(1, ((x - u) * dx + (y - v) * dy) / max(0.001, dx * dx + dy * dy)))
+                if hypot(x - u - dx * t, y - v - dy * t) < 4.66 + radius:
+                    return False
+        return not any(
+            paved(x + dx * radius, y + dy * radius) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+        )
+
+    rng = Random(23156)
+    res = []
+    for item in plan["props"]:
+        k, x, y, z, a, s, l, v = item
+        if z > 0.24:
+            res.append(item)
+            continue
+        # Multi-scale gaps in bank vegetation. Seeds are identical for all
+        # quality levels, so no clumps jump between the web and film editions.
+        vigour = (
+            0.43 * sin(0.141 * x + 0.182 * y)
+            + 0.3 * cos(0.36 * y - 0.11 * x)
+            + 0.24 * cos(0.56 * x + 0.31 * y)
+        )
+        if k == "shrub" and z < 0:
+            if rng.random() > 0.47 + 0.54 * vigour:
+                continue
+            bearing = radians(a)
+            for j in range(rng.choice((1, 2, 2, 3, 4))):
+                bush = j == 0 or rng.random() < 0.53
+                along = rng.choice((-1, 1)) * (0.36 + 0.31 * j) * rng.uniform(0.8, 1.24) if j else 0
+                across = rng.uniform(-0.83, 0.83) if j else 0
+                u = x + along * cos(bearing) - across * sin(bearing)
+                w = y + along * sin(bearing) + across * cos(bearing)
+                size = (
+                    min(1.03, s * rng.uniform(0.62, 1.14) * (1.0 + 0.22 * vigour))
+                    if bush
+                    else rng.uniform(0.73, 1.85)
+                )
+                if j and not clear(u, w, 0.48 * size if bush else 0.24 * size):
+                    continue
+                res.append(
+                    [
+                        "shrub" if bush else "grass",
+                        u,
+                        w,
+                        -0.04 if bush else -0.012,
+                        rng.uniform(0, 360),
+                        size,
+                        l,
+                        rng.randrange(2),
+                    ]
+                )
+            continue
+        if k == "reed":
+            if rng.random() > (0.69 + 0.57 * vigour):
+                continue
+            s *= rng.uniform(0.73, 1.14) * (1 + 0.16 * vigour)
+            a = rng.uniform(0, 360)
+        elif k in TREES:
+            # Keep supported stems in their existing wells. Distant groves
+            # alternate between sheltered saplings and taller canopy trees.
+            scale = 0.07 if z >= 0.03 else 0.23
+            s *= rng.uniform(1.0 - scale, 1.0 + scale) * (1 + scale * 0.31 * vigour)
+            a += rng.uniform(-74, 74)
+            if k == "willow":
+                s *= rng.uniform(0.82, 1.08)
+            elif k == "sapling" and z == 0 and vigour < -0.56:
+                k = "camphor"
+                s *= 0.69
+        elif k in ("hedge", "purplehedge", "goldbed"):
+            # A formal clipped line with a slightly wandering edge. Adjacent
+            # nursery trays are often reversed when set into a curved bed.
+            a += rng.choice((0.0, 180.0)) + rng.uniform(-2.45, 2.45)
+            s *= rng.uniform(0.953, 1.037)
+        elif k == "shrub":
+            s *= rng.uniform(0.78, 1.17)
+            a += rng.uniform(-90.0, 90.0)
+        res.append([k, x, y, z, a, s, l, v])
+    return res
+
+
 def surfaces(plan,col,level):
+    plan["props"] = _group_planting(plan)
     for k,c in [('kerb','#bbb6ac'),('mountain','#425d39'),('sandstone','#a69b80'),('slate','#787d7e'),('roadpaint','#e1ded4'),('yellowline','#ebbb57')]:
         material(k,c,.86,0)
     for item in plan['surfaces']:
@@ -84,6 +209,29 @@ def surfaces(plan,col,level):
     heights = upsample(grid)
     j,i = np.mgrid[:n,:n]
     edge = np.clip(1.-blur(upsample(mask)),0.,1.)
+    # University views YB-44 and pic-12 show broken, cultivated benches
+    # below the tree line. The dates and the minimum mapping unit differ
+    # from WorldCover. Infer small openings on these contours only. This
+    # changes cover, never the measured altitude or the campus boundary.
+    x,y = i*step-3111.,j*step-3001.7
+    ca,sa = cos(radians(69.4)),sin(radians(69.4))
+    cross,uphill = x*ca+y*sa,y*ca-x*sa
+    dy,dx = np.gradient(heights,step)
+    grade = np.hypot(dx,dy)
+    parcel = np.sin(.042*cross+.018*uphill) + .52*np.sin(.037*uphill-.021*cross)
+    parcel += .43*np.sin(.137*cross-.109*uphill) + .24*np.cos(.18*uphill+.093*cross)
+    shoulder = np.clip((uphill-363.)/80.,0.,1.) * np.clip((1000-uphill)/96.,0.,1.)
+    shoulder *= np.clip((835.-abs(cross))/175.,0.,1.)
+    shoulder *= np.clip((.97-grade)/.55,0.,1.) * np.clip((178-heights)/82.,0.,1.)
+    # Higher, denser stands stay on the steepest slopes. Irregular fern
+    # and earth bands follow the contours of the saddle and the eastern toe.
+    bands = np.cos((heights+parcel*2.6)*.204 + .011*cross)
+    priority = np.maximum(0., 1 - ((cross+269)/139.)**2 - ((uphill-764)/108.)**2)
+    priority += np.maximum(0.,1 - ((cross-302)/157.)**2 - ((uphill-570)/74.)**2)
+    open_ground = shoulder * np.clip(.26 + .55*bands + .44*parcel + .72*priority,0.,1.)
+    forest *= 1 - .96*open_ground
+    exposed = np.clip((priority*1.32+.18*bands+.31*parcel),0.,1.)
+    soil = soil*(1-open_ground)+open_ground*(.25+.48*exposed)
     # Keep the apron unbroken, including a narrow subsurface overlap on the
     # inside edge. Do not cut water or terrestrial geometry to fit a shot.
     core = mask.copy()
@@ -105,10 +253,7 @@ def surfaces(plan,col,level):
     attributes = np.stack((forest,soil,np.full_like(soil,.52),edge),axis=-1)
     terrain_object('宜宾 · 远山与地形 GLO-30',v,f,attributes)
     if level != 2:
-        try:
-            from yibin_outskirts import exclude
-        except ModuleNotFoundError:
-            exclude = lambda x,y: False
+        from yibin_outskirts import exclude
         # Stratified, continuous-area scatter. A probability falloff replaces
         # the old hard altitude threshold and keeps the horizon inexpensive.
         r = np.random.default_rng(71809)
@@ -120,7 +265,7 @@ def surfaces(plan,col,level):
         density = sample(forest,cx,cy)
         dry = sample(soil,cx,cy)
         fade = sample(edge,cx,cy)
-        weight = .95/(1.+(dist/1150.)**3.8)
+        weight = .86/(1.+(dist/1150.)**3.8)
         keep = (fade>.97) & (r.random(len(cx)) < weight*(.022 + density**1.25))
         keep &= (dry<.84)
         cx,cy,density,dist = (p[keep] for p in (cx,cy,density,dist))
@@ -158,8 +303,8 @@ def surfaces(plan,col,level):
         theta = np.arange(sides)*step_angle + r.uniform(0,tau,(count,1))
         theta += r.uniform(-.27,.27,(count,sides))*step_angle
         broad = r.beta(2.,2.,count)
-        radius = (.55 + .58*density) * (2.55 + broad*3.11)
-        height = (radius*(2.17-.94*broad)+.31)*r.uniform(.84,1.34,count)
+        radius = (.43 + .58*density) * (2.31 + broad*3.43)
+        height = (radius*(1.92-.94*broad)+.31)*r.uniform(.81,1.34,count)
         skew = r.uniform(-.24,.24,(count,2))*radius[:,None]
         stretch = r.uniform(.71,1.09,count)
         def ring(radius_scale, low, high, twist):
@@ -292,18 +437,5 @@ def axis(plan,col,level):
                 b.sphere((x,y,-1.22+(.16*sin(x*.48)+rng.uniform(-.21,.19))),(rr,rr*.78,rr*.6),'sandstone',8,4)
     b.v=[(x+rng.uniform(-.11,.11),y+rng.uniform(-.1,.1),z+rng.uniform(-.12,.12)) for x,y,z in b.v]
     b.flush()
-    # Lake fountains. Distinct water arcs and a fine mist of glints at the jet tips.
-    material('spray','#bedce1',.18,.27)
-    for x,y,z0 in [(45,116,-1.58),(49,163,-1.58),(65,197,-1.58)]:
-        b=Kit('博翠湖 · 喷泉',col,lod=level)
-        rng=Random(y)
-        for j in range(30 if level==2 else 96):
-            a=tau*rng.random();speed=rng.uniform(.52,1);r=4*speed
-            def jet(t):return (x+cos(a)*r*t,y+sin(a)*r*t,z0+8*speed*(1-t)*t)
-            for i in range(7):
-                b.rod(jet(i/7),jet((i+1)/7),.023,'spray',4)
-            if level!=2:
-                for k in range(6):
-                    u,v,w=jet(rng.random())
-                    b.sphere((u+.3*rng.random(),v+.3*rng.random(),w+rng.uniform(-.15,.19)),rng.uniform(.025,.048),'spray',4,2)
-        o=b.flush();o.location=(*plan['origin'],0);o.rotation_euler.z=radians(plan['yaw'])
+    import yibin_fountain
+    yibin_fountain.build(plan,col,level)

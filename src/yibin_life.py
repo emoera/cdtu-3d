@@ -93,6 +93,16 @@ def _wateredge(b, plan):
     # Shore ring can have many short segments near bends. Cluster density
     # depends on arc length and exposure, not the number of vertices.
     rng = Random(21082023)
+    # Allow the full 9 m width of the arched deck plus a 3 m fringe for
+    # individual blade tips, not just the centre points of shore clumps.
+    bridges = [(path[0],path[-1]) for path in plan['bridges'] if len(path) > 1]
+    def near_bridge(x,y):
+        for (a,c),(d,e) in bridges:
+            dx,dy = d-a,e-c
+            t = min(1.,max(0.,((x-a)*dx+(y-c)*dy)/(dx*dx+dy*dy or 1.)))
+            if hypot(x-a-dx*t,y-c-dy*t) < 8.4:
+                return True
+        return False
     for outline in plan['shore']:
         segments = list(zip(outline, outline[1:]))
         winding = 1 if sum(p[0]*q[1]-p[1]*q[0] for p,q in segments) < 0 else -1
@@ -133,7 +143,7 @@ def _wateredge(b, plan):
                 next_patch += rng.uniform(1.2,4.33) if near else rng.uniform(6.6,19.3)
                 if b.lod == 2 and rng.random() > .57:
                     continue
-                if protected or (abs(x+89.1) < 10.8 and abs(y-106.) < 16.2):
+                if near_bridge(x,y) or protected or (abs(x+89.1) < 10.8 and abs(y-106.) < 16.2):
                     continue
                 if hypot(x+21.44,y-64.30) < 8.25 or (b.lod == 2 and not near):
                     continue
@@ -435,7 +445,7 @@ def _fixtures(plan,col,lod):
 
 
 def build(plan,col,lod):
-    """Install after the Yibin buildings and site furniture, before lookdev."""
+    """Install once with the Yibin site layout, before assigning lookdev."""
     axis = (*plan['origin'],0.)
     yaw = radians(plan['yaw'])
     def part(title,proc,origin=axis,angle=yaw):

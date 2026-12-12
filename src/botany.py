@@ -108,14 +108,22 @@ class Plant:
         normal = tangent.cross(side)
         verts, faces, uv = [], [], []
         nx = 1 if self.lod == 2 else 2
-        ny = 2 if self.lod == 0 else 1
+        hanging = self.kind == "willow" and delta.z < 0
+        ny = (3, 2, 1)[self.lod] if hanging else (2 if self.lod == 0 else 1)
+        # Anchor the stem base at the actual node. As the spray unfolds, let
+        # the left and right sides twist around the midrib by different angles.
+        droop = delta.copy()
+        droop.z = 0
         for j in range(ny + 1):
             y = j / ny
             for i in range(nx + 1):
                 x = i / nx - 0.5
-                bend = (2.3 * x * x - 0.18) * fold + 0.18 * y * y - 0.12 * y
+                bend = (2.3 * x * x + 0.87 * x * (y - 0.5)) * fold + 0.16 * y * (y - 1)
                 offset = (1 + 0.34 * x * y) * x * width
-                verts.append(start + delta * y + side * offset + normal * (width * bend))
+                route = delta * y
+                if hanging:
+                    route += droop * (0.68 * y * (1 - y))
+                verts.append(start + route + side * offset + normal * (width * bend))
                 uv.append(((tile % 4 + x + 0.5) * 0.25, (3 - tile // 4 + y) * 0.25))
                 if i and j:
                     k = len(verts) - 1
@@ -148,7 +156,10 @@ class Plant:
                     faces.append((k, l, l + sides, k + sides))
                     x, y = i / sides, (i + 1) / sides
                     uv.extend(((x, prev), (y, prev), (y, advance), (x, advance)))
-        for start, step, z in ((sides - 1, -1, 0.01 if main else 0.42), (len(verts) - sides, 1, 0.92)):
+        for start, step, z in (
+            (sides - 1, -1, 0.01 if main else 0.42),
+            (len(verts) - sides, 1, 0.92),
+        ):
             faces.append(tuple(start + i * step for i in range(sides)))
             uv.extend([(0.5, z)] * sides)
         self.mesh(verts, faces, uv, self.wood)
@@ -158,8 +169,9 @@ class Plant:
         side = direction.cross(UP).normalized()
         end = start + direction * scale
         self.limb([start, end], [0.004, 0.002], 3)
-        for j in range(7):
-            base = start.lerp(end, (j + 1) / 8)
+        count = 7 if self.lod == 0 else 4
+        for j in range(count):
+            base = start.lerp(end, (j + 1) / (count + 1))
             perpendicular = side * (1 if j % 2 else -1)
             tip = base + (direction * 0.52 + perpendicular * 0.58 + UP * (0.18 * sin(j))) * scale * 0.5
             mid = base.lerp(tip, 0.54) + UP * 0.012
@@ -203,11 +215,22 @@ class Plant:
         crown = self.kind == "topiary"
         l = self.lod
         h, u = self.h, self.rng.uniform
-        n = 11 if young else 18 if slim else 14
-        new_growth = self.b.define("Botany.Growth", "#677d3f") if not l else None
+        # A tree has a persistent growth habit across LODs. The preferred
+        # direction of the scaffold branches, taper and bud colour vary between
+        # individuals. Fine detail has its own RNG, independent of this stream.
+        habit = Random(7000031 + self.seed * 521)
+        n = (11 if young else 18 if slim else 14) + habit.randint(-1, 1)
+        base *= habit.uniform(0.89, 1.14)
+        top *= habit.uniform(0.94, 1.04)
+        trunk *= habit.uniform(0.91, 1.14)
+        aspect = habit.uniform(0.84, 1.18)
+        sunward = habit.uniform(0, tau)
+        taper = habit.uniform(0.68, 1.17)
+        warmth = habit.choice(tiles)
+        new_growth = self.b.define("Botany.Growth", "#738b46") if l < 2 else None
         # Identical major forks and inclination in each detail level.
         a0 = u(0, tau)
-        lean = axis(a0) * h * u(0.012, 0.055)
+        lean = axis(a0) * h * u(0.012, 0.042 if slim or crown else 0.077)
         main = [V((0, 0, 0)), lean * 0.02 + UP * 0.18]
         main += [
             lean * (0.45 + t)
@@ -238,19 +261,55 @@ class Plant:
         for i in range(n):
             r = Random(123817 * (i + 1) + self.seed)
             t = i / (n - 1)
-            a = a0 + i * 2.39996 + r.uniform(-0.19, 0.19)
+            a = a0 + i * 2.39996 + r.uniform(-0.48, 0.48)
             d, side = axis(a), axis(a + tau / 4)
-            level = t * 4.99
+            level = min(4.99, max(0.0, t * 4.99 + r.uniform(-0.13, 0.13)))
             j = int(level) + 2
             p = main[j].lerp(main[j + 1], level % 1)
-            shape = 1.0 - t * 0.78 if slim else sqrt(max(0.03, 1 - (t * 0.98) ** 2))
-            span = shape * radius * r.uniform(0.48, 0.68)
-            climb = (0.085 + sin(t * 3) * 0.044) * h * r.uniform(0.64, 1.26)
+            shape = (1.0 - t * 0.83) ** taper if slim else sqrt(max(0.03, 1 - (t * 0.98) ** 2))
+            span = shape * radius * r.uniform(0.43, 0.78) * (1 + 0.15 * cos(a - sunward))
+            climb = (0.085 + sin(t * 3) * 0.044) * h * r.uniform(0.63, 1.36) * aspect
+            if self.kind == "ginkgo":
+                climb *= 0.68 + 0.56 * t
+            elif not slim and not crown:
+                # Forked leaders grow higher than the shallower lateral boughs.
+                climb *= 1.64 if i % 5 == 0 else 0.96
             end = p + d * span + UP * climb + side * r.uniform(-0.2, 0.2) * span
             elbow = p.lerp(end, 0.48) + side * r.uniform(-0.12, 0.12) * span
-            elbow += UP * (0.12 if willow else -0.11) * climb
+            elbow += UP * (0.32 if willow else r.uniform(-0.25, 0.13)) * climb
             thickness = trunk * (0.415 - 0.239 * t)
-            self.limb([p, elbow, end], [thickness, thickness * 0.68, thickness * 0.24], (7, 5, 3)[l])
+            self.limb(
+                [p, elbow, end],
+                [thickness, thickness * 0.68, thickness * 0.24],
+                (7, 5, 3)[l],
+            )
+            if l < 2 and i % (2 if slim else 3) == 0:
+                # Co-dominant branches emerge from the crotch, with a short
+                # terminal fork and a second set of leaf sprays. Each shoot is
+                # physically attached to its supporting limb, even in profile.
+                sub = Random(237391 * (i + 1) + self.seed)
+                cross = axis(a + sub.choice([-1, 1]) * sub.uniform(0.6, 1.25))
+                shoulder = elbow + cross * (0.24 * radius) + UP * (0.072 * h)
+                leading = shoulder + cross * (0.11 * radius) + UP * (0.049 * h)
+                self.limb(
+                    [elbow, shoulder, leading],
+                    [thickness * 0.59, thickness * 0.29, 0.007],
+                    (5, 3)[l],
+                )
+                for k in range((4, 3)[l]):
+                    stem = leading if k != 1 else shoulder
+                    v = axis(a + k * 2.4) + cross * 0.45 + UP * sub.uniform(0.05, 0.82)
+                    if willow and k:
+                        v.z = sub.uniform(-2.03, -1.26)
+                    length = radius * sub.uniform(0.22, 0.39) * (1.0 if not l else 1.34)
+                    self.twig(
+                        stem,
+                        v * length,
+                        length,
+                        sub.uniform(-1.4, 1.4),
+                        sub.choice(tiles),
+                        0.27,
+                    )
             # Branching is more open on the ornamental flowering specimens.
             groups = (4, 3, 2)[l] if young else (5, 3, 2)[l]
             number = (4, 3, 2)[l] if young else (6, 4, 3)[l]
@@ -264,13 +323,22 @@ class Plant:
                 tip = start + sprout * step + UP * step * r.uniform(-0.29, 1.26)
                 if l == 0:
                     knuckle = start.lerp(tip, 0.6) + side * step * 0.113
-                    self.limb([start, knuckle, tip], [thickness * 0.53, thickness * 0.29, 0.006], 4)
+                    self.limb(
+                        [start, knuckle, tip],
+                        [thickness * 0.53, thickness * 0.29, 0.006],
+                        4,
+                    )
                 elif l == 1:
                     self.limb([start, tip], [thickness * 0.41, 0.008], 3)
                 else:
                     tip = start
-                if l == 0 and g in (0, 1) and self.kind not in ("plum", "willow"):
-                    self.growth(tip, (sprout + UP * 0.4).normalized(), 0.196, new_growth)
+                if g < (2, 1, 0)[l] and self.kind not in ("plum", "willow"):
+                    self.growth(
+                        tip,
+                        (sprout + UP * 0.4).normalized(),
+                        r.uniform(0.151, 0.257),
+                        new_growth,
+                    )
                 for k in range(number):
                     az = a1 + k * 2.4 + r.uniform(-0.22, 0.22)
                     v = axis(az)
@@ -295,37 +363,48 @@ class Plant:
                         delta,
                         width,
                         r.uniform(-1.68, 1.68),
-                        r.choice(tiles),
-                        r.uniform(-0.43, 0.43),
+                        warmth if k == 0 else r.choice(tiles),
+                        r.uniform(-0.52, 0.52),
                     )
 
     def hedge(self):
         r, l = self.rng, self.lod
         shrub = self.kind == "shrub"
         tiles = [14] if self.kind == "purplehedge" else [0, 1, 2, 3, 4, 6]
-        n = (27, 14, 9)[l]
+        n = (29, 16, 9)[l]
+        growth = self.b.define("Botany.Growth", "#738b46") if l < 2 else None
+        dominant = r.choice(tiles)
+        light = r.uniform(0, tau)
         length = (0.60, 0.69, 0.86)[l] * self.h
         for i in range(n):
-            a = i * 2.4
+            a = i * 2.4 + r.uniform(-0.48, 0.48)
             d = axis(a)
             if shrub:
                 p = d * (r.random() ** 0.5) * 0.57
-                target = self.h * (0.50 - p.length * 0.4)
+                target = self.h * (0.51 - p.length * 0.4) * (1 + 0.26 * cos(a + light))
             else:
                 p = V(((i / n - 0.5) * 1.87, r.uniform(-0.26, 0.26), 0))
-                target = self.h * 0.245
+                target = self.h * (0.25 + 0.054 * sin(3.5 * p.x + light))
             node = p + UP * target
+            size = length * r.uniform(0.76, 1.22 if shrub else 1.09)
             if l < 2 or shrub:
                 self.limb([p * (0.73 if shrub else 0.98), node], [0.021, 0.007], 4)
             else:
                 node -= UP * (target * 0.45)
+            if l < 2 and i % (2 if l == 0 else 5) == 0 and self.kind != "purplehedge":
+                self.growth(node, (d + UP * 0.51).normalized(), size * 0.82, growth)
             for j in range((7, 5, 4)[l]):
-                a1 = a + j * 2.4
-                delta = (axis(a1) + UP * r.uniform(-0.46, 2.1)).normalized() * length
+                a1 = a + j * 2.4 + r.uniform(-0.52, 0.52)
+                delta = (axis(a1) + UP * r.uniform(-0.46, 2.1)).normalized() * size
                 if j == 0 and not shrub:
                     delta = (axis(a1) * 0.93 - UP * 0.47) * length
                 self.twig(
-                    node, delta, length, r.uniform(-1.65, 1.65), r.choice(tiles), r.uniform(-0.35, 0.35)
+                    node,
+                    delta,
+                    size * 1.09,
+                    r.uniform(-1.65, 1.65),
+                    dominant if j == 1 else r.choice(tiles),
+                    r.uniform(-0.44, 0.44),
                 )
 
     def bamboo(self):
@@ -372,7 +451,15 @@ class Plant:
         else:
             sx = 1.08 / max(abs(v[0]) for v in points)
             sy = 0.46 / max(abs(v[1]) for v in points)
-        self.b.v = [(x * sx, y * sy, max(0.0, z * self.h / zmax)) for x, y, z in points]
+        sz = self.h / zmax
+        if self.kind == "shrub":
+            habit = Random(194827 + self.seed)
+            sz *= habit.uniform(0.73, 1.06)
+            sx *= habit.uniform(0.84, 1.0)
+            sy *= habit.uniform(0.79, 1.0)
+        elif self.kind in ("hedge", "purplehedge"):
+            sz *= 1 - 0.055 * (1 + sin(self.seed * 2.45))
+        self.b.v = [(x * sx, y * sy, max(0.0, z * sz)) for x, y, z in points]
         o = self.b.flush()
         mesh = o.data
         layer = mesh.uv_layers.get("UVMap") or mesh.uv_layers.new(name="UVMap")
@@ -388,33 +475,50 @@ def grass(b, r, reed=False):
         b.define(f"Botany.Blade.{i}", c)
         for i, c in enumerate(("#526933", "#677940", "#8c994d", "#a4a362", "#847f4f"))
     ]
+    # Stagger shoots, not just isolated leaves. Older tussocks have weathered
+    # outer blades and an open, arched profile; short new shoots stay upright.
+    scale = r.uniform(0.68, 1.11)
+    wind = axis(r.uniform(0, tau)) * r.uniform(0.015, 0.11 if reed else 0.03)
     for i in range((10, 6, 4)[b.lod]):
-        root = axis(i * 2.4) * sqrt(i) * 0.083
+        root = axis(i * 2.4 + r.uniform(-0.16, 0.16)) * sqrt(i) * r.uniform(0.071, 0.097)
+        age = r.random()
         for j in range((14, 9, 5)[b.lod]):
             a = j * 2.4 + r.uniform(-0.23, 0.23)
             d = axis(a)
             side = axis(a + tau / 4) * (r.uniform(0.035, 0.076) if reed else r.uniform(0.006, 0.017))
             p = root + d * r.uniform(0, 0.044)
-            h = HEIGHTS["reed" if reed else "grass"] * r.uniform(0.4, 1.0)
-            mid = p + d * (0.106 if reed else 0.043) + UP * h * 0.67
-            tip = p + d * r.uniform(0.073, 0.31 if reed else 0.187) + UP * h
-            hue = r.choice(blades[:3] if reed else blades)
+            h = HEIGHTS["reed" if reed else "grass"] * r.uniform(0.54, 0.81 + 0.19 * age) * scale
+            arch = r.uniform(0.07, 0.22 + 0.25 * age)
+            tip = p + wind + d * r.uniform(0.066, 0.34 if reed else 0.187) + UP * h * (1 - 0.43 * arch)
+            mid = p.lerp(tip, 0.46) + UP * (h * arch)
+            hue = r.choice(blades[:3] if reed and r.random() > 0.14 * age else blades)
             if reed and b.lod == 0:
                 # Arched blade with a raised midrib and rolled edges.
                 verts, faces = [], []
                 for section in range(5):
                     t = section / 4
-                    node = p.lerp(tip, t) + UP * (0.15 * h * sin(t * tau / 2))
+                    node = p.lerp(tip, t) + UP * (arch * h * sin(t * tau / 2))
                     lateral = side * (0.094 + 0.81 * sin(t * tau / 2))
                     rib = node + UP * 0.012
                     verts.extend((node - lateral, rib, node + lateral))
                     if section:
                         a0 = len(verts) - 6
-                        faces.extend([(a0, a0 + 1, a0 + 4, a0 + 3), (a0 + 1, a0 + 2, a0 + 5, a0 + 4)])
+                        faces.extend(
+                            [
+                                (a0, a0 + 1, a0 + 4, a0 + 3),
+                                (a0 + 1, a0 + 2, a0 + 5, a0 + 4),
+                            ]
+                        )
                 b.mesh(verts, faces, hue)
-            elif b.lod == 0:
+            elif b.lod == 0 or (reed and b.lod == 1):
                 b.mesh(
-                    [p - side, p + side, mid - side * 0.76, mid + side * 0.76, tip],
+                    [
+                        p - side * 0.54,
+                        p + side * 0.54,
+                        mid - side * 0.84,
+                        mid + side * 0.84,
+                        tip,
+                    ],
                     [(0, 1, 3, 2), (2, 3, 4)],
                     hue,
                 )
@@ -431,48 +535,95 @@ def treepit(b):
             for j in range(-8, 9):
                 gap = 0.29 if abs(j) < 4 else 0.004
                 length = 0.659 - gap
-                b.box((sign * (gap + length * 0.5), j * 0.077, 0.103), (length, 0.035, 0.028), "steel")
+                b.box(
+                    (sign * (gap + length * 0.5), j * 0.077, 0.103),
+                    (length, 0.035, 0.028),
+                    "steel",
+                )
 
 
 def flowerbed(b, r, gold=False):
-    """Low border flowers, with a dedicated yellow variant for the emblem."""
-    petal = [
+    """Scatter flowering clumps with radial leaf rosettes and cupped blooms."""
+    palette = [
         b.define(f"Botany.Petal.{i}", c)
-        for i, c in enumerate(("#f6b944", "#c94e3f", "#e4842d", "#eddd91"))
+        for i, c in enumerate(("#f6b944", "#c94e3f", "#e4842d", "#eddd91", "#e2a628", "#f7cf58"))
     ]
-    leaf = b.define("Botany.Flower", "#486031")
-    n = (10, 8, 6)[b.lod]
-    b.box((0, 0, 0.029), (2.0, 0.90, 0.058), "soil")
-    for i in range(n):
-        for j in range(4):
-            x = (i + 0.5) * 2 / n - 1 + r.uniform(-0.015, 0.015)
-            y = j * 0.216 - 0.324 + r.uniform(-0.015, 0.015)
-
-            for k in range((9, 5, 3)[b.lod]):
-                d = axis(2.4 * k + i)
-                p = V((x, y, 0.044)) + d * 0.025
-                q = p + d * r.uniform(0.03, 0.12) + UP * r.uniform(0.142, 0.23 if gold else 0.32)
-                side = d.cross(UP) * 0.041
-                mid = p.lerp(q, 0.6)
-                b.face([p, mid + side, q, mid - side], leaf)
-                if k % 2 == 0:
-                    mat = petal[r.choice((0, 0, 3))] if gold else petal[(i + j) % 4]
-                    if b.lod == 0:
-                        for m in range(6):
-                            off = axis(m * tau / 6)
-                            w = off.cross(UP) * 0.012
-                            tip = q + off * 0.03 + UP * r.uniform(0.013, 0.03)
-                            b.face([q, tip - w, tip + UP * 0.006, tip + w], mat)
-                    else:
-                        b.face(
-                            [
-                                q - d * 0.042,
-                                q + side + UP * 0.027,
-                                q + d * 0.042,
-                                q - side + UP * 0.021,
-                            ],
-                            mat,
-                        )
+    leaf = [
+        b.define(f"Botany.Rosette.{i}", c)
+        for i, c in enumerate(("#324b21", "#546829", "#648039", "#8b923a"))
+    ]
+    heart = b.define("Botany.Disc", "#b77a25")
+    florets = (0, 0, 3, 4, 5, 5) if gold else (0, 1, 1, 2, 2, 3)
+    # Keep the nursery root ball under foliage. This avoids paving-like seams
+    # across adjoining beds, especially where trays fan around the school seal.
+    b.box((0, 0, 0.017), (1.944, 0.81, 0.034), "soil")
+    phase = r.uniform(0, tau)
+    count = (43, 33, 21)[b.lod]
+    for i in range(count):
+        # A staggered near-uniform scatter, independent of tray orientation.
+        x = 1.91 * ((0.754877666 * i + 0.135 * phase) % 1 - 0.5) + r.uniform(-0.035, 0.035)
+        y = 0.778 * ((0.569840296 * i + 0.065 * phase) % 1 - 0.5) + r.uniform(-0.038, 0.038)
+        p = V((x, y, 0.028))
+        size = r.uniform(0.74, 1.18) * (1 + 0.13 * sin(x * 4.56 + phase))
+        h = (0.24 if gold else 0.31) * size
+        a = phase + i * 2.4 + r.uniform(-0.56, 0.56)
+        for j in range((9, 6, 4)[b.lod]):
+            d = axis(a + j * 2.4)
+            root = p + d * 0.019
+            tip = root + d * r.uniform(0.061, 0.158) + UP * h * r.uniform(0.41, 0.87)
+            side = d.cross(UP) * r.uniform(0.029, 0.062)
+            mid = root.lerp(tip, 0.61) + UP * 0.024
+            hue = r.choice(leaf[:3] if j % 3 else leaf[1:])
+            if b.lod == 0:
+                b.mesh(
+                    [root, mid + side, mid - side, tip, mid + UP * 0.018],
+                    [(0, 1, 4), (0, 4, 2), (1, 3, 4), (4, 3, 2)],
+                    hue,
+                )
+            else:
+                b.face([root, mid + side, tip, mid - side], hue)
+        mature = r.random()
+        for j in range(r.choice(((2, 3, 3, 4), (1, 2, 2, 3), (1, 2, 2))[b.lod])):
+            d = axis(a + j * 2.4 + r.uniform(-0.34, 0.34))
+            reach = d * r.uniform(0.044, 0.125)
+            q = p + reach + UP * h * r.uniform(0.79, 1.16)
+            if b.lod == 0:
+                b.rod(p, q, 0.004, leaf[1], n=3, r2=0.003)
+            else:
+                width = d.cross(UP) * 0.015
+                b.face([p, p + width, q], leaf[1])
+            radius = r.uniform(0.028, 0.048) * (0.77 + 0.42 * mature)
+            hue = palette[r.choice(florets)]
+            if b.lod == 2:
+                side = d.cross(UP) * radius
+                b.face(
+                    [q - d * radius, q + side + UP * 0.019, q + d * radius, q - side + UP * 0.013], hue
+                )
+                continue
+            # The ray florets radiate from an ochre disk, with slight offsets
+            # in elevation to catch highlights from a low grazing sun.
+            petals = r.choice((6, 7, 8)) if b.lod == 0 else r.choice((5, 6))
+            lean = r.uniform(-0.34, 0.46)
+            rim = [q + axis(a + k * tau / petals) * radius * 0.37 + UP * 0.007 for k in range(petals)]
+            b.face(rim, heart)
+            for k in range(petals):
+                v = axis(a + (k + 0.5) * tau / petals)
+                curl = (r.uniform(0.23, 0.61) + lean * d.dot(v)) * radius
+                tip = q + v * radius * r.uniform(0.92, 1.17) + UP * curl
+                if b.lod == 0:
+                    side = v.cross(UP) * radius * 0.29
+                    b.face(
+                        [
+                            rim[k],
+                            tip + side,
+                            tip + v * 0.008 + UP * 0.007,
+                            tip - side,
+                            rim[(k + 1) % petals],
+                        ],
+                        hue,
+                    )
+                else:
+                    b.face([rim[k], tip, rim[(k + 1) % petals]], hue)
 
 
 def build(b, kind, seed=0):

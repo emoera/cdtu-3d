@@ -130,8 +130,11 @@ def _compressor(f, u, z, depth):
     f.box(u, depth-.025, z-.35, .99, .43, .077, 'concrete')
 
 
-def _doors(f, u, out, floor, width, height):
-    f.box(u, out-.01, floor+height/2, width, .06, height, 'glass_dark')
+def _doors(f, u, out, floor, width, height, clear=False):
+    if clear and f.lod<2:
+        f.sheet(u,out,floor+height/2,width,height,'glass_room1')
+    else:
+        f.box(u, out-.01, floor+height/2, width, .06, height, 'glass_dark')
     n = max(2, round(width/2.2)*2)
     f.grid(u, out+.052, floor+height/2, width, height, n, 1, 'frame')
     f.box(u, out+.066, floor+min(height*.86,2.25), width, .065, .067, 'silver')
@@ -284,7 +287,7 @@ def _portal(f, u, w, h, recess):
                 f.box(u+s*.46*w,-recess+.202,1.85-.138*a,.44,.033,.023,'silver')
 
 
-def _arcade(f, side, level, depth, axis, gap, entrance, rng):
+def _arcade(f, side, level, depth, axis, gap, entrance, rng, glazed=False):
     """Set-back glazing and colonnade. Keep a passage to the internal court."""
     length = f.length-depth*2
     if length < 1:
@@ -313,7 +316,7 @@ def _arcade(f, side, level, depth, axis, gap, entrance, rng):
         if side==0 and entrance and i==(count//2 + (1 if gap else 0)):
             _portal(f,u,span-.05,level-.04,depth-.075)
             continue
-        if axis and f.lod<2:
+        if glazed and f.lod<2:
             for j in range(4):
                 x = u+span*((j+.5)/4-.5)
                 f.sheet(x,-depth+.016,level*.5,span/4-.008,level-.117,
@@ -711,70 +714,133 @@ def _bridge(b,w,d,h,n):
 
 
 def _activity_aperture(f,w,h):
-    """Ruled mesh around a rounded triangular opening with a deep reveal."""
-    cx,cz = -.055*w,.65*h
-    radius = min(h*.245,w*.074)
-    half = radius*1.34
-    # Intersect each radial edge with the square. Corner rays are included
-    # explicitly so that the masonry meets the neighbouring curtain panels.
-    n = 32 if f.lod else 64
-    outside, inside, lining, rim = [],[],[],[]
+    """An asymmetric open portal cut through the continuous glass grid, Y03."""
+    cx,cz = -.071*w,.642*h
+    radius = min(h*.24,w*.071)
+    half = radius*1.344
+    stretch = 1.395
+    n = 96 if not f.lod else 56
+    outside,inside,lining,rim,profile = [],[],[],[],[]
+    thin = f.lod<2
     for k in range(n):
         a = k*2*pi/n
         x,y = cos(a),sin(a)
-        r = radius*(1+.108*cos(3*a-.51))
+        r = radius*(1+.118*cos(3*a-.553))
         r0 = half/max(abs(x),abs(y))
-        outside.append(f.pt(cx+x*r0,-.039,cz+y*r0))
-        inside.append(f.pt(cx+x*r,-.039,cz+y*r))
-        lining.append(f.pt(cx+x*r,-2.51,cz+y*r))
-        rim.append(f.pt(cx+x*(r+.145),.021,cz+y*(r+.145)))
+        p,q = cx+x*r*stretch,cz+y*r
+        profile.append((p,q))
+        outside.append(f.pt(cx+x*r0*stretch,-.039,cz+y*r0))
+        inside.append(f.pt(p,-.039,q))
+        lining.append(f.pt(p,-.348 if thin else -2.51,q))
+        rim.append(f.pt(cx+x*(r+.126)*stretch,.031,cz+y*(r+.126)))
     quads = [(k,(k+1)%n,n+(k+1)%n,n+k) for k in range(n)]
-    f.b.mesh(outside+inside,quads,'glass')
-    f.b.mesh(inside+lining,quads,'cdtuf_soffit')
+    pane = 'glass_room2' if thin else 'glass'
+    f.b.mesh(outside+inside,quads,pane)
+    f.b.mesh(inside+lining,quads,'room_guide' if thin else 'cdtuf_soffit')
     f.b.mesh(rim+inside,quads,'frame')
     edge = .38*w
     top,bot = h-.12,.31*h
+    rng = Random('Y03 lakeside lobby')
+    # Frit bands and sill rails follow an uninterrupted grid. The central bars
+    # stop exactly at the cut edge so the landing remains clear in every view.
+    def segments(coord,axis,lo,hi):
+        hits = []
+        for a,b in zip(profile,profile[1:]+profile[:1]):
+            if min(a[axis],b[axis])<=coord<max(a[axis],b[axis]):
+                t = (coord-a[axis])/(b[axis]-a[axis])
+                hits.append(a[1-axis]*(1-t)+b[1-axis]*t)
+        if len(hits)>=2:
+            return ((lo,min(hits)),(max(hits),hi))
+        return ((lo,hi),)
+    grid_rows = [bot + (top-bot)*v for v in (0.,.132,.254,.368,.529,.643,.748,.824,1.)]
     for s in (-1,1):
-        start,end = (cx+half,edge) if s==1 else (-edge,cx-half)
-        mid = (start+end)*.5
-        f.sheet(mid,-.04,(top+bot)*.5,end-start,top-bot,'glass')
-        cols = max(3,round((end-start)/1.51))
-        f.grid(mid,.002,(top+bot)*.5,end-start,top-bot,cols,5,'frame',.046)
-        if f.lod<2:
-            for i,x in enumerate(_centers(end-start,cols)):
-                if i%4==1:
-                    for row in (.46,.76):
-                        f.sheet(mid+x,.054,row*h,(end-start)/cols-.07,
-                                h*.088,'glass',.157)
+        start,end = (cx+half*stretch,edge) if s==1 else (-edge,cx-half*stretch)
+        cols = max(3,round((end-start)/1.382))
+        width = (end-start)/cols
+        for j in range(cols):
+            x = start+(j+.5)*width
+            grade = rng.choice((1,1,2,2,2,3))
+            for i,(low,high) in enumerate(zip(grid_rows,grid_rows[1:])):
+                if thin and s==1 and j in (1,2) and i in (4,5):
+                    if i==4:
+                        z = grid_rows[4]
+                        height = grid_rows[6]-z
+                        f.sheet(x,-.04,z+height*.5,width,height,'glass_room0')
+                        f.box(x,.038,z+height,width,.081,.089,'frame')
+                        f.box(x+width*(.4 if j==1 else -.4),.103,z+1.023,.029,.066,.565,'silver')
+                    continue
+                vent = thin and i in (1,5) and rng.random() < (.337 if s>0 else .196)
+                swing = rng.uniform(.143,.396) if vent else 0.
+                glass = rooms.glass(grade+(1 if i==7 else rng.choice((-1,0,0,0,1)))) if thin else pane
+                f.sheet(x,-.04,(low+high)*.5,width,high-low,glass,swing)
+                if vent:
+                    f.box(x,swing-.001,low,width,.097,.069,'frame')
+                    for a in (-1,1):
+                        pp = x+a*(width-.037)*.5
+                        f.line((pp,-.011,high),(pp,swing-.014,low),.027,'frame')
+                        f.line((pp,-.084,low+.282),(pp,swing-.065,low+.068),.014,'silver')
+            f.box(x-width*.5,.001,(top+bot)*.5,.067,.164,top-bot,'frame')
     for zmin,zmax in ((bot,cz-half),(cz+half,top)):
         if zmax>zmin:
-            f.sheet(cx,-.04,(zmin+zmax)*.5,2*half,zmax-zmin,'glass')
-    # A recessed stair landing continues out across the curtain wall.
-    low, high, run = cz-.63*radius, cz+.09*radius, 1.05*radius
-    left = cx-.56*radius
+            f.sheet(cx,-.04,(zmin+zmax)*.5,2*half*stretch,zmax-zmin,pane)
+    for j in range(11):
+        x = cx+half*stretch*(j*.2-1)
+        for za,zb in segments(x,0,bot,top):
+            f.box(x,.001,(za+zb)*.5,.063,.166,zb-za,'frame')
+    for z in grid_rows:
+        for xa,xb in segments(z,1,-edge,edge):
+            if thin and z==grid_rows[5] and xb==edge:
+                for p,q in ((xa,cx+half*stretch+width),(cx+half*stretch+3*width,xb)):
+                    f.box((p+q)*.5,.005,z,q-p,.167,.067,'frame')
+            else:
+                f.box((xa+xb)*.5,.005,z,xb-xa,.167,.067,'frame')
+    # Landing, exterior stair and glass balustrade. Rise and return mirror
+    # the profile in Y03 photographs, leaving the lobby visible through it.
+    low, high, run = cz-.624*radius, h*.672, 1.217*radius
+    left = cx-.706*radius
     f.box(left,-.41,low-.17,1.83,4.3,.34,'cdtuf_panel')
-    f.box(left+run+3.48,.91,high-.257,7.1,1.92,.53,'cdtuf_panel')
-    f.box(left+run+6.61,.11,high-.25,1.0,3.46,.5,'cdtuf_panel')
+    f.box(left+run+4.351,.91,high-.364,7.351,1.92,.728,'cdtuf_panel')
+    f.box(left+run+7.69,.11,high-.329,1.13,3.46,.661,'cdtuf_panel')
     steps = max(9,round((high-low)/.17))
     for k in range(steps):
         f.box(left+.75+run*(k+.5)/steps,.91,low+(high-low)*(k+1)/steps-.28,
               run/steps+.004,1.93,.58,'cdtuf_ceiling')
-    # The outer stringer is solid. Fine posts continue above it.
-    for s in (0.,1.055):
-        f.line((left+.72,1.89,low+s), (left+.75+run,1.89,high+s),.056,'silver')
-        f.line((left+.75+run,1.89,high+s), (left+run+7,1.89,high+s),.056,'silver')
-    for j in range(12):
-        x = left+.75+(run+6.2)*j/11
-        z = min(high,low+(high-low)*(x-left-.75)/run)
-        f.box(x,1.89,z+.524,.049,.048,1.066,'silver')
+    a,c = left+.75,left+.75+run
+    for v in (0.,1.049):
+        f.line((a,1.89,low+v),(c,1.89,high+v),.042,'silver')
+        f.line((c,1.89,high+v),(c+7.2,1.89,high+v),.042,'silver')
+    for xa,xb,za,zb in ((left-.904,a,low,low),(a,c,low,high),(c,c+7.3,high,high)):
+        for z1,z2,m in ((-.766,.081,'plaster'),(.084,1.023,'glass_room0' if thin else 'glass')):
+            f.b.face([f.pt(xa,1.919,za+z1),f.pt(xb,1.919,zb+z1),
+                      f.pt(xb,1.919,zb+z2),f.pt(xa,1.919,za+z2)],m)
+        cols = max(1,round((xb-xa)/1.06))
+        for j in range(cols+1):
+            f.box(xa+(xb-xa)*j/cols,1.916,za+(zb-za)*j/cols+.524,.039,.049,1.066,'silver')
 
 
 def _activity(b,w,d,h):
     # Lake elevation, dark elevated auditorium box and red spiral stair drum.
     f = _Wall(b,w,d/2)
-    b.box((0,1.28,h*.5),(w,d-2.56,h),'cdtuf_panel')
-    f.box(0,-2.45,h*.629,w*.76,.29,h*.667,'cdtuf_shadow')
-    f.box(0,-.63,h*.153,w*.966,3.94,h*.306,'glass_dark')
+    if b.lod<2:
+        back = min(d*.28,9.7)
+        b.box((0,back*.5,h*.5),(w,d-back,h),'cdtuf_panel')
+        for sign in (-1,1):
+            f.box(sign*w*.44,-back*.5,h*.5,w*.12,back-.147,h,'cdtuf_panel')
+            rooms.cladding(f,sign*w*.439,.042,h*.654,w*.122,h*.692,sign)
+        rooms.activity_hall(f,w,h,back)
+        rng = Random('Y03 entrance')
+        for a,c in ((-w*.483,-21.225),(-14.775,w*.483)):
+            n = max(2,round((c-a)/1.398))
+            for j in range(n):
+                x = a+(c-a)*(j+.5)/n
+                f.sheet(x,1.157,h*.153,(c-a)/n,h*.306,rooms.glass(rng.choice((0,1,1,2))))
+                f.box(x,1.238,h*.184,(c-a)/n,.091,.067,'frame')
+        f.sheet(-18,1.151,.845,6.45,1.69,'glass_room1')
+        f.box(0,1.234,h*.306,w*.969,.311,.198,'room_flash')
+    else:
+        b.box((0,1.28,h*.5),(w,d-2.56,h),'cdtuf_panel')
+        f.box(0,-2.45,h*.629,w*.76,.29,h*.667,'cdtuf_shadow')
+        f.box(0,-.63,h*.153,w*.966,3.94,h*.306,'glass_dark')
     for x in _centers(w*.96,round(w/.71)):
         if abs(x+18.)>3.36:
             f.box(x,1.411,h*.152,.14,.26,h*.305,'white')
@@ -793,11 +859,21 @@ def _activity(b,w,d,h):
         for u in _centers(g.length*.71,max(2,round(g.length*.46))):
             g.box(u,.26,h*.423,.13,.51,h*.61,'cdtuf_sunshade')
     b.box((0,0,h+.035),(w,d,.074),'cdtuf_roof')
-    b.box((0,1,h+1.74),(w*.716,d*.612,3.45),'cdtuf_gasket')
-    b.box((0,1,h+3.48),(w*.717,d*.613,.105),'frame')
+    b.box((0,1,h+1.194),(w*.716,d*.612,2.378),'cdtuf_gasket')
+    b.box((0,1,h+2.433),(w*.717,d*.613,.105),'frame')
+    b.box((w*.154,1,h+3.47),(w*.408,d*.609,2.109),'cdtuf_gasket')
+    b.box((w*.154,1,h+4.57),(w*.411,d*.613,.112),'frame')
     if b.lod<2:
-        for x in _centers(w*.716,round(w*.8)):
-            b.box((x,1-d*.306,h+1.74),(.062,.11,3.46),'frame')
+        for x in _centers(w*.716,round(w*1.673)):
+            size = 4.51 if x>-w*.049 else 2.372
+            b.box((x,1-d*.306,h+size*.5),(.059,.138,size),'frame')
+        for x in (-w*.282,-w*.233,w*.229,.304*w):
+            f.box(x,-4.56,h+.693,1.426,1.16,1.283,'room_flash')
+            f.box(x,-3.962,h+.691,1.217,.053,.926,'room_filter')
+            for j in range(8):
+                f.box(x,-3.904,h+.313+j*.099,1.25,.09,.035,'silver')
+        for x in _centers(w*.76,round(w*.482)):
+            f.box(x,-1.76,h+.096,.836,3.42,.068,'room_guide')
 
 
 def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
@@ -843,7 +919,7 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
     z0 = pitch if arcaded else 0.
     # Keep the court and the through-passage clear. In the detailed modes
     # the backing is a recessed core, with actual occupied perimeter floor area.
-    roomed = main and b.lod<2 and min(w,d)>22
+    roomed = (main or kind=='waterside') and b.lod<2 and min(w,d)>12
     core_limit = .5*min(w-inner[0],d-inner[1])-.39 if inner else min(w,d)*.43
     roomed = roomed and core_limit>ground+1.86
     upper_core = min(core_limit,6.47) if roomed else inset
@@ -869,7 +945,7 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
     for i,f in enumerate(sides):
         rng = Random(f'{seed}|{i}')
         if arcaded:
-            _arcade(f,i,pitch,ground,main,gap,entrance,rng)
+            _arcade(f,i,pitch,ground,main,gap,entrance,rng,roomed)
         n = floors-int(arcaded)
         if roomed:
             rooms.floor_zone(f,i,0,pitch,lower_core-ground,seed,
@@ -890,7 +966,10 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
                 # The road-facing corner lies west of this block in Y22.
                 _office_corner(f,i-2,h,pitch)
         elif kind=='waterside':
-            _screen_wall(f,i,z0,pitch,n,rng)
+            if roomed:
+                rooms.lakeside(f,i,z0,pitch,n,seed)
+            else:
+                _screen_wall(f,i,z0,pitch,n,rng)
         else:
             _ribbon(f,i,kind,z0,pitch,n,rng)
             if kind=='canteen' and i==0:
@@ -900,7 +979,7 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
             if i==0 and not arcaded and entrance and w>6:
                 _porch(f,0,min(4.9,w*.56),pitch)
     _roof(b,w,d,h,hole,seed,kind)
-    if roomed:
+    if roomed and main:
         rooms.roof_services(sides,h,hole,seed)
     if kind=='dorm':
         _residence_roof(b,w,d,h,seed)
@@ -1107,7 +1186,7 @@ def _water_stairs(f):
     width = 25.84
     f.box(center,2.45,(high+bottom)/2,width,3.12,high-bottom,'stone')
     f.box(center,2.45,high-.05,width+.05,3.14,.1,'paving')
-    _doors(f,center,1.536,high,6.45,2.764)
+    _doors(f,center,1.536,high,6.45,2.764,clear=True)
     for i in range(steps):
         t = start+(i+.5)*run
         top = high-(i+1)*rise

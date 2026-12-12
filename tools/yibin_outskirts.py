@@ -6,7 +6,7 @@ import hashlib
 import json
 import sys
 import xml.etree.ElementTree as ET
-from math import atan2, cos, degrees, sin, hypot, radians
+from math import hypot
 from random import Random
 
 import numpy as np
@@ -74,6 +74,7 @@ def generate(xml):
     result = dict(
         osm='© OpenStreetMap contributors, https://www.openstreetmap.org/copyright, ODbL 1.0',
         builtup=cover['credit'] + ' ' + cover['license'],
+        elevation=json.loads((SOURCE/'dsm.json').read_text())['attribution'],
         crs=CRS, sha256=hashlib.sha256(xml.read_bytes()).hexdigest(),
         stop=coords([xy['12407592405']])[0])
     for ident, (tags, line) in sorted(ways.items()):
@@ -128,6 +129,9 @@ def generate(xml):
                           (-44,-623,48,13,46),(-77,-603,43,12,46)]:
         add(x, y, w, d, a, 'shed')
     street = sh.union_all(streets).buffer(0)
+    # The mapped stream continues through a gap between two full pond polygons.
+    gap = ways[1231620461][1].intersection(box(405,-671,545,-412))
+    streams.append(gap.buffer(4.25))
     water = sh.union_all(streams).difference(street.buffer(3)).simplify(1.4)
     old = sh.union_all([LineString(f['geometry']['coordinates']).buffer(
         (6.25 if f['properties']['highway']=='secondary' else 4), quad_segs=5)
@@ -141,14 +145,17 @@ def generate(xml):
     # A tagged layer=1 block overlaps both of its neighbours. Keep its joint
     # intact, but end the raised bridge exactly at the lower walls.
     neighbours = sh.union_all([g for ident,kind,g in blocks if ident in (1280201973,1280201975)])
-    blocks = [(i,'link',max(parts(g.difference(neighbours.buffer(.03))),key=lambda q:q.area))
+    blocks = [(i,'link',max(parts(g.difference(neighbours.buffer(.03,join_style=2))),key=lambda q:q.area).simplify(.1))
               if i == 1280201974 else (i,kind,g) for i,kind,g in blocks]
     mass = sh.union_all([g for _, _, g in blocks])
-    sports = sh.union_all([g for _, _, g in fields])
+    sports = sh.union_all([g for _, _, g in fields]+[
+        LineString([(520,-795),(520,-881)]).buffer(46)])
+    fields = [(i,k,g)for i,k,g in fields if g.is_valid]
     street = street.difference(mass.buffer(1.25)).difference(campus.buffer(2))
     # New pavement stays clear of the five streets already in the scene.
     outer = street.difference(old.buffer(2.33))
-    streetside = street.buffer(2,quad_segs=2).difference(street).difference(old.buffer(2.36))
+    streetside = (street.buffer(2,quad_segs=2).difference(street)
+                  .difference(old.buffer(2.36)).difference(mass.buffer(.12)))
     built = sh.union_all([mass, sports, street, old, water, institute])
     grade = built.buffer(4).simplify(.8)
     y, x = np.mgrid[-3000:3001:30, -3000:3001:30]
@@ -204,6 +211,14 @@ def generate(xml):
                 rows.setdefault(row,[]).append([int(np.floor(left)),int(np.ceil(right))])
     for spans in rows.values():
         spans.sort()
+    result['pylons'] = [[-552,150,31],[-427,305,30],[-313,462,31]]
+    # Keep a clear utility corridor on the hillside. Prune from the woodland
+    # mask without changing the topography or disturbing central planting.
+    for a,b in zip(result['pylons'],result['pylons'][1:]):
+        for y0 in range(a[1],b[1]+1):
+            x0=round(a[0]+(b[0]-a[0])*(y0-a[1])/(b[1]-a[1]))
+            rows.setdefault(y0,[]).append([x0-10,x0+10])
+            rows[y0].sort()
     result['avoid'] = rows
     result['blocks'] = [[i,kind,coords(g.exterior.coords[:-1]),hard_surface(g)]
                         for i,kind,g in blocks]
@@ -212,7 +227,6 @@ def generate(xml):
         'positive_id': 'OSM way plan; exterior details, materials and heights estimated.',
         'pylons': 'Y21, 2023-04-26, image rays over the smoothed DSM. Depth uncertain.',
         'grade': 'Approximate slope and local fill. Not a surveyed road profile.'}
-    result['pylons'] = [[-552,150,31],[-427,305,30],[-313,462,31]]
     result['fields'] = [[i,k,coords(g.exterior.coords[:-1])] for i,k,g in fields]
     result['streams'] = hard_surface(water)
     result['waterlines'] = [coords(g.exterior.coords) for g in parts(water) if g.area>400]
@@ -239,7 +253,43 @@ def generate(xml):
     result['existing'] = [[f['properties']['osm_id'], coords(f['geometry']['coordinates'])]
                           for f in existing]
     # Narrow concrete perimeter, service courts and institutional entrances.
-    yards = sh.union_all([mass.buffer(5),institute.buffer(-9)])
+    boundary = institute.buffer(-12)
+    edge = boundary.difference(boundary.buffer(-6.5))
+    yards = sh.union_all([mass.buffer(5),edge])
+    trees = []
+    # Distinct street rows, the stop and the primary entrance are kept clear.
+    planting = Random(12407592405)
+    internal = sh.union_all([Polygon([surface['v'][j] for j in face])
+                             for surface in plan['surfaces']
+                             if surface['mat'] in ('asphalt','paving','kerb')
+                             for face in surface['f']])
+    forbidden = sh.union_all([campus.buffer(.45),internal.buffer(.95),water.buffer(2)])
+    sh.prepare(forbidden)
+    for ident,kind,w,line in axes:
+        if ident not in (723631024,860266822,1237724621,1237724622):
+            continue
+        l = LineString(line)
+        verge = l.offset_curve(-w/2-4.6)
+        for pos in range(10,int(verge.length)-6,12):
+            q = verge.interpolate(pos+planting.uniform(-1.2,1.2))
+            if abs(q.x)>750 or q.y< -740 or planting.random() < .14:
+                continue
+            if min(q.distance(Point(x,y)) for x,y in
+                   [(412,-94),(511,134),(255,-412),(383,-207)]) < 31:
+                continue
+            if forbidden.contains(q) or q.distance(mass)<7 or q.distance(street)<3 or q.distance(old)<3:
+                continue
+            if any(hypot(q.x-u,q.y-v)<6 for u,v in trees):
+                continue
+            if any(hypot(q.x-u,q.y-v)<5 for tag,u,v,*_ in plan['props']
+                   if tag in ('camphor','ginkgo','sapling','plum','willow','lamp')):
+                continue
+            trees.append([q.x,q.y])
+    result['trees'] = coords(trees)
+    for x0,y0 in trees:
+        for row in range(round(y0)-4,round(y0)+5):
+            rows.setdefault(row,[]).append([round(x0)-4,round(x0)+4])
+            rows[row].sort()
     result['yards'] = hard_surface(yards.difference(street.buffer(2.1)).difference(water))
     print('Outskirts',len([i for i,k,p in blocks if i>0]),'OSM',len(houses),'hamlets',
           'additional ids',[i for i,k,g in blocks if -1000<i<0])
