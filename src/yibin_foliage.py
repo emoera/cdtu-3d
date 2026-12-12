@@ -86,9 +86,10 @@ def _dir(angle):
 
 
 class _Tree:
-    def __init__(self, habit, seed):
+    def __init__(self, habit, seed, *, root_seed=None):
         self.habit = habit
         self.seed = seed
+        self.root_seed = root_seed
         self.r = Random(seed)
         self.wood, self.tris, self.twigs = [], [], []
         self.fan = habit == "银杏"
@@ -119,9 +120,12 @@ class _Tree:
             self.tris.append((offset, offset + k, offset + k + 1))
 
     def shrub(self):
-        """An open basal fan of woody stems with compact lateral shoots."""
+        """Keep the existing upper shoots attached to a coppiced base."""
+        from yibin_collars import coppice
+
         u = self.r.uniform
         az = u(0, tau)
+        stems = []
         for i in range(13):
             a = az + i * 2.4 + u(-0.14, 0.14)
             d = _dir(a)
@@ -129,7 +133,7 @@ class _Tree:
             start = d * (0.09 + 0.18 * outward)
             mid = start + d * 0.083 + UP * (0.41 - 0.23 * outward)
             tip = mid + d * (0.18 * outward) + UP * (0.49 - 0.22 * outward)
-            self.limb([start, mid, tip], [0.019, 0.012, 0.006], 5)
+            stems.append((mid, tip))
             for j in range(5):
                 v = _dir(a + j * 2.4)
                 base = mid.lerp(tip, (j + 0.72) / 5)
@@ -140,6 +144,7 @@ class _Tree:
                     end = root + _dir(a + k * 2.4 - j) * u(0.081, 0.18) + UP * u(0.06, 0.218)
                     self.limb([root, end], [0.0031, 0.0018], 3)
                     self.twigs.append((*root, *end, u(0.79, 1.19)))
+        coppice(self, stems)
         self.wood = np.asarray(self.wood, dtype="f")
 
     def grow(self):
@@ -164,7 +169,24 @@ class _Tree:
             stem = drift * (t + 0.041) + _dir(phase + 2.4 * i) * radius * (0.13 + 0.23 * t)
             leader.append(stem + UP * (start + (height - start) * 0.88 * t))
             sizes.append(radius * (0.875 - 0.811 * t))
-        self.limb(leader, sizes, 12)
+        if self.root_seed is not None:
+            from yibin_collars import bole
+
+            bole(self, leader, sizes, radius)
+        else:
+            # Retain the original silhouette for lakeside subclasses.
+            self.limb(leader, sizes, 12)
+            for i in range(7):
+                v = _dir(i * 2.4)
+                self.limb(
+                    [
+                        v * radius * 0.72 + UP * 0.28,
+                        v * radius * 1.45 + UP * 0.082,
+                        v * radius * 2.44,
+                    ],
+                    [radius * 0.54, radius * 0.39, radius * 0.12],
+                    5,
+                )
         if not self.clipped and not self.fan:
             # Stakes in the old sapling were part of its mesh. The ginkgo
             # row already has independent support geometry in the landscape.
@@ -172,18 +194,6 @@ class _Tree:
             for i in range(3):
                 v = _dir(i * tau / 3 + 0.15)
                 self.limb([v * 0.93, UP * 1.68 + v * 0.069], [0.036, 0.028], 6)
-        for i in range(7):
-            v = _dir(i * 2.4)
-            self.limb(
-                [
-                    v * radius * 0.72 + UP * 0.28,
-                    v * radius * 1.45 + UP * 0.082,
-                    v * radius * 2.44,
-                ],
-                [radius * 0.54, radius * 0.39, radius * 0.12],
-                5,
-            )
-
         for i in range(n):
             t = i / (n - 1)
             az = phase + i * 2.39996 + u(-0.39, 0.39)
@@ -384,12 +394,14 @@ class _Tree:
 
 def apply(scene):
     """Keep avenue specimens separate from the surrounding linked tree library."""
+    from yibin_collars import bark, dress
     from yibin_grove import apply as groves
     from yibin_lakeside import apply as lakeside
     from yibin_parterre import apply as parterre
 
     stock = {}
     counts = {}
+    avenue = []
     c, s = cos(radians(69.4)), sin(radians(69.4))
     for o in scene.objects:
         if o.type != "MESH":
@@ -410,22 +422,29 @@ def apply(scene):
         else:
             continue
         index = counts.get(habit, 0)
-        key = habit, index % TYPES[habit]
+        crown = index % TYPES[habit]
+        # The mirrored row begins eight pruned trees / 28 shrubs later.
+        # Alternate two lower habits independently of the nursery crown.
+        variant = (index // 2 + index // 8) % 2 if habit in ("修剪阔叶", "灌木") else 0
+        key = habit, crown + variant * TYPES[habit]
         if key not in stock:
             label = f"宜宾 · {habit} · {key[1] + 1}"
-            existing = bpy.data.meshes.get(label)
-            stock[key] = (
-                existing
-                if existing and "blade_count" in existing
-                else _Tree(habit, 1761 + key[1] * 41).build(label)
-            )
+            mesh = bpy.data.meshes.get(label)
+            if not mesh or "blade_count" not in mesh:
+                seed = 1761 + crown * 41
+                mesh = _Tree(habit, seed, root_seed=seed + 683 * variant).build(label)
+                mesh.materials[0] = bark()
+            stock[key] = mesh
         o.data = stock[key]
+        if o.name.startswith("中轴 · ") and -217.0 < o.location.y < -143.0:
+            avenue.append(o)
         counts[habit] = index + 1
     # The waterside pass also draws on the ordinary grove prototypes.
     planted = groves(scene)
     return {
         "grove": planted,
         "parterre": parterre(scene),
+        "root_collars": dress(avenue),
         "lakeside": lakeside(scene),
         "instances": counts,
         "unique_meshes": len(stock),

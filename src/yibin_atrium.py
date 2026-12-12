@@ -537,81 +537,196 @@ def _directory(b,labels):
             labels.append((row,x+.043,y-.055,z+.029*(len(rows)-1-2*j),.045,'yb_rubber'))
 
 
-def _raised(b,x,y,z,path,depth,mat,bevel=0.):
-    """Counterclockwise XZ perimeter with a small routed bevel on the front."""
+def _inset(path,width):
+    """Offset the cut edge in metres, including the inside of C and U."""
+    from mathutils import Vector
+    # Intersect the two offset lines at each corner. Scaling about the centre
+    # moves both sides of a stroke in the same direction on the inner arc.
+    points = [Vector(p) for p in path]
+    edges = [(v-u).normalized() for u,v in pairwise(points+[points[0]])]
+    for i,p in enumerate(points):
+        a,c = edges[i-1],edges[i]
+        ds = width/(1+a.dot(c))
+        yield p.x-(a.y+c.y)*ds,p.y+(a.x+c.x)*ds
+
+
+def _raised(b,x,y,z,path,depth,mat,hole=None):
+    """Cut a solid initial. D has a continuous inner edge around its counter."""
     n = len(path)
-    layers = [(0.,1.)] if b.lod==2 or not bevel else [(0.,1.-bevel),(bevel,1.)]
-    layers.append((depth,1.))
-    verts = [(x+u*s,y+v,z+h*s) for v,s in layers for u,h in path]
-    faces = [tuple(range(n)),tuple(reversed(range(len(verts)-n,len(verts))))]
-    for row in range(len(layers)-1):
+    contours = [path,hole] if hole else [path]
+    verts,faces = [],[]
+    # Two facets round the arris before it turns into the straight return.
+    layers = [(0.,0.)] if b.lod==2 else [(0.,.005),(.0015,.0015),(.005,0.)]
+    layers.append((depth,0.))
+    end = (len(layers)-1)*n
+    for k,contour in enumerate(contours):
+        for j,(v,width) in enumerate(layers):
+            edge = _inset(contour,-width if k else width) if width else contour
+            start = len(verts)
+            verts.extend((x+u,y+v,z+h) for u,h in edge)
+            if j:
+                for i in range(n):
+                    a,c = start+i,start+(i+1)%n
+                    side = (a-n,a,c,c-n)
+                    faces.append(side[::-1] if k else side)
+    if hole:
+        inside = n*len(layers)
         for i in range(n):
-            a,c = row*n+i,row*n+(i+1)%n
-            faces.append((a,a+n,c+n,c))
+            j = (i+1)%n
+            face = i,j,j+inside,i+inside
+            faces.extend((face,tuple(k+end for k in reversed(face))))
+    else:
+        faces[:0] = [tuple(range(n)),tuple(reversed(range(end,end+n)))]
     b.mesh(verts,faces,mat)
 
 
 def _initial(b,x,y,z,letter):
-    # Y30, 00:21 shows the dark C cut into a pale disk. The T follows
-    # the upper arc of the bezel. The smaller centre is the backlit area.
+    # The C and its inset opal face are visible on a similar display beside
+    # the lounge in Y30 at 00:21. The T follows the upper arc in the hall.
     def arc(r,start,stop,count,u=0.,h=0.):
-        n = count if b.lod<2 else count//2
+        n = count//2 if b.lod==2 else count*(3 if not b.lod else 2)
         return [(u+r*cos(start+(stop-start)*j/n),h+r*sin(start+(stop-start)*j/n))
                 for j in range(n+1)]
-    def inlay(path):
-        _raised(b,x,y-.269,z,path,.019,'lib_inlay',.005)
+    def inlay(path,hole=None):
+        if b.lod==2:
+            _raised(b,x,y-.269,z,path,.019,'lib_inlay')
+        else:
+            _raised(b,x,y-.253,z,path,.026,'lib_cog_letter',hole)
     if letter=='C':
         inlay(arc(.381,.63,tau-.63,44)+arc(.234,tau-.63,.63,36))
-    elif letter=='D':
+    elif letter=='D' and b.lod==2:
         inlay([(-.228,-.298),(-.084,-.298),(-.084,.298),(-.228,.298)])
         inlay([(-.084,-.298)]+arc(.298,-pi/2,pi/2,28,.046)+[(-.084,.298),
               (-.084,.171)]+arc(.171,pi/2,-pi/2,24,.046)+[(-.084,-.171)])
+    elif letter=='D':
+        def bowl(left,r):
+            return [(left,-r)]+arc(r,-pi/2,pi/2,32,.046)+[(left,r)]
+        inlay(bowl(-.228,.308),bowl(-.084,.173))
     elif letter=='T':
-        inlay(arc(.393,.717,pi-.717,20)+[(-.068,.258),(-.068,-.38),
-              (.068,-.38),(.068,.258)])
+        if b.lod==2:
+            head = arc(.393,.717,pi-.717,20)
+        else:
+            # Stop the routed corners on short flats. A bevel right up to
+            # a pointed tip would cross the adjacent arc sample at LOD 0.
+            head = arc(.388,.78,pi-.78,20)
+            head = [(head[0][0],.258)]+head+[(head[-1][0],.258)]
+        inlay(head+[(-.068,.258),(-.068,-.38),(.068,-.38),(.068,.258)])
     else:
         inlay(arc(.29,pi,tau,28,h=-.061)+[(.29,.26),(.149,.26)]+
               arc(.149,tau,pi,20,h=-.061)+[(-.149,.26),(-.29,.26)])
 
 
+def _cog_finishes(b):
+    """Own materials so the sign finish and lighting never change the shelves."""
+    from lookdev import Graph
+    for name,colour in (('lib_cog_face','#d3b898'),('lib_cog_letter','#c5a682'),
+                        ('lib_cog_edge','#996943')):
+        _veneer(b.define(name,colour,.36),.88)
+    b.define('lib_cog_trim','#b18c69',.293,.56)
+    b.define('lib_cog_liner','#fff2dc',.39)
+    m = b.define('lib_cog_opal','#fffaf2',.31)
+    p = m.node_tree.nodes.get('Principled BSDF')
+    if p.inputs['Roughness'].is_linked:
+        return
+    # Frosted sheet: reflected skylight and diffuse transmission from the
+    # inset source. The rim cuts off the light near the edge in oblique views.
+    g = Graph(m.node_tree)
+    pos = g.node('TexCoord',-1230,380,'面板坐标').outputs['Object']
+    frost = g.noise(pos,116.,2.,-971,380,'磨砂表面')
+    g.set(p.inputs['Roughness'],g.remap(frost,.21,.79,.24,.43,-682,380))
+    g.set(p.inputs['Normal'],g.bump(frost,.15,.00011,-650,46))
+    g.set(p.inputs['Coat Weight'],.36)
+    g.set(p.inputs['Coat Roughness'],.18)
+    scatter = g.node('BsdfTranslucent',-238,-615,'乳白扩散板')
+    g.set(scatter.inputs['Color'],m.diffuse_color)
+    mix = g.node('MixShader',183,252,'反射和透射')
+    g.set(mix.inputs[0],.56)
+    g.set(mix.inputs[1],p.outputs[0])
+    g.set(mix.inputs[2],scatter.outputs[0])
+    out = next(n for n in m.node_tree.nodes if n.type=='OUTPUT_MATERIAL')
+    out.location = (442,252)
+    g.set(out.inputs['Surface'],mix.outputs[0])
+    lamp = b.mat('lib_cog_liner')
+    emit = lamp.node_tree.nodes.get('Principled BSDF')
+    emit.inputs['Emission Color'].default_value = lamp.diffuse_color
+    emit.inputs['Emission Strength'].default_value = .119
+
+
+def _cog_case(b,x,y,z,teeth):
+    """Recessed diffuser, rolled inner lip, routed fascia and darker returns."""
+    n = len(teeth)
+    def circle(r):
+        return [(r*cos(i*tau/n),r*sin(i*tau/n)) for i in range(n)]
+    edge = list(_inset(teeth,.006))
+    # Rows run from the opal face out to the teeth, then back to the rear.
+    # The front plate and its joint follow the whole outline, even in the roots.
+    rows = ((-.227,circle(.405),'lib_cog_opal'),
+            (-.244,circle(.405),'lib_cog_edge'),
+            (-.248,circle(.410),'lib_cog_trim'),
+            (-.248,circle(.417),'lib_cog_trim'),
+            (-.246,circle(.420),'lib_cog_trim'),
+            (-.246,edge,'lib_cog_face'),
+            (-.240,teeth,'lib_cog_face'),
+            (-.225,teeth,'lib_cog_face'),
+            (-.223,edge,'lib_cog_edge'),
+            (-.221,teeth,'lib_cog_edge'),
+            (.236,teeth,'lib_cog_edge'),
+            (.242,edge,'lib_cog_edge'))
+    verts,faces,mats = [],[tuple(range(n))],['lib_cog_opal']
+    for j,(dy,path,mat) in enumerate(rows):
+        verts.extend((x+u,y+dy,z+h) for u,h in path)
+        if j:
+            for i in range(n):
+                a,c = j*n+i,j*n+(i+1)%n
+                faces.append((a-n,a,c,c-n))
+                mats.append(mat)
+    faces.append(tuple(reversed(range(len(verts)-n,len(verts)))))
+    mats.append('lib_cog_edge')
+    b.mesh(verts,faces,mats[0])
+    b.indices[-len(faces):] = [b.slots.setdefault(mat,len(b.slots)) for mat in mats]
+    # A low-power, slightly smaller luminous backplate sits inside the case.
+    # The setback and output are estimates, not measured lamp specifications.
+    b.rod((x,y-.165,z),(x,y-.158,z),.383,'lib_cog_liner',n)
+
+
 def _cogs(b):
-    """Freestanding CDTU light boxes on individual low plinths."""
+    """Y30 at 00:11 shows four separate light boxes on low plinths."""
+    if b.lod<2:
+        _cog_finishes(b)
     for j,letter in enumerate('CDTU'):
         x,y,z = (j-1.5)*1.55+.82,1.24,GROUND+.69
         teeth = []
         for i in range(12):
             offsets = ((-.38,.48),(-.21,.60),(.21,.60),(.38,.48)) if b.lod==2 else (
-                (-.43,.481),(-.28,.485),(-.219,.593),(-.185,.6),
-                (.185,.6),(.219,.593),(.28,.485),(.43,.481))
+                (-.5,.481),(-.35,.481),(-.305,.484),(-.28,.49),(-.22,.587),
+                (-.209,.595),(-.18,.6),(.18,.6),(.209,.595),(.22,.587),
+                (.28,.49),(.305,.484),(.35,.481))
             for offset,r in offsets:
                 a = (i+offset+.5)*tau/12
-                teeth.append((cos(a)*r,sin(a)*r))
-        _raised(b,x,y-.226,z,teeth,.452,'lib_beech',.008)
-        n = 64 if b.lod<2 else 24
-        b.rod((x,y-.241,z),(x,y-.226,z),.432,'lib_bronze',n)
-        b.rod((x,y-.25,z),(x,y-.241,z),.406,'lib_halo',n)
-        _initial(b,x,y,z,letter)
+                # Flat bearing surfaces on the two teeth over the saddles.
+                h = sin(a)*r
+                teeth.append((cos(a)*r,h if b.lod==2 else max(h,-.58)))
         if b.lod==2:
+            _raised(b,x,y-.226,z,teeth,.452,'lib_beech')
+            b.rod((x,y-.241,z),(x,y-.226,z),.432,'lib_bronze',24)
+            b.rod((x,y-.25,z),(x,y-.241,z),.406,'lib_halo',24)
+            _initial(b,x,y,z,letter)
             b.box((x,y,GROUND+.057),(1.09,.61,.114),'lib_maple')
             continue
-        # Recessed foot pads below the stepped plinth. Y30 at 00:21
-        # shows a shallow layered base and a shadow line at floor level.
-        b.box((x,y,GROUND+.024),(1.046,.574,.023),'lib_inlay')
-        b.box((x,y,GROUND+.039),(1.068,.592,.007),'lib_bronze')
-        b.box((x,y,GROUND+.054),(1.09,.61,.023),'lib_beech')
-        for side in (-1,1):
-            for front in (-1,1):
-                b.cylinder((x+side*.437,y+front*.217,GROUND+.0065),.05,.013,'yb_rubber',12)
-        for i in range(12):
-            a = i*tau/12
-            b.rod((x+.452*cos(a),y-.23,z+.452*sin(a)),
-                  (x+.452*cos(a),y-.226,z+.452*sin(a)),.009,'lib_bronze',8)
+        _cog_case(b,x,y,z,teeth)
+        _initial(b,x,y,z,letter)
+        # Full-width contact strip on the stone. The recessed dark line is
+        # now material between two layers, with no daylight under the plinth.
+        b.box((x,y,GROUND+.003),(1.058,.578,.006),'yb_rubber')
+        b.box((x,y,GROUND+.022),(1.068,.592,.032),'lib_cog_face')
+        b.box((x,y,GROUND+.041),(1.078,.601,.006),'lib_cog_trim')
+        b.box((x,y,GROUND+.055),(1.09,.61,.022),'lib_cog_edge')
         for s in (-1,1):
-            u = x+s*.156
-            b.box((u,y,GROUND+.082),(.135,.399,.036),'lib_inlay')
-            b.box((u,y,GROUND+.103),(.106,.364,.014),'yb_rubber')
+            u = x+s*.152
+            b.box((u,y,GROUND+.084),(.166,.478,.036),'lib_cog_edge')
+            b.box((u,y,GROUND+.106),(.158,.472,.008),'yb_rubber')
             for t in (-1,1):
-                b.cylinder((u,y+t*.217,GROUND+.066),.012,.004,'steel',8)
+                b.cylinder((u,y+t*.265,GROUND+.068),.012,.004,'steel',12)
 
 
 def _plants(b):
