@@ -151,6 +151,11 @@ def install(plan):
             result=g.mix(base,tone,grime,630,1280,'MULTIPLY','雨水携尘')
         g.set(socket,result)
 
+    # Keep the shared lawn intact. Apply the extra humus shading only
+    # to the raised ground, after the lawn scans and wear are in place.
+    from yibin_rootbeds import finish
+    finish()
+
 
 def sport_finishes():
     """Metric granules, areas of accumulated dirt and sun bleaching.

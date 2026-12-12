@@ -385,6 +385,7 @@ class _Tree:
 def apply(scene):
     """Keep avenue specimens separate from the surrounding linked tree library."""
     from yibin_grove import apply as groves
+    from yibin_lakeside import apply as lakeside
 
     stock = {}
     counts = {}
@@ -419,8 +420,11 @@ def apply(scene):
             )
         o.data = stock[key]
         counts[habit] = index + 1
+    # The waterside pass also draws on the ordinary grove prototypes.
+    planted = groves(scene)
     return {
-        "grove": groves(scene),
+        "grove": planted,
+        "lakeside": lakeside(scene),
         "instances": counts,
         "unique_meshes": len(stock),
         "triangles": sum(len(m.polygons) for m in stock.values()),

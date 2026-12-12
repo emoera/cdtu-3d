@@ -128,50 +128,15 @@ def soft_light(scene,bg):
             sun.keyframe_insert('angle',frame=frame)
 
 
-def rootbeds(plan,col,level):
-    """Leaf litter, exposed soil, root flares and tufts in actual terrain."""
-    if level==2:return
-    from math import cos,sin,tau,hypot
-    from random import Random
-    from campuskit import Kit,material
-    from botany import TREES
-    b=Kit('林下 · 树穴 腐殖土与落叶',col,lod=level)
-    palette=[material('泥土与枯落物 %02d'%i,colour,.95,0) for i,colour in enumerate(
-        ['#3a3024','#49382b','#4a4630','#585638','#5a593d','#49542d','#747032','#788749','#775536','#936e39'])]
-    rnd=Random(2314)
-    g=rnd.uniform
-    for k,x,y,z,a,scale,lod,seed in plan['props']:
-        if k not in TREES or z<-.045 or z>.015 or hypot(x-111,y-2)>515:continue
-        radius=g(.49,1.13)*scale
-        sides=11
-        vec=[(cos(a+tau*i/sides),sin(a+tau*i/sides)) for i in range(sides)]
-        rings=[]
-        for t,h in ((.38,.031),(.72,.017),(1.18,-.003)):
-            r=[radius*t*g(.84,1.17) for _ in vec]
-            rings.append([(x+i*d,y+j*d,h*g(.66,1.19)) for (i,j),d in zip(vec,r)])
-        origin=(x,y,.04)
-        for i in range(sides):
-            b.face([origin,rings[0][i-1],rings[0][i]],rnd.choice(palette[:3]))
-            for j in range(2):
-                p,q=rings[j:j+2]
-                b.face([p[i-1],q[i-1],q[i],p[i]],rnd.choice(palette[1+2*j:4+2*j]))
-        for _ in range(14 if level else 27):
-            t=g(0,tau);d=radius*g(.32,1.52)
-            u=x+cos(t)*d;v=y+sin(t)*d
-            w=g(.024,.064)
-            if rnd.random()<.24:
-                b.face([(u-w,v,.027),(u,v-w,.028),(u+w,v,.033),(u,v+w,.029)],rnd.choice(palette[-3:]))
-                continue
-            for _ in range(3):
-                a=g(0,tau);i=cos(a)*w;j=sin(a)*w
-                b.face([(u-j*.44,v+i*.44,-.004),(u+j*.4,v-i*.4,.001),(u+i*2,v+j*2,g(.052,.235))],rnd.choice(palette[4:8]))
-    b.flush()
+def rootbeds(plan, col, level):
+    from yibin_rootbeds import build
+    build(plan, col, level)
 
 
 def aeration():
     """Gravity waves from the three aerators, in lake coordinates and seconds."""
     from math import tau,sqrt
-    from yibin_camera import world
+    from yibin_camera import world,YAW
     mat=bpy.data.materials.get('water')
     if not mat or not mat.node_tree:return
     g=Graph(mat.node_tree)
@@ -221,13 +186,14 @@ def aeration():
     ripple=g.op('MULTIPLY',ripple,strength,-995,-4900)
     crest=g.bump(ripple,.61,.0043,-795,-2710,'斜风毛细波与重力波')
     g.set(crest.node.inputs['Normal'],shader.inputs['Normal'].links[0].from_socket)
-    g.set(shader.inputs['Normal'],crest)
-    from yibin_fountain import AERATORS,MEAN_T2,RIM
+    from yibin_fountain import AERATORS,MEAN_T2,WATER,WIND,RIM,LOBES,rotation
+    def centre(x,y):
+        return world((x+WIND[0]*MEAN_T2,y+WIND[1]*MEAN_T2,WATER))
     dist=None
     for j,(x,y) in enumerate(AERATORS):
         distance=g.node('VectorMath',-1990,-990-164*j,'至喷头距离')
         distance.operation='DISTANCE'
-        g.set(distance.inputs[0],origin);g.set(distance.inputs[1],world((x+.17*MEAN_T2,y+.074*MEAN_T2,-1.58)))
+        g.set(distance.inputs[0],origin);g.set(distance.inputs[1],centre(x,y))
         d=distance.outputs['Value']
         dist=d if dist is None else g.op('MINIMUM',dist,d,-1720,-960-170*j)
     # Mean landing band. Inward and outward fronts propagate from where
@@ -237,44 +203,37 @@ def aeration():
     inner=g.remap(envelope,.09,1.77,1.,0.,-1200,-542,'落点范围')
     inner.node.interpolation_type='SMOOTHERSTEP'
 
-    # Small, short-lived aerated crests break up the reflected skyline.
-    froth=g.noise(origin,2.65,2.4,-1870,-6200,'碎浪乳化',.0325)
-    bubbles=g.noise(origin,14.31,2.3,-1850,-6510,'气泡破裂',.0046)
-    porous=g.mix(froth,bubbles,.325,-1530,-6360)
-    rms=g.remap(porous,.446,.661,.027,.85,-1290,-6310)
-    foam=g.op('MULTIPLY',rms,inner,-1040,-6160)
-    cap=g.op('MULTIPLY',foam,.535,-878,-6170)
-    paint=shader.inputs['Base Color']
-    original=paint.links[0].from_socket if paint.is_linked else paint.default_value[:]
-    g.set(paint,g.mix(original,(.67,.79,.77,1.),cap,-770,-5990,label='曝气白沫'))
-    g.set(shader.inputs['Roughness'],g.remap(inner,0.,1.,.066,.26,-760,-6410))
-    g.set(shader.inputs['Coat Roughness'],g.remap(inner,0.,1.,.075,.31,-760,-6610))
-    g.set(shader.inputs['Coat Weight'],g.remap(inner,0.,1.,.44,.041,-760,-6810))
-    scatter=g.op('MULTIPLY',inner,porous,-1130,-5720)
-    local=g.bump(scatter,.91,.061,-772,-5710,'回溅扰动')
-    g.set(local.node.inputs['Normal'],crest)
-    g.set(shader.inputs['Normal'],local)
+    # Inside the falling curtain, suppress both incoming wind normals.
+    # Keep them intact outside the disturbed water at all three heads.
+    sheltered=g.remap(dist,3.95,6.95,.89,0.,-1200,-1200,'喷淋区风浪衰减')
+    sheltered.node.interpolation_type='SMOOTHERSTEP'
+    calm=g.mix(crest,origin.node.outputs['Normal'],sheltered,-542,-2640)
     # A continuous fountain is not a single impulse. Sample asymmetric
     # groups of landings, each with independent bandwidth and lifetime.
     # Take the nearest aerator in *world* space so transmission/reflection
     # rays and an observer walking around the lake see the same crests.
     nearest=None
     for j,(x,y) in enumerate(AERATORS):
-        site=world((x+.17*MEAN_T2,y+.074*MEAN_T2,-1.58))
+        site=centre(x,y)
         v=g.vec('SUBTRACT',origin,site,-4100,-7420-j*310)
-        d=g.vec('DOT_PRODUCT',v,v,-3900,-7420-j*310)
+        # Rotate back to the local head so that the jets and foam share
+        # the same sources even when the head is turned in plan.
+        turn=g.node('VectorRotate',-3920,-7420-j*310,'喷头局部方位')
+        turn.rotation_type='Z_AXIS'
+        g.set(turn.inputs[0],v)
+        g.set(turn.inputs['Angle'],-YAW-rotation(y))
+        d=g.vec('DOT_PRODUCT',v,v,-3900,-7690-j*310)
         valid=g.op('LESS_THAN',d,16.**2,-3700,-7420-j*310)
-        vec=g.vec('SCALE',v,valid,-3490,-7420-j*310)
+        vec=g.vec('SCALE',turn.outputs[0],valid,-3490,-7420-j*310)
         nearest=vec if nearest is None else g.vec('ADD',nearest,vec,-3300,-7420-j*310)
-    result=None
-    for i,(azimuth,r0,wavelength) in enumerate((
-            (.18,3.13,.27),(.92,4.15,.39),(1.91,2.97,.475),
-            (2.5,3.32,.288),(3.41,3.92,.53),(4.02,2.76,.346),
-            (4.72,3.87,.41),(5.54,3.61,.55),(5.96,3.51,.29))):
+    result=impact=None
+    for i,(azimuth,r0,wavelength) in enumerate(LOBES):
         y=-8440-494*i
         v=g.vec('SUBTRACT',nearest,(r0*cos(azimuth),r0*sin(azimuth),0.),-3170,y)
         d2=g.vec('DOT_PRODUCT',v,v,-2950,y)
         length=g.op('SQRT',d2,0.,-2740,y)
+        patch=g.remap(length,.21,1.41,.98,0.,-2500,y+213,'落水簇')
+        impact=patch if impact is None else g.op('MAXIMUM',impact,patch,-2290,y+210)
         fade=g.remap(length,.38,3.52+.52*cos(i*3.),1.,0.,-2510,y+78,'局部波衰减')
         fade.node.interpolation_type='SMOOTHERSTEP'
         # Gusts advect individual wave packets. Their phase speed varies
@@ -291,8 +250,28 @@ def aeration():
         a=g.op('MULTIPLY',fade,group,-1490,y+43)
         part=g.op('MULTIPLY',a,sine,-1280,y-81)
         result=part if result is None else g.op('ADD',result,part,-1070,y)
+    # Short-lived aerated crests follow the denser lobes. A weaker
+    # background of stray drops fills the irregular gaps between them.
+    curtain=g.mix(inner,impact,.78,-1980,-6230,label='落点覆盖率')
+    churn=g.remap(dist,.25,3.29,.23,0.,-1990,-5950,'喷头附近扰动')
+    zone=g.op('MAXIMUM',curtain,churn,-1660,-6020)
+    froth=g.noise(origin,3.08,2.4,-1870,-6470,'碎浪乳化',.041)
+    bubbles=g.noise(origin,19.31,2.3,-1850,-6780,'气泡破裂',.059)
+    porous=g.mix(froth,bubbles,.325,-1530,-6680)
+    rms=g.remap(porous,.415,.617,.018,1.,-1290,-6310)
+    foam=g.op('MULTIPLY',rms,zone,-1040,-6160)
+    cap=g.op('MULTIPLY',foam,.872,-878,-6170)
+    paint=shader.inputs['Base Color']
+    original=paint.links[0].from_socket if paint.is_linked else paint.default_value[:]
+    g.set(paint,g.mix(original,(.74,.86,.83,1.),cap,-770,-5990,label='曝气白沫'))
+    g.set(shader.inputs['Roughness'],g.remap(zone,0.,1.,.066,.32,-760,-6410))
+    g.set(shader.inputs['Coat Roughness'],g.remap(zone,0.,1.,.075,.31,-760,-6610))
+    g.set(shader.inputs['Coat Weight'],g.remap(zone,0.,1.,.44,.041,-760,-6810))
+    scatter=g.op('MULTIPLY',zone,porous,-1130,-5720)
+    local=g.bump(scatter,.91,.086,-772,-5710,'回溅扰动')
+    g.set(local.node.inputs['Normal'],calm)
     live=g.remap(dist,6.,9.,1.,0.,-883,-9483)
     amp=g.op('MULTIPLY',live,result,-677,-9432)
-    normal=g.bump(amp,.55,.0052,-292,-1132,'分簇落水与波列传播')
-    g.set(normal.node.inputs['Normal'],shader.inputs['Normal'].links[0].from_socket)
+    normal=g.bump(amp,.66,.0082,-292,-1132,'分簇落水与波列传播')
+    g.set(normal.node.inputs['Normal'],local)
     g.set(shader.inputs['Normal'],normal);g.set(shader.inputs['Coat Normal'],normal)

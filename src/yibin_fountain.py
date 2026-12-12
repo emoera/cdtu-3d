@@ -1,191 +1,291 @@
-"""Wind-driven atomising jets and concentric wakes on Bocui Lake, metres."""
-from math import cos,sin,radians,tau,sqrt
+"""Wind-driven atomising jets and impact wakes on Bocui Lake, in metres."""
+from math import cos, sin, radians, tau, sqrt, hypot, ceil
 from random import Random
-from campuskit import Kit,material
+
+import numpy as np
+from campuskit import Kit, material
+
+AERATORS = ((45, 116), (49, 163), (65, 197))
+GRAVITY = 9.81
+WATER = -1.58
+NOZZLE = .21
+WIND = (.17, .074)  # half the horizontal acceleration
+MEAN_T2 = (2/GRAVITY)**2 * (4.27**2 + 4.27*6 + 6**2)/3
+# Centres of the lobes of a radial spray head. The water shader also uses
+# these landing positions for the outward waves and churn at the surface.
+# (azimuth on the head, landing radius before drift, dominant wavelength)
+LOBES = ((.18, 3.13, .27), (.92, 4.15, .39), (1.91, 2.97, .475),
+         (2.5, 3.32, .288), (3.41, 3.92, .53), (4.02, 2.76, .346),
+         (4.72, 3.87, .41), (5.54, 3.61, .55), (5.96, 3.51, .29))
+RIM = sum(r for _, r, _ in LOBES)/len(LOBES)
 
 
-# Radius of the average impact band, from the triangular nozzle speeds.
-RIM=.21+(2.05+4.78+3.4)/3
-# Mean drift under the acceleration used for the individual jets.
-MEAN_T2=(2/9.81)**2*(4.27**2+4.27*6+6**2)/3
-AERATORS=((45,116),(49,163),(65,197))
+def rotation(y):
+    """Clock the three heads independently in the local lake frame."""
+    return (y*.493) % tau
 
 
-def _burst(col,level,z0,sites,y,place):
-    """Phase-staggered packets of spray hit the lake, splash and submerge.
-
-    The initial state of each bubble is below the surface. Horizontal motion
-    is linear, the second relative shape key supplies the ballistic vertical
-    term. The instant of each cyclic reset is underwater and invisible.
-    """
-    r=Random(301+y)
-    for group in range(7):
-        b=Kit('博翠湖 · 入水与回溅',col,lod=level,uv=False)
-        travel=[];rise=[]
-        period=8+group%4
-        height=9.81*(period/24)**2/8
-        for j,(x1,y1) in enumerate(sites):
-            if (j%7)!=group:continue
-            for _ in range(8 if level==0 else 6):
-                a=r.uniform(0,tau)
-                radius=r.uniform(.011,.036)
-                speed=r.uniform(.61,1.62)
-                px=x1+r.gauss(0,.12)
-                py=y1+r.gauss(0,.12)
-                h=z0-r.uniform(.048,.10)
-                k=len(b.v)
-                b.rod((px,py,h-.026),(px+.034*cos(a),py+.034*sin(a),h+.011),
-                      radius,'yb_foam' if r.random()<.71 else 'yb_spray',3,r2=radius*.32)
-                count=len(b.v)-k
-                run=speed*period/24
-                travel.extend([(run*cos(a),run*sin(a))]*count)
-                rise.extend([height]*count)
-        obj=b.flush()
-        place(obj)
-        obj.shape_key_add(name='Basis')
-        v=obj.shape_key_add(name='飞沫 · 水平速度')
-        h=obj.shape_key_add(name='飞沫 · 弹道')
-        for i,(dx,dy) in enumerate(travel):
-            v.data[i].co.x+=dx
-            v.data[i].co.y+=dy
-            h.data[i].co.z+=rise[i]
-        f=f'(((frame-1+{group*1.681+y*.037})%{period})/{period})'
-        v.driver_add('value').driver.expression=f
-        h.driver_add('value').driver.expression=f'4*{f}*(1-{f})'
-
-
-def _flight(col,level,x,y,z0,paths,place):
-    """Emit spray along true parabolas in metres at 24 frames per second.
-
-    Each group has a distinct flight duration and phase. For a drop whose
-    position is P(t) = P0 + V t + A t², interpolate from a submerged start
-    to a submerged end with one shape key, and add the parabolic deviation
-    with a second key. Neither endpoint is visible at the loop seam.
-    """
-    rng=Random(85173+y)
-    packet_count=38 if not level else 31
-    for j in range(packet_count):
-        b=Kit('博翠湖 · 飞行水滴',col,lod=level,uv=False)
-        # One asynchronous packet per split jet. A low-discrepancy start
-        # distributes the crest times without synchronising the three heads.
-        yaw=(.61803398875*j+y*.031)%1
-        phase=(j/packet_count+y*.01637+rng.uniform(-.38,.38)/packet_count)%1
-        v0=4.27+1.73*yaw
-        flight=2*v0/9.81
-        lead=.043
-        dt=flight+2*lead
-        start=-lead
-        travel=[];arch=[]
-        for k,(a,run) in enumerate(paths):
-            if rng.random()<.088:continue
-            a+=rng.uniform(-.024,.024)
-            run*=rng.uniform(.926,1.079)
-            vx,vy=run*cos(a)/flight,run*sin(a)/flight
-            rad=rng.triangular(.005,.024,.012)
-            swirl=rng.uniform(-.08,.11)
-            ax,ay=.17+swirl,.074-.5*swirl
-            u=x+.21*cos(a)+vx*start+ax*start*start
-            v=y+.21*sin(a)+vy*start+ay*start*start
-            w=z0+v0*start-4.905*start*start
-            before=len(b.v)
-            # The droplet trail rotates with its velocity as it passes
-            # through the apex. Only a fraction of a frame is integrated.
-            tail=rng.uniform(.003,.010)
-            b.rod((u,v,w),(u+tail*vx,v+tail*vy,w+tail*(v0-9.81*start)),
-                  rad,'yb_foam' if k%4 else 'yb_spray',3,r2=rad*.56)
-            count=len(b.v)-before
-            for i in range(count):
-                extra=tail if i>=count//2 else 0.
-                travel.append(((vx+ax*(flight+2*extra))*dt,
-                               (vy+ay*(flight+2*extra))*dt,-9.81*dt*extra))
-                arch.append((-ax*dt*dt/4,-ay*dt*dt/4,4.905*dt*dt/4))
-        obj=b.flush()
-        place(obj)
-        basis=obj.shape_key_add(name='Basis')
-        v=obj.shape_key_add(name='水滴 · 飞行方向')
-        h=obj.shape_key_add(name='水滴 · 重力和横风')
-        for k,(speed,bend) in enumerate(zip(travel,arch)):
-            for axis in range(3):
-                # Keep the animated values off the two slider limits.
-                # Blender snaps weights within 1e-4 of 0 and 1. This is
-                # measurable as a spurious acceleration at the crest.
-                offset=(speed[axis]+bend[axis])/6
-                basis.data[k].co[axis]-=offset
-                v.data[k].co[axis]+=speed[axis]/.75-offset
-                h.data[k].co[axis]+=bend[axis]/.75-offset
-        t=f'(((frame-1)/{24*dt:.9f}+{phase:.9f})%1.0)'
-        v.driver_add('value').driver.expression=f'0.125+0.75*{t}'
-        h.driver_add('value').driver.expression=f'0.125+3*{t}*(1-{t})'
-        obj['cycle_s']=dt
-        obj['starting_phase']=phase
-
-
-def build(plan,col,level):
-    white=material('yb_foam','#dee3dd',.39,.08)
-    blue=material('yb_spray','#a2bfc4',.17,.38)
-    material('yb_water_ring','#739591',.29,.26)
-    for x,y in AERATORS:
-        sites=[];paths=[]
-        b=Kit('博翠湖 · 曝气水花',col,lod=level)
-        rng=Random(y+1913)
-        z0=-1.58
-        def place(obj):
-            obj.location=(*plan['origin'],0)
-            obj.rotation_euler.z=radians(plan['yaw'])
-        b.cylinder((x,y,z0+.036),.32,.112,'steel',16)
-        # Break the jet into discrete droplets after a short, continuous stem.
-        # Sample each parcel uniformly in flight time under gravity so the
-        # crest is more densely populated. Small droplets drift further.
-        parts=(132,112,34)[level]
-        for j in range(parts):
-            a=j*tau/parts+rng.uniform(-.023,.023)
-            v0=rng.uniform(4.27,6.0)
-            T=2*v0/9.81
-            r=rng.triangular(2.05,4.78,3.4)
-            def pos(t,s=0.):
-                h=T*t
-                return (x+cos(a)*(.21+r*t)+(.17+s)*h*h,
-                        y+sin(a)*(.21+r*t)+(.074-s*.5)*h*h,
-                        z0+v0*h-4.905*h*h)
-            end=rng.uniform(.12,.41)
-            for k in range(4):
-                b.rod(pos(end*k/4),pos(end*(k+1)/4),.013-.002*k,
-                      (white if j%4 else blue),4,r2=.011-.002*k)
-            if level==2:continue
-            sites.append(pos(1.)[:2])
-            paths.append((a,r))
-            # Keep the existing distribution of the short unbroken jets.
-            for _ in range(3*(39 if level==0 else 29)):rng.random()
-        obj=b.flush()
-        place(obj)
-        if level!=2:
-            _burst(col,level,z0,sites,y,place)
-            _flight(col,level,x,y,z0,paths,place)
-            # Continuous, non-rigid vibration of the water sheet. Stable
-            # topology and deterministic positions also support motion blur.
-            obj.shape_key_add(name='Basis')
-            for i in range(2):
-                key=obj.shape_key_add(name='水柱起伏 '+str(i+1))
-                for vertex in key.data:
-                    p=vertex.co;h=max(0,p.z-z0)
-                    u=(p.x-x)*7+(p.y-y)*3.25+i*3.13
-                    if h>.11:
-                        p.z+=h*.041*sin(u+i*3.5)+.012*cos(h*9+u)
-                        p.x+=h*.04*cos(u+i*2.1)
-                        p.y+=h*.037*sin(h*12+u)
-                key.value=.5
-                key.driver_add('value').driver.expression=f'0.5+0.49*sin(frame*{(.59,.88)[i]}+{y+i})'
-        if level!=2:
-            # Crest reflections now come from the animated water BSDF.
+def _palette(level):
+    # Air inclusions scatter white light. Clear strands and larger drops
+    # retain more of the lake and sky colours through refraction.
+    for name, rgb, rough, transmission in (
+            ('yb_foam', '#f7f9f6', .31, .07),
+            ('yb_spray', '#deeeea', .17, .29),
+            ('yb_rill', '#dbeae9', .106, .57)):
+        m = material(name, rgb, rough)
+        if level == 2:
             continue
-        b=Kit('博翠湖 · 喷淋扰动',col,lod=level)
-        for j in range(32 if level!=2 else 9):
-            r=rng.uniform(1.9,6.9)
-            n=29 if level!=2 else 15
-            a=rng.uniform(0,tau);length=rng.uniform(.06,1.15)
-            def pt(i,k):
-                t=a+length*i/n
-                rad=r+.032*sin(18*t)+.018*sin(31*t)+.021*k*sin(i/n*3.14159)
-                return (x+rad*cos(t)+.14,y+rad*sin(t),z0+.009+sin(t*47.)*.006)
-            for i in range(n):b.face([pt(i,0),pt(i,1),pt(i+1,1),pt(i+1,0)],'yb_water_ring')
-        place(b.flush())
+        p = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        p.inputs['IOR'].default_value = 1.333
+        p.inputs['Transmission Weight'].default_value = transmission
+    if level == 2:
+        material('yb_water_ring', '#739591', .29, .26)
+        return
+    # Air is entrained along each column. Use a short, rising field in
+    # world metres for the contrast between clear and aerated patches.
+    from lookdev import Graph
+    m = material('yb_stream', '#e8f0eb', .19)
+    p = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    if p.inputs['Transmission Weight'].is_linked:
+        return
+    g = Graph(m.node_tree)
+    pos = g.node('NewGeometry', -1450, -210, '水柱位置').outputs['Position']
+    seconds = g.node('Value', -1440, 60, '时间，秒').outputs[0]
+    seconds.driver_add('default_value').driver.expression = '(frame-1)/24'
+    lift = g.vec('SCALE', (0., 0., -1.05), seconds, -1230, 40)
+    flow = g.vec('ADD', pos, lift, -1010, 20)
+    air = g.noise(flow, 13.5, 1.7, -790, 60, '卷入空气')
+    g.set(p.inputs['IOR'], 1.333)
+    g.set(p.inputs['Transmission Weight'], g.remap(air, .34, .644, .68, .04, -510, 70))
+    g.set(p.inputs['Roughness'], g.remap(air, .37, .67, .08, .31, -510, -220))
+    g.set(p.inputs['Normal'], g.bump(air, .37, .017, -490, -510, '水流细纹'))
+
+
+def _keys(obj, first, second, labels):
+    """Two relative shape keys, with all animated weights clear of the stops.
+
+    Blender snaps weights near the slider endpoints. Compensating the Basis
+    for the 1/8 bias keeps the measured acceleration continuous at a crest.
+    """
+    mesh = obj.data
+    xyz = np.empty(len(mesh.vertices)*3, dtype='f')
+    mesh.vertices.foreach_get('co', xyz)
+    u, v = (np.asarray(points, dtype='f').ravel() for points in (first, second))
+    xyz -= (u+v)/6
+    for name, data in zip(('Basis', *labels), (xyz, xyz+u/.75, xyz+v/.75)):
+        block = obj.shape_key_add(name=name)
+        block.data.foreach_set('co', data)
+    return obj.data.shape_keys.key_blocks[1:]
+
+
+# A closed, smooth bipyramid. The waist and both ends follow the velocity
+# through the crest, including the change of sign of the vertical component.
+_DROP = [(4, (i+1)%4, i) for i in range(4)] + [(5, i, (i+1)%4) for i in range(4)]
+
+
+def _drop(b, chord, arch, start, duration, position, velocity, radius, stretch, mat):
+    """Append one droplet to a shared ballistic animation.
+
+    Position is quadratic and velocity linear in time, so even the moving
+    tips can use the same two shape keys as the centre. The transverse
+    direction stays fixed while the waist tilts with the trajectory.
+    """
+    x, y = position
+    vx, vy, vz = velocity
+    speed = hypot(vx, vy)
+    u, v = vx/speed, vy/speed
+    ax, ay = WIND
+    width = radius/sqrt(speed**2 + .29*vz**2)
+
+    def state(t):
+        px = x + (vx+ax*t)*t
+        py = y + (vy+ay*t)*t
+        pz = WATER + (vz-.5*GRAVITY*t)*t
+        z = vz-GRAVITY*t
+        rx, ry, rz = stretch*(vx+2*ax*t), stretch*(vy+2*ay*t), stretch*z
+        return ((px-v*radius, py+u*radius, pz),
+                (px-u*z*width, py-v*z*width, pz+speed*width),
+                (px+v*radius, py-u*radius, pz),
+                (px+u*z*width, py+v*z*width, pz-speed*width),
+                (px-rx, py-ry, pz-rz), (px+rx, py+ry, pz+rz))
+
+    points = state(start)
+    b.mesh(points, _DROP, mat)
+    chord.extend((x1-x0, y1-y0, z1-z0)
+                 for (x0, y0, z0), (x1, y1, z1) in zip(points, state(start+duration)))
+    arch.extend([(-ax*duration**2/4, -ay*duration**2/4, GRAVITY*duration**2/8)]*6)
+
+
+def _packet(b, place, chord, arch, phase, period):
+    obj = b.flush()
+    place(obj)
+    linear, bend = _keys(obj, chord, arch, ('水滴 · 飞行方向', '水滴 · 重力和横风'))
+    f = f'(((frame-1)/{24*period:.9f}+{phase:.9f})%1.0)'
+    linear.driver_add('value').driver.expression = f'0.125+0.75*{f}'
+    bend.driver_add('value').driver.expression = f'0.125+3*{f}*(1-{f})'
+    obj['cycle_s'] = period
+    obj['starting_phase'] = phase
+
+
+def _flight(col, level, x, y, paths, place):
+    """Each nozzle has its own speed, direction and launch time.
+
+    Varying the submerged part of the cycle staggers the drops in each
+    packet. Reserve more than a frame below the surface at both ends so
+    that the vector pass never sees a reset across the surface.
+    """
+    rng = Random(85173+y)
+    count = 31 if level else 38
+    lead = .059  # one frame plus clearance for the longest droplet tip
+    for j in range(count):
+        b = Kit('博翠湖 · 飞行水滴', col, lod=level, uv=False)
+        chord, arch = [], []
+        period = rng.uniform(1.355, 1.555)
+        phase = (j/count+y*.01637+rng.uniform(-.38, .38)/count) % 1
+        for angle, run, speed in paths:
+            a = angle+rng.gauss(0, .023)
+            vz = min((period-2*lead)*GRAVITY/2, speed+rng.gauss(0, .13))
+            flight = 2*vz/GRAVITY
+            start = -rng.uniform(lead, period-flight-lead)
+            horizontal = run*rng.uniform(.935, 1.065)/flight
+            radius = rng.triangular(.0042, .019, .0087)
+            stretch = rng.uniform(.0011, .006)
+            if rng.random() < .096:
+                stretch *= 1.67
+            mat = rng.choice(('yb_spray', 'yb_rill', 'yb_foam', 'yb_spray'))
+            _drop(b, chord, arch, start, period,
+                  (x+NOZZLE*cos(a), y+NOZZLE*sin(a)),
+                  (horizontal*cos(a), horizontal*sin(a), vz), radius, stretch, mat)
+        _packet(b, place, chord, arch, phase, period)
+
+
+def _burst(col, level, sites, y, place):
+    """Secondary, shorter arcs scattered around each stream's landing."""
+    rng = Random(301+y)
+    # The slowest secondary drops need extra immersion for their full
+    # radius to clear the surface a frame before and after each reset.
+    lead = .072
+    for group in range(7):
+        b = Kit('博翠湖 · 入水与回溅', col, lod=level, uv=False)
+        chord, arch = [], []
+        period = .38+group*.026
+        for px, py in sites:
+            if rng.random() < .19 and level:
+                continue
+            a = rng.uniform(0, tau)
+            vz = rng.uniform(.68, (period-2*lead)*GRAVITY/2)
+            speed = rng.uniform(.55, 1.64)
+            start = -rng.uniform(lead, period-2*vz/GRAVITY-lead)
+            radius = rng.triangular(.005, .019, .009)
+            _drop(b, chord, arch, start, period,
+                  (px+rng.gauss(0, .11), py+rng.gauss(0, .11)),
+                  (speed*cos(a), speed*sin(a), vz), radius, rng.uniform(.004, .014),
+                  'yb_foam' if rng.random() < .65 else 'yb_spray')
+        _packet(b, place, chord, arch, (group*.618+y*.037) % 1, period)
+
+
+def _stem(b, sway, x, y, angle, run, speed, rng):
+    """Sweep a shared ring along the tangent of the unbroken water column."""
+    flight = 2*speed/GRAVITY
+    u, v = cos(angle), sin(angle)
+    vx, vy = u*run/flight, v*run/flight
+    ax, ay = WIND
+    end = flight*rng.triangular(.087, .347, .171)
+    # Sagitta of a parabolic interval is g*dt**2/8. Limit it to about
+    # half a millimetre near the camera. Rings share vertices and normals.
+    n = max(5, ceil(end/(.021, .024, .053)[b.lod]))
+    sides = (5, 4, 3)[b.lod]
+    phase = rng.uniform(0, tau)
+    radius = rng.uniform(.009, .018)
+    verts, faces = [], [tuple(reversed(range(sides)))]
+    for j in range(n+1):
+        s = j/n
+        t = s*end
+        px = x+NOZZLE*u+(vx+ax*t)*t
+        py = y+NOZZLE*v+(vy+ay*t)*t
+        pz = WATER+(speed-.5*GRAVITY*t)*t
+        dx, dy, dz = vx+2*ax*t, vy+2*ay*t, speed-GRAVITY*t
+        h = hypot(dx, dy)
+        length = hypot(h, dz)
+        a, c = dx/h, dy/h
+        # Thin the column as parcels peel away at the free end.
+        r = radius*(1-.92*s**2.18)*(1+.19*sin(phase+29*t))
+        for i in range(sides):
+            w = tau*i/sides
+            m, k = r*cos(w), r*sin(w)
+            verts.append((px-c*m-a*dz/length*k, py+a*m-c*dz/length*k, pz+h/length*k))
+            if j:
+                p, q = (j-1)*sides+i, (j-1)*sides+(i+1)%sides
+                faces.append((p, q, q+sides, p+sides))
+        if b.lod != 2:
+            # Move each ring as a unit. A travelling pressure variation
+            # also changes its width without kinking the centreline.
+            for i, key in enumerate(sway):
+                w = phase-16*t+i*tau/4
+                k = .012*s*s
+                dx, dy, dz = -v*k*sin(w), u*k*sin(w), k*cos(w)
+                pulse = .31*s*sin(phase-32*t+i*tau/4)
+                key.extend((dx+pulse*(xx-px), dy+pulse*(yy-py), dz+pulse*(zz-pz))
+                           for xx, yy, zz in verts[-sides:])
+    faces.append(tuple(range(n*sides, (n+1)*sides)))
+    b.mesh(verts, faces, 'yb_stream' if b.lod != 2 else 'yb_spray')
+    return x+u*(NOZZLE+run)+ax*flight**2, y+v*(NOZZLE+run)+ay*flight**2
+
+
+def _web_wakes(col, rng, x, y, place):
+    b = Kit('博翠湖 · 喷淋扰动', col, lod=2, uv=False)
+    for _ in range(9):
+        r = rng.uniform(1.9, 6.9)
+        a = rng.uniform(0, tau)
+        length = rng.uniform(.06, 1.15)
+        # A short strip sharing both edges, with a single vertex at each
+        # tip. No zero-width quads in the static glTF fallback.
+        verts, faces = [], []
+        for i in range(16):
+            t = a+length*i/15
+            rad = r+.032*sin(18*t)+.018*sin(31*t)
+            widths = (0., .021*sin(i*tau/30)) if 0 < i < 15 else (0.,)
+            for width in widths:
+                verts.append((x+(rad+width)*cos(t)+.14, y+(rad+width)*sin(t),
+                              WATER+.009+sin(t*47.)*.006))
+            if i == 1:
+                faces.append((0, 2, 1))
+            elif i == 15:
+                faces.append((27, 28, 29))
+            elif i > 1:
+                a0 = 2*i-3
+                faces.append((a0, a0+1, a0+3, a0+2))
+        b.mesh(verts, faces, 'yb_water_ring')
+    place(b.flush())
+
+
+def build(plan, col, level):
+    _palette(level)
+    def place(obj):
+        obj.location = (*plan['origin'], 0)
+        obj.rotation_euler.z = radians(plan['yaw'])
+        obj.data.polygons.foreach_set('use_smooth', np.ones(len(obj.data.polygons), bool))
+
+    for x, y in AERATORS:
+        sites, paths = [], []
+        b = Kit('博翠湖 · 曝气水花', col, lod=level, uv=False)
+        rng = Random(y+1913)
+        b.cylinder((x, y, WATER+.036), .32, .112, 'steel', 16)
+        b.cylinder((x, y, WATER+.092), .24, .031, 'black', 16)
+        sway = [[(0., 0., 0.)]*len(b.v) for _ in range(2)]
+        for j in range((132, 112, 34)[level]):
+            a, r, _ = LOBES[j % len(LOBES)]
+            a += rotation(y)+rng.gauss(0, .17 if j % 4 else .42)
+            run = max(2.05, min(4.78, r-NOZZLE+rng.gauss(0, .41)))
+            speed = rng.uniform(4.27, 6.)
+            paths.append((a, run, speed))
+            sites.append(_stem(b, sway, x, y, a, run, speed, rng))
+        obj = b.flush()
+        place(obj)
+        if level == 2:
+            _web_wakes(col, rng, x, y, place)
+            continue
+        for j, key in enumerate(_keys(obj, *sway, ('水柱起伏 1', '水柱起伏 2'))):
+            key.driver_add('value').driver.expression = f'0.5+0.368*sin(frame*0.667+{y+j*tau/4})'
+        _burst(col, level, sites, y, place)
+        _flight(col, level, x, y, paths, place)
