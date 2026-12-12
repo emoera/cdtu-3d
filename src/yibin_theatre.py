@@ -16,6 +16,7 @@ ROWS = PLAN['rows']
 PITCH = PLAN['pitch_m']
 REAR = -18.77
 WIDTH = 13.76
+DOOR_WIDTH, DOOR_HEIGHT = 1.94, 2.234
 PROSCENIUM = 11.02
 BASE = SILL-.75
 TOP = 16.48
@@ -87,7 +88,7 @@ def layout():
 def _palette(b):
     for m,c,r in (('carpet','aaadb3',.96),('nosing','cbc8c5',.74),('aisle','bfc1c7',.89),
                   ('recess','262127',.8),('oyster','d9d9d6',.57),('back','514740',.72),
-                  ('return','967e68',.55),('door','9b887a',.6),('grille','302d2b',.76),
+                  ('return','967e68',.55),('door','9b9790',.6),('grille','302d2b',.76),
                   ('display','080b10',.22),('frame','4d4543',.36),('window','89989b',.21)):
         b.define('theatre_'+m,'#'+c,r)
     window=b.mat('theatre_window')
@@ -96,6 +97,12 @@ def _palette(b):
     glass.inputs['Emission Strength'].default_value=.16
     glass.inputs['Metallic'].default_value=.53
     if b.lod<2:
+        b.define('theatre_step_edge','#e2e6e9',.37,.08)
+        # The pale blue door lights in 007 are brighter than the booth glazing.
+        pane=b.define('theatre_door_glass','#a7bdc8',.23,.17)
+        surf=pane.node_tree.nodes.get('Principled BSDF')
+        surf.inputs['Emission Color'].default_value=(.42,.72,.93,1.)
+        surf.inputs['Emission Strength'].default_value=1.34
         pane=b.define('theatre_booth','#c0c3c0',.105,.19)
         surf=pane.node_tree.nodes.get('Principled BSDF')
         surf.inputs['Transmission Weight'].default_value=.84
@@ -109,7 +116,7 @@ def _palette(b):
     if b.lod<2:
         _grain(b.mat('theatre_carpet'),True)
         _grain(b.mat('theatre_aisle'),True)
-    for name,base,flux in (('diode','#fafcff',118.),('lit','#fcfdff',339.),('dim','#f7fbff',47.),('cove','#fff3d3',25.),('exit','#6dc39c',1.5)):
+    for name,base,flux in (('diode','#fafcff',118.),('lit','#fcfdff',339.),('dim','#f7fbff',47.),('cove','#fff3d3',25.)):
         mat=b.define('theatre_'+name,base,.37)
         node=mat.node_tree.nodes.get('Principled BSDF')
         node.inputs['Emission Color'].default_value=mat.diffuse_color
@@ -147,25 +154,33 @@ def _steps(b):
         return CX-sqrt(r*r-y*y)
     radii=[(r[0]+s[0])*.5 for r,s in zip(ROWS,ROWS[1:])]
     radii[5]=ROWS[6][0]-.50
-    def ring(r,y):
-        return at(r,y) if r else PROSCENIUM+.06
+    def tread(r,a,c,x2,x3,h,mat,width):
+        lo,hi=AXIS+a,AXIS+c
+        x0,x1=(at(r,a),at(r,c)) if r else (PROSCENIUM+.06,PROSCENIUM+.06)
+        # The narrow pale edge in 007 follows the curved riser between
+        # the chairs, as well as across the two stairs. Keep it flush.
+        if r and b.lod<2:
+            p,q=at(r+width,a),at(r+width,c)
+            b.face([(x0,lo,h),(x1,hi,h),(q,hi,h),(p,lo,h)],'theatre_step_edge')
+            x0,x1=p,q
+        b.face([(x0,lo,h),(x1,hi,h),(x3,hi,h),(x2,lo,h)],mat)
     for j,(r0,r1) in enumerate(zip([None]+radii,radii+[None])):
         z=tier(j)
         for a,c in zip(ys,ys[1:]):
             lo,hi=AXIS+a,AXIS+c
-            x0,x1=ring(r0,a),ring(r0,c)
             x2,x3=(at(r1,a),at(r1,c)) if r1 else (REAR-.06,REAR-.06)
-            tread='theatre_aisle' if 6.13<=abs((a+c)*.5)<=7.14 or j==5 else 'theatre_carpet'
-            b.face([(x0,lo,z),(x1,hi,z),(x3,hi,z),(x2,lo,z)],tread)
+            passage=6.13<=abs((a+c)*.5)<=7.14
+            finish='theatre_aisle' if passage or j==5 else 'theatre_carpet'
+            tread(r0,a,c,x2,x3,z,finish,.096 if passage else .054)
             if r1 is None:
                 continue
             top=tier(j+1)
-            aisle=j>=6 and 6.13<=abs((a+c)*.5)<=7.14
+            aisle=j>=6 and passage
             if aisle:
                 mid=(z+top)*.5
                 f0,f1=at(r1-.337,a),at(r1-.337,c)
                 b.face([(f0,lo,z),(f1,hi,z),(f1,hi,mid),(f0,lo,mid)],'theatre_carpet')
-                b.face([(f0,lo,mid),(f1,hi,mid),(x3,hi,mid),(x2,lo,mid)],tread)
+                tread(r1-.337,a,c,x2,x3,mid,finish,.096)
                 for u,f,x in ((lo,f0,x2),(hi,f1,x3)):
                     if abs(abs(u-AXIS)-6.13)<1e-4 or abs(abs(u-AXIS)-7.14)<1e-4:
                         face=[(f,u,z),(f,u,mid),(x,u,mid),(x,u,z)]
@@ -175,10 +190,6 @@ def _steps(b):
                 z0=z
             if top>z0:
                 b.face([(x2,lo,z0),(x3,hi,z0),(x3,hi,top),(x2,lo,top)],'theatre_carpet')
-            if aisle and b.lod!=2:
-                for x,y,h in ((x2,x3,top),(f0,f1,z0)):
-                    b.box(((x+y)*.5-.046,(lo+hi)*.5,h+.002),(.096,hypot(x-y,hi-lo),.005),
-                          'theatre_nosing',-atan2(y-x,hi-lo))
 
 
 def _line(b,a,c,z,height,depth,mat,offset=0.):
@@ -189,16 +200,35 @@ def _line(b,a,c,z,height,depth,mat,offset=0.):
           (l,depth,height),'theatre_'+mat,angle)
 
 
-def _wall(b,a,c,rng,low=BASE-.04,high=TOP):
-    mid=(low+high)/2
-    _line(b,a,c,mid,high-low,.19,'back' if b.lod<2 else 'oak1',-.11)
+def _wall(b,a,c,rng,doors=()):
+    # Cut both the lining and its backing at the closed doors. Keep the
+    # horizontal joint and veneer colour continuous across each opening.
+    angle=atan2(c[1]-a[1],c[0]-a[0])
+    dx,dy=.5*DOOR_WIDTH*cos(angle),.5*DOOR_WIDTH*sin(angle)
+    openings=[]
+    for centre,z in doors:
+        x,y=centre
+        openings.append(((x-dx,y-dy),(x+dx,y+dy),z))
+        _door(b,centre,angle,z)
+    def band(lo,hi,depth,mat,offset):
+        start=a
+        for left,right,z in openings:
+            if hi<=z or lo>=z+DOOR_HEIGHT:
+                continue
+            _line(b,start,left,(lo+hi)/2,hi-lo,depth,mat,offset)
+            for lower,upper in ((lo,min(hi,z)),(max(lo,z+DOOR_HEIGHT),hi)):
+                if upper>lower:
+                    _line(b,left,right,(lower+upper)/2,upper-lower,depth,mat,offset)
+            start=right
+        _line(b,start,c,(lo+hi)/2,hi-lo,depth,mat,offset)
+    band(BASE-.04,TOP,.19,'back' if b.lod<2 else 'oak1',-.11)
     # The broad horizontal reveals in 007 are functional acoustic breaks.
     step=.378
     for j in range(41):
-        z0=max(low,BASE+j*step)
-        z1=min(high,BASE+(j+1)*step-(.024 if b.lod<2 else .035))
+        z0=BASE+j*step
+        z1=min(TOP,BASE+(j+1)*step-(.024 if b.lod<2 else .035))
         if z1-z0>.02:
-            _line(b,a,c,(z0+z1)*.5,z1-z0,.056,'oak'+str(rng.randrange(6)),.012)
+            band(z0,z1,.056,'oak'+str(rng.randrange(6)),.012)
 
 
 def _door(b,centre,angle,z):
@@ -206,14 +236,18 @@ def _door(b,centre,angle,z):
         x,y=centre
         b.box((x+u*cos(angle)-v*sin(angle),AXIS+y+u*sin(angle)+v*cos(angle),z+h),
               (w,d,t),'theatre_'+mat,angle)
-    panel(0,.069,1.117,1.94,.081,2.234,'recess')
+    # 007 shows the leaves set back beneath a wood soffit. The green sign
+    # previously above each pair of doors is not visible in that photograph.
+    panel(0,-.313,DOOR_HEIGHT/2,DOOR_WIDTH,.081,DOOR_HEIGHT,'recess')
+    panel(0,-.117,DOOR_HEIGHT-.015,DOOR_WIDTH,.311,.03,'return')
+    panel(0,-.136,-.011,DOOR_WIDTH,.272,.02,'aisle')
+    glass='door_glass' if b.lod<2 and centre[0]!=REAR else 'window'
     for side in (-1,1):
-        panel(.464*side,.113,1.09,.919,.065,2.16,'door')
-        panel(.38*side,.154,1.46,.242,.013,.81,'frame')
-        panel(.38*side,.165,1.46,.194,.018,.751,'window')
-        panel(.125*side,.19,.979,.019,.045,.281,'nosing')
-    panel(0,.098,2.323,.36,.079,.137,'frame')
-    panel(0,.143,2.324,.30,.016,.083,'exit')
+        panel(.952*side,-.117,1.102,.036,.311,2.204,'return')
+        panel(.464*side,-.24,1.09,.919,.065,2.16,'door')
+        panel(.38*side,-.201,1.46,.242,.013,.81,'frame')
+        panel(.38*side,-.19,1.46,.194,.018,.751,glass)
+        panel(.125*side,-.166,.979,.019,.045,.281,'nosing')
 
 
 def _curve(b,side,rng):
@@ -237,7 +271,7 @@ def _sides(b):
     rng=Random(7002)
     for s in (-1,1):
         a,c=(REAR,s*WIDTH),(3.2,s*WIDTH)
-        _wall(b,*( (a,c) if s<0 else (c,a) ),rng)
+        _wall(b,*( (a,c) if s<0 else (c,a) ),rng,[((2.025,s*WIDTH),tier(5))])
         _curve(b,s,rng)
         # The lips of the lighting rooms project above the lower wall.
         a,c=(3.2,s*WIDTH),(7.51,s*11.41)
@@ -260,10 +294,7 @@ def _sides(b):
         for x,h,w in STRIPS:
             b.box((x,AXIS+s*(WIDTH-.203),h),(w,.33,.13),'theatre_return')
             b.box((x,AXIS+s*(WIDTH-.315),h-.073),(w-.18,.102,.044),'theatre_cove')
-        _door(b,(2.025,s*WIDTH),pi if s>0 else 0.,tier(5))
-    _wall(b,(REAR,WIDTH),(REAR,-WIDTH),rng)
-    for s in (-1,1):
-        _door(b,(REAR,s*6.89),-pi/2,tier(22))
+    _wall(b,(REAR,WIDTH),(REAR,-WIDTH),rng,[((REAR,s*6.89),tier(22)) for s in (1,-1)])
     # Viewing windows of the control booth and the continuous rear cornice.
     for i in range(6):
         b.box((REAR+.082,AXIS+(i-2.5)*1.16,9.06),(.107,1.158,1.04),'theatre_recess')
@@ -331,7 +362,7 @@ def _soffit(b):
                 q=j*(k+1)+l
                 # A short dark bay appears over the stage flank. Do not
                 # extend the recess to the centre of the auditorium.
-                bay=6.1<abs(verts[q][1]-AXIS)<8.6 and 6.88<verts[q][0]<10.19
+                bay=i==4 and 6.1<abs(verts[q][1]-AXIS)<8.6 and verts[q][0]<10.19
                 if bay:
                     b.mesh(verts[q:q+2]+verts[q+k+1:q+k+3],[(0,2,3,1)],'theatre_recess')
                 else:
@@ -339,8 +370,12 @@ def _soffit(b):
             for l in (0,k):
                 a,c=verts[j*(k+1)+l],verts[(j+1)*(k+1)+l]
                 b.face([a,c,(*c[:2],c[2]+.27),(*a[:2],a[2]+.27)],'theatre_oyster')
-                if l==k and i in (1,3):
-                    offset=.362 if i==1 else .062
+                if l==k and i==3:
+                    # A white return joins the two stage-side panels. Their
+                    # different profiles would otherwise expose the plenum.
+                    b.face([a,c,pt((j+1)/n,0.,4),pt(j/n,0.,4)],'theatre_oyster')
+                if l==k and i==1:
+                    offset=.362
                     b.face([(x+step,y,z+.194) for (x,y,z),step in
                             ((a,0.),(c,0.),(c,offset),(a,offset))],'theatre_recess')
                     if b.lod<2 and j%2==0:
@@ -369,6 +404,13 @@ def _soffit(b):
                     b.cylinder((x,y,z-.006),.090,.095,'theatre_oyster',16)
                     b.cylinder((x,y,z-.062),.067,.021,'theatre_frame',16)
                     b.cylinder((x,y,z-.078),.032,.015,'theatre_'+power,16)
+                    # The two central pairs throw light back through gaps
+                    # between the seat backs. Beam angles are estimates.
+                    if index==2 and power=='lit' and u<.7:
+                        watts,tilt=(122.,.58) if col>.3 else (26.,.43)
+                        pool=_light(b,x,y-AXIS,z-.112,watts,.09,.09)
+                        pool.data.spread=.96
+                        pool.rotation_euler.y=tilt
                 else:
                     b.box((x,y,z-.052),(.098,.098,.081),'theatre_diode')
 

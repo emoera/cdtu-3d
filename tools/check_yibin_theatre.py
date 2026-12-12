@@ -17,6 +17,31 @@ from verify_yibin_theatre_view import T181
 import campuskit
 import yibin_theatre as hall
 
+def check_sightlines(scene):
+    """R35-007 pixels where upholstery and a service strip pierced the trim."""
+    eye,target,lens,sx,sy=T181
+    forward=(Vector(target)-Vector(eye)).normalized()
+    right=forward.cross(Vector((0.,0.,1.))).normalized()
+    up=right.cross(forward)
+    deps=bpy.context.evaluated_depsgraph_get()
+    width=3840
+    height=round(width*1133/1700)
+    points={
+        'theatre_oyster': [(3156,894),(3200,870),(3260,838),(3340,788),(3500,690)],
+        'yb_seat_beech': [(2440,2388),(2638,2318),(2903,2467)],
+    }
+    for expected,spots in points.items():
+        for x,y in spots:
+            for v in range(y-3,y+5):
+                a=x/width+sx-.5
+                b=(height/2-v)/width+sy
+                direction=(forward+(right*a+up*b)*(36/lens)).normalized()
+                found,_,_,face,obj,_=scene.ray_cast(deps,Vector(eye),direction)
+                assert found and face>=0,(x,v)
+                actual=obj.material_slots[obj.data.polygons[face].material_index].name
+                assert actual==expected,(x,v,expected,actual)
+        print('Y03 007 surface',expected,len(spots)*8,'rays OK',flush=True)
+
 def check(lod):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc=bpy.context.scene
@@ -43,6 +68,8 @@ def check(lod):
             probes+=1
     print('Y03 002',lod,len(stocks),'meshes',sum(len(m.loop_triangles) for m in stocks),
           'unique triangles',sum(len(o.data.loop_triangles) for o in objects),'placed triangles',probes,'floor probes',flush=True)
+    if lod==0:
+        check_sightlines(sc)
     return sc
 
 def optics(scene):

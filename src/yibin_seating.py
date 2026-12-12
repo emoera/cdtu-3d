@@ -16,6 +16,8 @@ WIRE = 'yb_seat_wire'
 FELT = 'yb_seat_felt'
 SEAM = 'yb_seat_seam'
 VELOUR = ('#a73844', '#ac3b45', '#a33540')
+# The neck roll follows the same transverse curve as its plywood backing.
+BACK_BOW = .032
 
 
 def _cut(g, xyz, x, y):
@@ -39,7 +41,7 @@ def _velour(b, variant):
     pile = g.vec('MULTIPLY', cloth, (1., 1.3, .67), -1690, 510)
     nap = g.noise(pile, 19., 3., -1440, 585, '绒面倒顺毛')
     shade = g.remap(nap, .26, .75, .78, 1.18, -1130, 636)
-    g.set(p.inputs['Sheen Weight'], g.remap(nap, .28, .71, .42, .21, -790, 806))
+    g.set(p.inputs['Sheen Weight'], g.remap(nap, .28, .71, .35, .16, -790, 806))
     dye = g.mix(mat.diffuse_color, shade, 1., -818, 546, 'MULTIPLY')
     # Close up, the pile breaks up the regular diagonal ribs of the ground
     # fabric. Both contribute to the surface normal.
@@ -53,11 +55,12 @@ def _velour(b, variant):
     pressure = g.vec('MULTIPLY', cloth, (18., 12., 48.), -1675, -676)
     brushed = g.noise(pressure, 1.45, 3.6, -1390, -628, '压绒')
     nap_colour = g.remap(brushed, .28, .69, .87, 1.125, -1150, -582)
+    g.set(p.inputs['Roughness'], g.remap(brushed, .28, .69, .86, .60, -820, -573))
     dye = g.mix(dye, nap_colour, .82, -628, 642, 'MULTIPLY')
     g.set(p.inputs['Base Color'], g.mix(dye, lint, .86, -403, 435, 'MULTIPLY'))
     g.set(p.inputs['Normal'], g.bump(relief, .38, .00065, -472, -86))
     g.set(p.inputs['Sheen Roughness'], .72)
-    g.set(p.inputs['Sheen Tint'], tuple(c**.33 for c in mat.diffuse_color))
+    g.set(p.inputs['Sheen Tint'], tuple(c**.48 for c in mat.diffuse_color))
     g.set(p.inputs['Specular IOR Level'], .17)
     return name
 
@@ -166,7 +169,7 @@ def _cushion(b, mat, variant, folded=False):
                    (-.175, 1.019), (-.189, 1.031), (-.209, 1.038), (-.236, 1.04),
                    (-.259, 1.036), (-.275, 1.026), (-.281, 1.007),
                    (-.277, .979), (-.262, .93), (-.256, .906), (-.25, .887))
-        cx, cz, rake, bow, half_height = -.214, .957, -.27, .024, .083
+        cx, cz, rake, bow, half_height = -.214, .957, -.27, BACK_BOW, .083
     # First value is half span, second is the roll-off at that section.
     # The 1.2 mm undercut gathers the cover just before the sewn side panel.
     half = ((0., 0.), (.058, 0.), (.107, 0.), (.153, .0004), (.185, .0015),
@@ -178,6 +181,9 @@ def _cushion(b, mat, variant, folded=False):
     for y, rim in tuple(reversed(half)) + tuple((-y, r) for y, r in half[1:]):
         s = y/.223
         settle = pressure*exp(-((s-bias)/.42)**2)
+        # Small differences in the take-up at the two sewn ends survive
+        # even when the folded pads all rest at the same stop.
+        gather = bias*.009*sin(13.*s+variant)*s*s
         # Variation in the cover tension changes the radius at each end.
         inset = rim*(1.+bias*s*.38)
         ring = []
@@ -187,7 +193,7 @@ def _cushion(b, mat, variant, folded=False):
             h = dz/half_height
             rise = dz-inset*h - settle*.54*max(0., h)**2
             exposed = max(0., (-1 if folded else 1)*depth/.06)
-            sag = settle*exposed*(1.-h*h)
+            sag = exposed*(settle*(1.-h*h)+gather)
             face = depth*(1.-inset/.06) + (sag if folded else -sag)
             ring.append((cx+rake*rise + face+bow*s*s, y, cz+rise))
         rings.append(ring)
@@ -291,7 +297,7 @@ def chair(b, variant=0):
     _back(b, velvet, variant)
     _cushion(b, velvet, variant)
     _shell(b, ((.278, -.134), (.429, -.151), (.526, -.166), (.659, -.198),
-               (.788, -.234), (.889, -.259), (1.009, -.288)), .032)
+               (.788, -.234), (.889, -.259), (1.009, -.288)), BACK_BOW)
     _cushion(b, velvet, variant, folded=True)
     _shell(b, ((.27, .092), (.302, .104), (.595, .206), (.629, .218)), -.012, True)
     _rack(b)
@@ -327,8 +333,12 @@ def _end_cap(b):
             hairline = g.noise(abrasion, 83., 2., -1210, -250, '拉丝')
             tarnish = g.noise(xyz, 28., 4.6, -1600, 508, '手部接触')
             wear = g.mix(tarnish, hairline, .22, -925, 152)
-            g.set(p.inputs['Roughness'], g.remap(wear, .25, .74, .17, .53, -597, 69))
-            tint = g.remap(tarnish, .23, .76, .63, 1.08, -971, 519)
+            # Neighbouring caps have different amounts of hand polishing.
+            seed = g.node('ObjectInfo', -1310, -535, '表面抛光').outputs['Random']
+            polish = g.remap(seed, 0., 1., -.055, .055, -1020, -535)
+            satin = g.remap(wear, .25, .74, .21, .47, -710, 69)
+            g.set(p.inputs['Roughness'], g.op('ADD', satin, polish, -372, 85))
+            tint = g.remap(tarnish, .23, .76, .82, 1.08, -971, 519)
             g.set(p.inputs['Base Color'], g.mix(cap.diffuse_color, tint, 1., -504, 478, 'MULTIPLY'))
             g.set(p.inputs['Normal'], g.bump(hairline, .12, .000082, -583, -260))
     rings = []
@@ -336,21 +346,22 @@ def _end_cap(b):
     # Leave flats either side of the bevel for a narrow reflected strip.
     cheek = ((.029, .0), (.034, .0), (.037, .0013), (.0385, .004), (.0385, .006))
     for y, inset in tuple(reversed(cheek)) + tuple((-y, r) for y, r in cheek):
-        ring = [(.157+inset, y, .609+inset), (.166, y, .609+inset),
-                (.245, y, .609+inset)]
-        for x, z, radius, j in ((.25, .624, .015, -1), (.234, .64, .031, 0)):
-            for k in range(5):
-                angle = (j+k/4)*tau/4
-                ring.append((x+(radius-inset)*cos(angle), y, z+(radius-inset)*sin(angle)))
+        ring = [(.157+inset, y, .609+inset), (.166, y, .609+inset)]
+        for k in range(13):
+            angle = (k/6-1)*tau/4
+            ring.append((.234+(.031-inset)*cos(angle), y, .64+(.031-inset)*sin(angle)))
         ring.extend(((.171, y, .671-inset), (.157+inset, y, .671-inset),
                      (.157+inset, y, .661), (.157+inset, y, .619)))
         rings.append(ring)
     _loft(b, rings, CAP)
     for sign in (-1, 1):
+        # Joint behind the circular cheek, visible on the close arms in 007.
+        b.box((.187, sign*.0385, .64), (.00085, .0003, .050), METAL)
         for y, radius, end, mat, n in ((.039, .014, .013, COVER, 16),
-                                       (.040, .012, .009, METAL, 16),
-                                       (.0403, .005, .0047, FELT, 6)):
-            b.rod((.229, sign*(y-.0014), .64), (.229, sign*y, .64),
+                                       (.040, .012, .009, CAP, 16),
+                                       (.0403, .005, .0047, FELT, 6),
+                                       (.0407, .0038, .0023, METAL, 6)):
+            b.rod((.234, sign*(y-.0014), .64), (.234, sign*y, .64),
                   radius, mat, n, end)
     b.box((.206, 0., .671), (.024, .011, .001), COVER)
 

@@ -59,3 +59,9 @@ cmp /tmp/theatre.json data/yibin/theatre.json
 python tools/verify_yibin_theatre_view.py --points
 blender -b --factory-startup --python-exit-code 1 -P tools/check_yibin_theatre.py -- --out build/theatre --width 1700 --samples 24 --render --save
 ```
+
+## 审片后复查座椅与吊顶
+
+在 R35 的 3840 × 2559 静帧里，三处椅背上角有同形红色尖片。检查发现三种靠垫分别与木壳相交 16、16、18 次。收回靠垫边缘后重验，三种均为零。端盖按 007 里可见的轮廓收圆。台阶增加弧形收边。横向明暗条纹靠筒灯穿过椅背缝隙投影，灯具功率和角度为估计。
+
+照片里的侧门内缩，窄窗透亮。原模型门头处的绿色块在照片中找不到对应物，已移除。右上角吊顶黑色尖缝是设备槽跨过了相邻的曲面边界，修复时保留了实际的两段深色区。R38 在 `tools/check_yibin_theatre.py` 里对照原机位加了 64 条射线，分别检查三处椅背和五处吊顶实际可见的材质。全场 921 个座椅、990 个扶手的放置坐标和朝向均未改动。
