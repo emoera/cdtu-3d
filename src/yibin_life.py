@@ -194,41 +194,29 @@ def _book(b,x,y,z):
 
 
 def _stairs(b):
-    # Follow _water_stairs() tread heights rather than a projected slope.
+    from yibin_waterfront import LEFT, RUN, SEATS, SEAT_HEIGHT, STEPS, right, tread
     rng = Random(10546)
-    for i in range(18):
-        y = -25.-(i+.5)*.81
-        z = 1.7-(i+1)*2.69/18
-        dx = {3:2.91,6:-5.5,9:5.4,12:-.51}.get(i)
-        if dx is not None:
-            bench = 4.69 if i == 12 else 6.48
-            x = -18+dx
-            for s in (-1,1):
-                b.box((x+s*bench*.469,y,z+.069),(.075,.495,.134),'life_oak')
-                b.box((x+s*bench*.42,y,z+.128),(.058,.43,.019),'steel')
-            # One occupied seat. The bottle stands on the middle slat
-            # and the notebook spans all three boards at the opposite end.
-            if i == 6:
-                _satchel(b,x-1.21,y+.032,z+.117,'life_bag')
-                _bottle(b,x-.87,y-.018,z+.117)
-                _book(b,x+.42,y+.023,z+.117)
-            # Vary slats with narrow endgrain caps and the occasional scar.
-            if b.lod < 2:
-                for _ in range(12):
-                    b.box((x+rng.uniform(-.46,.46)*bench,y+rng.uniform(-.21,.21),z+.118),
-                          (rng.uniform(.04,.20),.004,.002),'life_oak')
+    for i in range(STEPS):
+        t,z = tread(i)
+        y = -21.-t
+        if i == 6:
+            # These three items keep their local positions on the second seat.
+            x = SEATS[i][0]
+            _satchel(b,x-.04,y+.032,z+SEAT_HEIGHT,'life_bag')
+            _bottle(b,x+.30,y-.018,z+SEAT_HEIGHT)
+            _book(b,x+1.59,y+.023,z+SEAT_HEIGHT)
         if b.lod == 2:
             continue
         for side in (-1,1):
-            edge = -18+side*12.43
+            edge = LEFT+.31 if side<0 else right(t+RUN*.5)-.31
             for k in range(rng.randrange(2,12)):
-                _leaf(b,rng,edge-side*rng.random()**2*1.8,y+rng.uniform(-.26,.34),z+.007,1.22)
+                _leaf(b,rng,edge-side*rng.random()**2*1.25,y+rng.uniform(-.26,.34),z+.007,1.22)
             b.box((edge-side*.32,y+.365,z+.006),(.91,.047,.004),'life_silt')
-            if i % 3 == 1:
-                # Side scuppers on the vertical riser.
-                b.box((edge,y-.412,z-.076),(.325,.029,.055),'life_damp')
+            if i % 3 == 1 and i<STEPS-1:
+                # Side scuppers under the recessed nosing light.
+                b.box((edge,y-.412,z-.117),(.325,.029,.048),'life_damp')
                 for j in range(-2,3):
-                    b.box((edge+j*.051,y-.43,z-.076),(.017,.009,.059),'frame')
+                    b.box((edge+j*.051,y-.43,z-.117),(.017,.009,.042),'frame')
     # Landing paving expansion joints and two narrow slotted drains.
     for x in [-29.8,-6.2]:
         b.box((x,-41.87,-.987),(.134,4.5,.012),'life_damp')
@@ -236,7 +224,7 @@ def _stairs(b):
             for j in range(47):
                 b.box((x,-39.69-j*.094,-.978),(.116,.058,.007),'steel')
     for j in range(-4,5):
-        b.box((-18+j*2.579,-41.87,-.986),(.019,4.42,.006),'life_silt')
+        b.box(((-26+4*j)*.68,-42.06,-.986),(.019,4.9,.006),'life_silt')
     if b.lod < 2:
         for _ in range(92):
             _leaf(b,rng,rng.uniform(-30.5,-5.4),-39.7-rng.random()**2*3.93,-.986,1.27)
@@ -440,8 +428,13 @@ def _fixtures(plan,col,lod):
             label = '校园生活 · '+{'bike':'单车','scooter':'电动车','bin':'分类桶',
                                  'bench':'长椅','rack':'车架'}[kind]
             b = Kit(label, col, lod=max(1,lod),uv=lod != 2)
-            props.build(b,kind,seed)
-            meshes[key] = o = b.flush()
+            if kind in ('bike','scooter') and lod < 2:
+                import yibin_cycles
+                o = yibin_cycles.prototype(b,kind,seed)
+            else:
+                props.build(b,kind,seed)
+                o = b.flush()
+            meshes[key] = o
         o.location = (x0+c*x-s*y,y0+s*x+c*y,z)
         o.rotation_euler.z = yaw+radians(offset)
     if lod < 2:

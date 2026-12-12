@@ -52,6 +52,35 @@ def check_rooms(mesh, details, bvh):
     return probes, deep
 
 
+def check_terrace(mesh, details, bvh):
+    """Test the eight clear bays in the Y03 site plan and their supports."""
+    w, d, h = details['size']
+    pitch = w * .76 / 24
+    base = h - .704
+    up = (0., 0., 1.)
+    for j in range(9):
+        x = (j - 9) * pitch
+        for depth in (3.92, 4.50, 5.10, 5.76, 6.17, 6.93, 7.44, 7.97):
+            y = depth - d / 2
+            p = bvh.ray_cast((x, y, h - 1.4), up)[0]
+            assert p and abs(p.z - base) < .011, ('missing beam', j, depth, p)
+            if j < 8:
+                p = bvh.ray_cast((x + .5 * pitch, y, h - 1.4), up)[0]
+                assert p is None, ('covered terrace', j, depth, p)
+
+    # Probe across the three round piers and two square posts immediately
+    # below the soffit. A roof gap must never leave their heads in the sky.
+    for j in (-9, -6, -3, -5, -1):
+        square = j in (-5, -1)
+        x = j * pitch
+        y = (.622 if square else .708) * 9.7 - d / 2
+        start = (x + .4, y, base - .014)
+        p, _, ix, _ = bvh.ray_cast(start, (-1., 0., 0.), .4)
+        assert p and abs(p.x - x - (.1465 if square else .241)) < .002, (j, p)
+        mat = mesh.materials[mesh.polygons[ix].material_index].name
+        assert mat == ('cdtuf_panel' if square else 'room_column'), (j, mat)
+
+
 def check_geometry(obj, details, lod):
     mesh = obj.data
     assert not mesh.validate(verbose=True), (details, 'invalid faces')
@@ -82,6 +111,8 @@ def check_geometry(obj, details, lod):
                 h = elevation(x, y)
                 assert 0 < h < .17, (details, 'obstructed courtyard', x, y, h)
     if details['kind'] == 'activity':
+        if inspect:
+            check_terrace(mesh, details, bvh)
         # Sample a clear route, off the seats and the railing uprights.
         ys = [-24] + [-25 - .81 * (i + .5) for i in range(18)] + [-42]
         heights = [elevation(-27.8, y) for y in ys]

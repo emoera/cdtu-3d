@@ -634,38 +634,8 @@ class _PersonalItems:
         self._notes(rng,[-.062+.008*i for i in range(18)],.105,lambda x,y:.012,True)
 
     def notebook(self,rng,large=False):
-        """Bound exercise book. The two page blocks meet at the stitched gutter."""
-        w,h=(.178,.125) if large else (.148,.105)
-        base=.0014
-        self.block(0,0,base/2,2*w+.006,2*h+.005,base,'canvas' if large else 'mint')
-        split=rng.uniform(.18,.82)
-        gutter=.0045 if large else .003
-        for side,fraction in ((-1,split),(1,1-split)):
-            depth=(.013 if large else .007)*fraction
-            rise=rng.uniform(.004,.011) if large else rng.uniform(.001,.004)
-            curl=rng.uniform(.004,.013) if side<0 else .001
-            corner=rng.choice((-1,1))
-            def surface(x,y):
-                u=abs(x)/w
-                fold=1-(1-u)**9
-                bow=8*u*(1-u)**2*(1+.14*y/h)
-                tip=curl*u**6*((1+corner*y/h)*.5)**5
-                return base+gutter+(depth-gutter)*fold+rise*bow+tip
-            # Generate both halves left to right. Local +Y points towards the
-            # student, so the top quads have clockwise winding in desk space.
-            xs=[w*(i/24-(side<0)) for i in range(25)]
-            ys=[h*(i/6-1) for i in range(13)]
-            pts=[self.p(x,y,surface(x,y)) for x in xs for y in ys]
-            n=len(ys)
-            faces=[(k,k+1,k+n+1,k+n) for k in range(len(pts)-n) if (k+1)%n]
-            self.f.b.mesh(pts,faces,'room_paper')
-            # Pack the leaves down to the cover, leaving no open strip of air
-            # between a curved sheet and a rectangular block of pages.
-            for edge in ([(x,-h) for x in xs],[(x,h) for x in reversed(xs)],
-                         [(side*w,side*y) for y in ys]):
-                rim=[self.p(x,y,z) for x,y in edge for z in (base,surface(x,y))]
-                self.f.b.mesh(rim,[(k,k+1,k+3,k+2) for k in range(0,len(rim)-2,2)],'room_page')
-            self._notes(rng,xs,h,surface,graph=large and side==1)
+        from yibin_notebook import opened
+        opened(self,rng,large)
 
 
 def _in_use(f,x,y,z,row,col):
@@ -1711,7 +1681,59 @@ def _hall_column(f,x,y,low,tall,main):
         f.b.cylinder(f.pt(x,y,low+tall-.452),.283,.032,'room_gasket',n=n)
 
 
-def activity_hall(f,w,h,back):
+def _terrace_beams(f,well,back,h,base):
+    """Y03 shows sky and the auditorium screen between the cross beams.
+
+    Leave the eight cells open. The box depths, panel joints and folded
+    coping are inferred from the photographs looking along the deck.
+    """
+    from yibin_stair import _panel
+    left,right,near,far = well
+    span,run = right-left,far-near
+    center = (left+right)*.5
+    mid = -(near+far)*.5
+    top = h+.156
+    skin = 'cdtuf_panel' if f.lod else 'room_lobby_reveal'
+    # The side soffits and the two roof upstands join the ends of all
+    # nine beams. The lake-facing soffit shelters the outer stair landing.
+    def underside(u,v,t):
+        return u,v,h-.335-t
+    for a,c,y in ((0.,near,near),(far,back,far)):
+        f.box(center,-(a+c)*.5,h-.164,span,c-a,.342,skin)
+        f.box(center,-y,base+.421,span+.526,.261,.908,'cdtuf_panel')
+        f.box(center,-y,top+.014,span+.556,.308,.042,'room_flash')
+        if not f.lod:
+            n = max(1,round((c-a)/1.16))
+            for j in range(16):
+                x = left+span*j/16
+                for k in range(n):
+                    d = a+(c-a)*k/n
+                    _panel(f,underside,x+.003,x+span/16-.003,-d-(c-a)/n+.003,-d-.003,
+                           .009,'room_lobby_soffit')
+    half = .254
+    for i in range(9):
+        x = left+i*span/8
+        f.box(x,mid,(top+base)*.5,2*half,run-.228,top-base,skin)
+        f.box(x,mid,top+.009,2*half+.034,run-.26,.024,'room_flash')
+        if f.lod:
+            continue
+        # Four sheets wrap the soffit and both cheeks. A recessed joint
+        # exposes the backing, with a small drip lip under the metal cap.
+        def below(u,v,t,x=x):
+            return x+v,-u,base-t
+        step = (run-.262)/4
+        panels = [(near+.134+step*k,near+.128+step*(k+1)) for k in range(4)]
+        for a,c in panels:
+            _panel(f,below,a,c,-half,half,.009,'room_lobby_soffit')
+        for sign in (-1,1):
+            def cheek(u,v,t,x=x,sign=sign):
+                return x+sign*(half+t),-u,v
+            for a,c in panels:
+                _panel(f,cheek,a,c,base,top-.004,.009,'room_lobby_fascia',sign<0)
+            f.box(x+sign*(half+.014),mid,top-.025,.009,run-.265,.049,'room_flash')
+
+
+def activity_hall(f,w,h,back,well):
     """The Y03 lobby has a light timber raft, dark mullions and side stair."""
     b = f.b
     width = w*.76
@@ -1727,10 +1749,12 @@ def activity_hall(f,w,h,back):
     edge = width*.5
     fore = (-.168*w,-.019*w)
     stair = (-.278*w,-.177*w)
+    import yibin_terrace
+    finish = yibin_terrace.decking(b)
     def deck_plate(x1,x2,y1,y2):
         x,y = (x1+x2)*.5,(y1+y2)*.5
         f.box(x,y,deck-.152,x2-x1,y2-y1,.32,'room_ceiling')
-        f.box(x,y,deck+.017,x2-x1,y2-y1,.044,'wood')
+        f.box(x,y,deck+.017,x2-x1,y2-y1,.044,finish)
     for x1,x2 in ((-edge,stair[0]),(stair[1],fore[0]),(fore[1],edge)):
         deck_plate(x1,x2,-back,0)
     deck_plate(*stair,-back,-back*.58)
@@ -1744,9 +1768,13 @@ def activity_hall(f,w,h,back):
         x = fore[0]+(fore[1]-fore[0])*(n+.5)/14
         f.box(x,-back*.612,deck+.544,.043,.054,1.063,'steel')
     f.box(sum(fore)*.5,-back*.612,deck+1.085,fore[1]-fore[0],.073,.067,'silver')
-    for sign in (-1,1):
-        x = sum(fore)*.5+sign*(fore[1]-fore[0])*.422
-        f.box(x,-back*.622,deck+2.317,.293,.318,4.658,'cdtuf_panel')
+    # The two square posts beside the guard bear on the same grid as
+    # the existing circular columns. Their heads stop at the beam soffit.
+    south,north = well[:2]
+    posts = ((south+north)*.5,north)
+    beam_z = h-.704
+    for x in posts:
+        f.box(x,-back*.622,(deck+beam_z)*.5,.293,.318,beam_z-deck,'cdtuf_panel')
     # Return flight from the sheltered lower landing into the lobby.
     low = h*(.642-.624*.24)
     left = -.071*w-.706*.24*h
@@ -1797,18 +1825,25 @@ def activity_hall(f,w,h,back):
                 else:
                     m = 'room_ceiling' if i==2 and j in (2,3,4) else 'room_timber'
                     f.box(x,-back+.345,low+tall*.489,width*.112,.37,tall*.909,m)
+            if i==2:
+                _terrace_beams(f,well,back,h,beam_z)
             for j in range(10):
                 x = width*((j+.5)/10-.5)
+                if i==2 and south<x<north:
+                    continue
                 f.box(x,-back*.5,high-.347,.133,back-.19,.182,'frame')
                 if j%3!=2:
                     f.box(x,-back*.51,high-.454,.106,back*.517,.052,
                           'room_led0' if j%4 else 'room_led1')
-            for j in range(32):
-                f.box(0,-back*(j+.5)/32,high-.288,width,back*.026,.095,'room_ceiling')
+            strips = ((-edge,south),(north,edge)) if i==2 else ((-edge,edge),)
+            for a,c in strips:
+                for j in range(32):
+                    f.box((a+c)*.5,-back*(j+.5)/32,high-.288,c-a,back*.026,.095,'room_ceiling')
         # Regular columns and intermittent low rails along the promenade.
         for j in range(1,8):
             x = width*(j/8-.5)
-            _hall_column(f,x,-back*.708,low,tall,i==1)
+            height = beam_z-low if i==2 and south<=x<=north else tall
+            _hall_column(f,x,-back*.708,low,height,i==1)
             if i==2 and j not in (3,5):
                 f.box(x,-1.577,low+.566,.047,.067,1.082,'steel')
         if i==2:
@@ -1827,22 +1862,7 @@ def activity_hall(f,w,h,back):
     # Close the last half metre between the top tread and gallery edge.
     landing = -width*.417+31*.282+.1535
     f.box((landing+stair[1])*.5,-back*.41,deck-.081,stair[1]-landing,2.43,.236,'room_timber')
-    for i in range(6):
-        x = width*.176+(i%3)*3.136
-        y = -back*(.251 if i<3 else .595)
-        b.cylinder(f.pt(x,y,deck+.781),.681,.069,'room_timber',n=16)
-        b.cylinder(f.pt(x,y,deck+.395),.071,.748,'frame',n=9)
-        b.cylinder(f.pt(x,y,deck+.054),.307,.082,'frame',n=12)
-        for s in (-1,1):
-            u = x+s*.912
-            f.box(u,y,deck+.477,.482,.451,.061,'wood')
-            f.box(u+s*.226,y,deck+.694,.055,.456,.421,'room_chair')
-            for k in (-1,1):
-                f.box(u,y+k*.182,deck+.236,.337,.05,.472,'frame')
-        if i in (0,2,4):
-            b.cylinder(f.pt(x,y,deck+1.341),.033,2.65,'frame',n=8)
-            b.cylinder(f.pt(x,y,deck+1.947),.209,1.312,'sign',n=11,r2=.043)
-            b.cylinder(f.pt(x,y,deck+1.566),.203,.086,'room_gasket',n=11)
+    yibin_terrace.furnish(f,w,back,deck,fore,stair,posts)
     for x in (-.191*w,.116*w,.285*w):
         f.box(x,-2.68,.571,3.61,1.17,1.023,'room_pinboard')
         f.box(x,-2.68,1.12,3.829,1.24,.086,'room_timber')

@@ -820,6 +820,22 @@ def _activity_aperture(f,w,h):
             f.box(xa+(xb-xa)*j/cols,1.916,za+(zb-za)*j/cols+.524,.039,.049,1.066,'silver')
 
 
+def _activity_roof(f,w,d,h,back):
+    """Y03 site plan, eight openings above the third-floor lake terrace.
+
+    The plan shows a slot about a quarter of the building length. Register
+    the ends to the existing column grid, three cells per structural bay.
+    Depth here is measured inwards from the lake curtain wall.
+    """
+    pitch = w*.76/24
+    left,right = -9*pitch,-pitch
+    near,far = back*.364,back*.856
+    for a,c,y0,y1 in ((-w/2,left,0,d),(right,w/2,0,d),
+                      (left,right,0,near),(left,right,far,d)):
+        f.box((a+c)*.5,-(y0+y1)*.5,h+.035,c-a,y1-y0,.074,'cdtuf_roof')
+    return left,right,near,far
+
+
 def _activity(b,w,d,h):
     # Lake elevation, dark elevated auditorium box and red spiral stair drum.
     f = _Wall(b,w,d/2)
@@ -829,7 +845,8 @@ def _activity(b,w,d,h):
         for sign in (-1,1):
             f.box(sign*w*.44,-back*.5,h*.5,w*.12,back-.147,h,'cdtuf_panel')
             rooms.cladding(f,sign*w*.439,.042,h*.654,w*.122,h*.692,sign)
-        rooms.activity_hall(f,w,h,back)
+        well = _activity_roof(f,w,d,h,back)
+        rooms.activity_hall(f,w,h,back,well)
         rng = Random('Y03 entrance')
         for a,c in ((-w*.483,-21.225),(-14.775,w*.483)):
             n = max(2,round((c-a)/1.398))
@@ -841,6 +858,7 @@ def _activity(b,w,d,h):
         f.box(0,1.234,h*.306,w*.969,.311,.198,'room_flash')
     else:
         b.box((0,1.28,h*.5),(w,d-2.56,h),'cdtuf_panel')
+        b.box((0,0,h+.035),(w,d,.074),'cdtuf_roof')
         f.box(0,-2.45,h*.629,w*.76,.29,h*.667,'cdtuf_shadow')
         f.box(0,-.63,h*.153,w*.966,3.94,h*.306,'glass_dark')
     for x in _centers(w*.96,round(w/.71)):
@@ -860,22 +878,28 @@ def _activity(b,w,d,h):
         g.grid(0,.174,h*.423,g.length*.71,h*.61,max(3,round(g.length*.51)),4,'steel')
         for u in _centers(g.length*.71,max(2,round(g.length*.46))):
             g.box(u,.26,h*.423,.13,.51,h*.61,'cdtuf_sunshade')
-    b.box((0,0,h+.035),(w,d,.074),'cdtuf_roof')
     b.box((0,1,h+1.194),(w*.716,d*.612,2.378),'cdtuf_gasket')
     b.box((0,1,h+2.433),(w*.717,d*.613,.105),'frame')
-    b.box((w*.154,1,h+3.47),(w*.408,d*.609,2.109),'cdtuf_gasket')
-    b.box((w*.154,1,h+4.57),(w*.411,d*.613,.112),'frame')
+    # Y03 fig. 005 marks H=20.20 m on the high auditorium roof only.
+    # Do not scale the lobby, gallery steps or the low roof up to this datum.
+    crown = 20.2
+    bottom = h+2.433+.105/2
+    b.box((w*.154,1,(crown-.112+bottom)/2),(w*.408,d*.609,crown-.112-bottom),'cdtuf_gasket')
+    b.box((w*.154,1,crown-.056),(w*.411,d*.613,.112),'frame')
     if b.lod<2:
         for x in _centers(w*.716,round(w*1.673)):
-            size = 4.51 if x>-w*.049 else 2.372
+            size = crown-h-.112 if x>-w*.049 else 2.372
             b.box((x,1-d*.306,h+size*.5),(.059,.138,size),'frame')
-        for x in (-w*.282,-w*.233,w*.229,.304*w):
+        # Keep the two southern intakes on the slab beside the open terrace.
+        for x in (well[0]-4.55,well[0]-1.30,w*.229,.304*w):
             f.box(x,-4.56,h+.693,1.426,1.16,1.283,'room_flash')
             f.box(x,-3.962,h+.691,1.217,.053,.926,'room_filter')
             for j in range(8):
                 f.box(x,-3.904,h+.313+j*.099,1.25,.09,.035,'silver')
+        # Stop the walkway just short of the folded lake-side coping.
+        end = min(3.47,well[2]-.196)
         for x in _centers(w*.76,round(w*.482)):
-            f.box(x,-1.76,h+.096,.836,3.42,.068,'room_guide')
+            f.box(x,-(end+.05)*.5,h+.096,.836,end-.05,.068,'room_guide')
 
 
 def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
@@ -1350,53 +1374,9 @@ def _water_stairs(f):
     Local wall depth is 21 metres. Water sits at -1.58 m in the world and
     the building origin sits 0.134 m above campus datum.
     """
-    center = -18.0
-    high, low, bottom = 1.70, -.99, -2.15
-    start, end = 4., 18.58
-    steps = 18
-    rise = (high-low)/steps
-    run = (end-start)/steps
-    width = 25.84
-    f.box(center,2.45,(high+bottom)/2,width,3.12,high-bottom,'stone')
-    f.box(center,2.45,high-.05,width+.05,3.14,.1,'paving')
-    _doors(f,center,1.536,high,6.45,2.764,clear=True)
-    for i in range(steps):
-        t = start+(i+.5)*run
-        top = high-(i+1)*rise
-        f.box(center,t,(top+bottom)/2,width,run,top-bottom,'concrete')
-        f.box(center,t,top-.033,width-.10,run+.02,.074,'stone')
-        f.box(center,t+run*.5,top-.003,width-.18,.046,.034,'cdtuf_ceiling')
-        if i in (3,6,9,12):
-            dx = {3:2.91,6:-5.5,9:5.4,12:-.51}[i]
-            bench = 6.48 if i!=12 else 4.69
-            for a in (-.16,0,.16):
-                f.box(center+dx,t+a,top+.062,bench,.145,.11,'wood')
-            for s in (-1,1):
-                f.box(center+dx+s*bench*.37,t,top+.025,.08,.51,.063,'frame')
-        if f.lod<2:
-            for x in _centers(width-.12,9):
-                f.box(center+x,t,top+.006,.012,run,.008,'frame')
-    # The last platform extends a few metres into the water.
-    f.box(center,(end+23.09)/2,(bottom+low)*.5,width,23.09-end,low-bottom,'stone')
-    f.box(center,(end+23.15)/2,low-.047,width+.19,23.15-end,.097,'paving')
-    for s in (-1,1):
-        x = center+s*12.965
-        for i in range(steps):
-            a = start+(i+.5)*run
-            top = high-i*rise+.242
-            f.box(x,a,(bottom+top)*.5,.424,run,top-bottom,'stone')
-        f.box(x,2.61,.19,.43,3.17,3.582,'stone')
-        f.box(x,20.74,-1.43,.43,4.53,1.26,'stone')
-        x = center+s*11.84
-        for i in range(0,steps+1,2):
-            a = start+i*run
-            z = high-i*rise
-            f.line((x,a,z-.14),(x,a,z+1.01),.034,'silver')
-        f.line((x,start,high+1.01),(x,end,low+1.01),.039,'silver')
-        f.line((x,start,high+.17),(x,end,low+.17),.033,'silver')
-        for a in (5.36,11.75,18.33):
-            z = high-(a-start)*rise/run+.384
-            f.box(center+s*12.707,a,z,.112,.58,.11,'light')
+    import yibin_waterfront
+    yibin_waterfront.build(f)
+    _doors(f,-18.,1.536,yibin_waterfront.HIGH,6.45,2.764,clear=True)
 
 
 def _residence_roof(b,w,d,h,seed):

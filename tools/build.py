@@ -106,15 +106,23 @@ report('Wings and sports',len(plan['buildings']),len(plan['sports']))
 # Off-scene linked prototype meshes. A copy of object data is never made per tree.
 storage=bpy.data.collections.new('_prototype_cache')
 cache={}
+cycle_seeds={}
+if not pidu and not web:
+    import yibin_cycles
+    cycle_seeds=yibin_cycles.fleet(plan['props'])
 def asset(kind,level,seed):
     key=(kind,level,seed)
     if key not in cache:
         b=kit.Kit(kind+'.L'+str(level)+'.'+str(seed),storage,level,uv=not web)
-        (botany if kind in botany.KINDS else props).build(b,kind,seed)
-        b.flush()
+        if not pidu and not web and kind in yibin_cycles.PAINT:
+            yibin_cycles.prototype(b,kind,seed)
+        else:
+            (botany if kind in botany.KINDS else props).build(b,kind,seed)
+            b.flush()
         cache[key]=b.objects
     return cache[key]
 for i,(kind,x,y,z,a,s,level,seed) in enumerate(plan['props']):
+    if i in cycle_seeds:seed=cycle_seeds[i]
     if not pidu and kind in botany.KINDS:
         if z>4 and kind in botany.TREES:continue
         if not web:seed=(i*5+seed)%7
