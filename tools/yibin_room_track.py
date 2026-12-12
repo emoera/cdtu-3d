@@ -1,18 +1,19 @@
-"""Review two independent five-second walks in the assembled Yibin model.
+"""Review three independent five-second walks in the assembled Yibin model.
 
     blender -b -t 2 --python-exit-code 1 -P tools/yibin_room_track.py -- \
         --check-only --out /tmp/rooms --save-copy /tmp/rooms/walks.blend
-    blender -b -P tools/yibin_room_track.py -- --view activity --metal \
+    blender -b -P tools/yibin_room_track.py -- --view library --metal \
         --width 1152 --samples 32 --start 49 --end 72 --out /tmp/rooms
 
 Each room gets a separate 120-frame scene at 24 fps, a track.json audit and
 optionally <view>/<view>-####.png. The default render covers the middle second.
 All 120 frames are checked even when rendering only part of the walk.
+Use --view both for the original activity and Tongbo pair.
 """
 import argparse
 import json
 import sys
-from math import atan2, degrees, hypot, pi, sin, tau
+from math import atan2, cos, degrees, hypot, pi, sin, tau
 from pathlib import Path
 
 import bpy
@@ -24,7 +25,7 @@ from yibin_inside import ROOT, camera_pose, configure
 
 FPS = 24
 FRAMES = 5 * FPS
-VIEWS = ('activity', 'tongbo')
+VIEWS = ('activity', 'tongbo', 'library')
 
 
 def walk(item, wing):
@@ -104,7 +105,7 @@ def install(source, item, args, folder):
 
 
 def nearby_meshes(scene, midpoint):
-    """Broad phase for both walks. The full standing volume fits inside 2.2 m."""
+    """Broad phase for each walk. The full standing volume fits inside 2.2 m."""
     graph = bpy.context.evaluated_depsgraph_get()
     for obj in scene.objects:
         if obj.type != 'MESH':
@@ -119,17 +120,18 @@ def nearby_meshes(scene, midpoint):
             yield obj
 
 
-def check(scene, wing, item):
-    """Probe the evaluated camera, floor, body space and two fixed depth planes."""
-    start, aim, _, level = camera_pose(item, False)
-    end = camera_pose(item, True)[0]
-    world = wing.matrix_world.copy()
-    inv = world.inverted()
-    centre = Vector(start).lerp(Vector(end), .5)
-    centre.z = level + .95
-    nearby = list(nearby_meshes(scene, world @ centre))
-    if wing not in nearby:
-        raise RuntimeError('No room geometry in the walking corridor')
+def landmarks(wing, item, start, aim, level):
+    if item['kind'] == 'library':
+        # Opposite sides of the 3F and 4F fascias remain in frame throughout
+        # the tilt from the entrance display to the skylight.
+        from yibin_atrium import PITCH, RADIUS, levels
+        floors = levels(item['size'][2])
+        # Aim into the faces, away from shared edges at the radial divisions.
+        a, b = 69.5 * PITCH, 25.5 * PITCH
+        r = RADIUS - .04
+        near = Vector((r*cos(a), r*sin(a), floors[2]-.55))
+        far = Vector((r*cos(b), r*sin(b), floors[3]-.55))
+        return (near, far), ('lib_honey', 'lib_honey')
     # Track a bottle and a distant surface (board or stair rail). Their
     # relative screen motion tests depth as well as the camera projection.
     if item['kind'] == 'tongbo':
@@ -147,7 +149,26 @@ def check(scene, wing, item):
     hit, far, _, _ = wing.ray_cast(start, Vector(aim) - Vector(start))
     if not hit:
         raise ValueError('Missing first-view landmark')
+    return (bottle, far), surfaces
+
+
+def check(scene, wing, item):
+    """Probe the evaluated camera, floor, body space and two fixed depth planes."""
+    start, aim, _, level = camera_pose(item, False)
+    end = camera_pose(item, True)[0]
+    world = wing.matrix_world.copy()
+    inv = world.inverted()
+    centre = Vector(start).lerp(Vector(end), .5)
+    centre.z = level + .95
+    nearby = list(nearby_meshes(scene, world @ centre))
+    if wing not in nearby:
+        raise RuntimeError('No room geometry in the walking corridor')
+    targets, surfaces = landmarks(wing, item, start, aim, level)
+    atrium = item['kind'] == 'library'
     cam = scene.camera
+    # Enclose the entire near plane, including the corners of the 16 mm view.
+    near_radius = cam.data.clip_start * max(
+        v.length / abs(v.z) for v in cam.data.view_frame(scene=scene))
     records = []
     steps, turns = [], []
     previous = previous_direction = None
@@ -169,7 +190,15 @@ def check(scene, wing, item):
         # the granite. A vertical stack of overlapping spheres protects the
         # camera and body, including the back of the operator in the aisle.
         for dx, dy in ((0., 0.), (.18, 0.), (-.18, 0.), (0., .18), (0., -.18)):
-            hit, floor, _, _ = wing.ray_cast(pos + Vector((dx, dy, 0)), (0, 0, -1), distance=1.7)
+            hit, floor, _, face = wing.ray_cast(pos + Vector((dx, dy, 0)), (0, 0, -1), distance=1.7)
+            if atrium and hit:
+                # Only the 4 mm tile joints expose the stone 20 mm below.
+                mat = wing.data.materials[wing.data.polygons[face].material_index].name
+                if (mat == 'yb_sand' and abs(floor.z - (level - .02)) < .001
+                        and min(abs(v - round(v/.8)*.8) for v in floor.xy) < .0021):
+                    continue
+                if mat not in ('lib_grey', 'lib_white'):
+                    raise ValueError(f'{where}: unexpected floor {mat}')
             if not hit or abs(floor.z - level) > .009:
                 raise ValueError(f'{where}: no standing surface at {dx}, {dy}')
         clearance = 10.
@@ -183,27 +212,39 @@ def check(scene, wing, item):
             ok, point, _, _ = obj.closest_point_on_mesh(inverse @ eye)
             if ok:
                 clearance = min(clearance, (obj.matrix_world @ point - eye).length)
+        if clearance <= near_radius:
+            raise ValueError(f'{where}: obstructed near clip plane')
         uv = []
-        for target, material in zip((bottle, far), surfaces):
+        for target, material in zip(targets, surfaces):
             hit, point, _, face = wing.ray_cast(pos, target - pos)
             if (not hit or (point - target).length > .05
                     or wing.data.materials[wing.data.polygons[face].material_index].name != material):
                 raise ValueError(f'{where}: obscured {material}')
             x, y, depth = world_to_camera_view(scene, cam, world @ target)
-            if depth <= 0 or not (.03 < x < .97 and .03 < y < .97):
+            if not (cam.data.clip_start < depth < cam.data.clip_end
+                    and .03 < x < .97 and .03 < y < .97):
                 raise ValueError(f'{where}: {material} out of frame')
             uv.append((x, y))
         records.append({'frame': frame, 'eye_m': tuple(eye), 'clearance_m': clearance,
                         'near_uv': uv[0], 'far_uv': uv[1]})
     parallax = abs((records[-1]['near_uv'][0] - records[-1]['far_uv'][0])
                    - (records[0]['near_uv'][0] - records[0]['far_uv'][0]))
-    if min(steps) < .3 or max(steps) > .75 or max(turns) > 12 or parallax < .03:
+    # The atrium tilt covers 69 degrees in five seconds. Check the final
+    # optical axis reaches real glazing through every gallery opening.
+    if atrium:
+        hit, point, _, face = wing.ray_cast(pos, inv.to_3x3() @ direction)
+        if (not hit or point.z <= item['size'][2]
+                or wing.data.materials[wing.data.polygons[face].material_index].name != 'yb_glasscap'):
+            raise ValueError('Library skylight missing from the final view')
+    turn_limit = 16 if atrium else 12
+    if min(steps) < .3 or max(steps) > .75 or max(turns) > turn_limit or parallax < .03:
         raise ValueError((item['name'], min(steps), max(steps), max(turns), parallax))
     scene.frame_set(1)
     return {
         'room': item['name'], 'fps': FPS, 'frames': FRAMES, 'distance_m': sum(steps) / FPS,
         'max_speed_m_s': max(steps), 'max_turn_deg_s': max(turns),
         'min_eye_clearance_m': min(r['clearance_m'] for r in records),
+        'near_plane_radius_m': near_radius,
         'relative_shift_width': parallax, 'surfaces': surfaces, 'samples': records,
     }
 
@@ -216,7 +257,8 @@ def main(args):
         raise ValueError('Expected the packed eight-shot Yibin campus')
     plan = json.loads((ROOT / 'data/yibin/site.json').read_text(encoding='utf-8'))
     scenes = []
-    for view in (VIEWS if args.view == 'both' else (args.view,)):
+    views = {'all': VIEWS, 'both': ('activity', 'tongbo')}.get(args.view, (args.view,))
+    for view in views:
         item = next(b for b in plan['buildings'] if b['kind'] == view)
         folder = args.out.resolve() / view
         folder.mkdir(parents=True, exist_ok=True)
@@ -238,9 +280,9 @@ def main(args):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--assembled', type=Path, default=ROOT/'build/detail15/CDTU-Yibin.blend')
+    parser.add_argument('--assembled', type=Path, default=ROOT/'build/detail17/CDTU-Yibin.blend')
     parser.add_argument('--out', type=Path, default=ROOT/'build/room-track')
-    parser.add_argument('--view', choices=(*VIEWS, 'both'), default='both')
+    parser.add_argument('--view', choices=(*VIEWS, 'both', 'all'), default='all')
     parser.add_argument('--width', type=int, default=1024)
     parser.add_argument('--samples', type=int, default=24)
     parser.add_argument('--threads', type=int, default=2)

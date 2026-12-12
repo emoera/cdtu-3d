@@ -145,7 +145,7 @@ def sheltered_surfaces(sc):
         mask.name=name
         mask.type='VALUE'
     for m in bpy.data.materials:
-        if not m.name.startswith('room_') or m.name.startswith('room_lobby_pane'):
+        if not m.name.startswith(('room_', 'lib_')) or m.name.startswith('room_lobby_pane'):
             continue
         nt=m.node_tree
         if not nt or any(n.bl_idname=='ShaderNodeOutputAOV' and n.aov_name==name for n in nt.nodes):

@@ -5,7 +5,7 @@ The 2024 entrance video shows the lower stair and the storey index. The
 the outer aisle is a layout assumption. See docs/yibin/atrium.md.
 """
 from itertools import pairwise
-from math import ceil, cos, sin, tau
+from math import ceil, cos, pi, sin, tau
 from random import Random
 
 GROUND = .21
@@ -102,28 +102,93 @@ def skylight(b,w,d,h):
             if j:
                 pane.insert(1,point(i+1,j))
             b.face(pane,glass)
-            if b.lod<2:
-                if j or i%4==0:
-                    b.rod(point(i,j),point(i,j+1),.067,'silver',6)
-                if j:
-                    b.rod(point(i,j),point(i+1,j),.051,'steel',6)
         if b.lod==2 and i%2==0:
             b.rod(point(i,0),point(i,3),.065,'silver',4)
             b.rod(point(i,3),point(i,5),.065,'silver',4)
+    crown = h+.15+rise
+    b.cylinder((0,0,crown+.01),.36,.15,'silver',12)
+    if b.lod==2:
+        return
+    from yibin_landmarks import _ramp
+    # The ten primary rafters carry through the inner ring to the boss.
+    # The minor bars terminate at the first ring. Keep the glass on a single
+    # optical interface and model thickness at the edges and clamps.
+    b.cylinder((0,0,crown-.173),.302,.219,'yb_fins',n=20)
+    b.cylinder((0,0,crown-.29),.353,.044,'silver',n=20)
+    _ring(b,r-.211,r-.19,h-1.08,h+.03,'yb_ivory',n)
+    for j in range(1,5):
+        radius = r*j/5
+        z = point(0,j)[2]
+        _ring(b,radius-.044,radius+.044,z-.173,z+.019,'yb_fins',n)
+        _ring(b,radius-.056,radius+.056,z-.199,z-.173,'silver',n)
+    for i in range(n):
+        a = tau*i/n
+        major = i%4==0
+        width,depth = (.097,.268) if major else (.061,.153)
+        for j in range(0 if major else 1,5):
+            # Miter to the horizontal rings and stop behind the central boss.
+            inner,outer = r*j/5,r*(j+1)/5
+            low,high = point(i,j)[2],point(i,j+1)[2]
+            def offset(t,lo=low,hi=high,start=inner,angle=a):
+                return _polar(angle,t,lo+(hi-lo)*(t-start)*5/r+.018)
+            left = offset(inner+.045 if j else .294)
+            right = offset(outer-.045 if j<4 else r-.19)
+            _ramp(b,(*left[:2],left[2]-.026),(*right[:2],right[2]-.026),
+                  width,depth-.026,'yb_fins')
+            _ramp(b,left,right,width+.028,.026,'silver')
+            if j:
+                # A splice plate below the joint meets the ring and rafter web.
+                z = low-(.267 if major else .195)
+                b.box(_polar(a,inner,z),(.278,.194,.025),'steel',a)
+                if major and not b.lod:
+                    for dr in (-.092,.092):
+                        b.cylinder(_polar(a,inner+dr,z-.018),.018,.023,'silver',n=6)
         if i%2==0:
-            a = tau*i/n
-            b.box(_polar(a,r-.186,h-.39),(.063,.72,.237),'yb_frame',a)
-    b.cylinder((0,0,h+.16+rise),.36,.15,'silver',12)
+            # Paired bearing plates on the open drum and recessed dark vents.
+            b.box(_polar(a,r-.239,h-.111),(.071,.306,.461),'silver',a)
+            b.box(_polar(a,r-.32,h-.137),(.184,.258,.047),'steel',a)
+            b.box(_polar(a,r-.227,h-.544),(.035,.689,.168),'yb_frame',a)
+            for dz in (-.045,.025):
+                b.box(_polar(a,r-.255,h-.544+dz),(.039,.647,.016),'yb_fins',a)
+
+
+def _veneer(m, grain):
+    """Clear coat on curved honey panels and the wood display beside the stairs."""
+    from lookdev import Graph
+    from yibin_rooms import _scan
+    p = m.node_tree.nodes.get('Principled BSDF')
+    if not p or p.inputs['Base Color'].is_linked:
+        return
+    g = Graph(m.node_tree)
+    pos = g.node('TexCoord',-1590,410,'弧面木饰板').outputs['Object']
+    stock = g.vec('MULTIPLY',pos,(1.78,1.78,1.12),-1360,410)
+    oak = _scan(g,'white_oak_veneer_diff_1k.jpg',stock,510,box=True)
+    if oak is None:
+        fiber = g.vec('MULTIPLY',stock,(16.,16.,.48),-1150,230)
+        oak = g.noise(fiber,7.2,2.5,-930,330,'细木纹')
+    variation = g.remap(oak,.12,.41,.64,1.28,-695,480)
+    tone = g.mix(m.diffuse_color,variation,grain,-461,478,'MULTIPLY')
+    # A rag leaves broader marks than the grain in the underlying veneer.
+    polish = g.noise(stock,3.85,3.3,-1030,104,'清漆抛光')
+    contact = g.node('AmbientOcclusion',-950,-198,'包边和凹槽积尘')
+    contact.samples = 3
+    contact.inputs['Distance'].default_value = .105
+    g.set(p.inputs['Base Color'],g.mix(tone,contact.outputs['AO'],.48,-206,428,'MULTIPLY'))
+    g.set(p.inputs['Normal'],g.bump(oak,.21,.00022,-404,-62))
+    g.set(p.inputs['Roughness'],g.remap(polish,.24,.77,.284,.461,-620,137))
+    g.set(p.inputs['Coat Weight'],.21)
+    g.set(p.inputs['Coat Roughness'],.25)
 
 
 def _palette(b):
-    emission = {'lib_halo':.61,'lib_line':2.75,'lib_cove':.64}
+    emission = {'lib_halo':.32,'lib_line':2.75,'lib_cove':.64}
     for name,colour,rough in (
         ('lib_honey','#edbd70',.46), ('lib_maple','#c8935e',.43),
         ('lib_ash','#dcb78d',.42), ('lib_pearl','#f4efdf',.29),
         ('lib_fabric','#414f55',.8), ('lib_blue','#103779',.4),
         ('lib_halo','#fff6e8',.37), ('lib_line','#fff4d9',.28),
         ('lib_cove','#ffd7ab',.38), ('lib_bronze','#997046',.29),
+        ('lib_beech','#cbad87',.36), ('lib_inlay','#ad865e',.35),
     ):
         m = b.define(name,colour,rough)
         if name in emission:
@@ -143,6 +208,8 @@ def _palette(b):
     if b.lod<2:
         from yibin_lobby import _glazing
         _glazing(b,'room_lobby_door_library',GROUND)
+        for mat,amount in (('lib_honey',.28),('lib_beech',.51),('lib_inlay',.65)):
+            _veneer(b.mat(mat),amount)
 
 
 def _hall(b,w,d,floors,roof):
@@ -208,6 +275,15 @@ def _gallery(b,level,z):
         _ring(b,RADIUS-.04,RADIUS+.11,z-.755,z-.003,'lib_honey',n,
               (gap[1],gap[0]+n))
     if b.lod<2:
+        # Cut panel joints stop short of the lighter top return. Set them
+        # between the upright shoes of the handrail and off the landing.
+        _ring(b,RADIUS-.047,RADIUS+.116,z+.98,z+1.001,'lib_beech',n,gap)
+        _ring(b,RADIUS-.045,RADIUS-.035,z-.754,z-.72,'lib_inlay',n,gap)
+        for k in range(2,160,4):
+            if gap and EXIT[0]<k<EXIT[1]:
+                continue
+            a = k*PITCH
+            b.box(_polar(a,RADIUS-.044,z+.125),(.01,.005,1.69),'lib_beech',a)
         _ring(b,RADIUS+.004,RADIUS+.068,z+1.06,z+1.12,'silver',n,gap)
         # The upward view has a narrow reveal beneath the warm panels.
         _ring(b,RADIUS+.128,RADIUS+.206,z-.898,z-.89,'lib_cove',n)
@@ -253,20 +329,51 @@ def _stair(b,z0,z1):
         b.face([_polar(a,outer,z-.27),_polar(c,outer,h-.27),
                 _polar(c,r,h-.27),_polar(a,r,z-.27)],'yb_marble')
         if b.lod<2 and up:
-            b.rod(_polar(a,r+.12,h),_polar(a,t-.12,h),.013,'silver',5)
+            # Stone nosing, two fine antislip grooves and a recessed riser joint.
+            for offset in (.026,.042):
+                b.box(_polar(a-offset/9,(r+t)/2,h+.001), (t-r-.26,.007,.003),'yb_edge',a)
+            b.box(_polar(a,(r+t)/2,h-.021),(t-r-.236,.026,.04),'lib_step',a)
+            b.box(_polar(a,(r+t)/2,h-.046),(t-r-.236,.009,.009),'yb_fins',a)
     # The upper landing exits sideways. Continue the inner cheek around the
     # head of the stair while leaving the outer side open to the gallery.
     for edge,route in ((r,path),(t-.12,path[:39])):
-        _sweep(b,[(_polar(a,edge,z-.28),_polar(a,edge+.12,z-.28),
-                   _polar(a,edge+.12,z+1.),_polar(a,edge,z+1.))
+        # Mitred solid panel returns. Keep the inner face of the two
+        # cheeks at the original walking width even at the landings.
+        profile = ((0.,-.28),(.12,-.28),(.12,1.),(0.,1.))
+        if b.lod<2:
+            profile = ((.01,-.28),(.11,-.28),(.12,-.27),(.12,.989),
+                       (.109,1.),(.011,1.),(0.,.989),(0.,-.27))
+        _sweep(b,[[_polar(a,edge+u,z+h) for u,h in profile]
                   for a,z in reversed(route)],'lib_honey',False)
         if b.lod<2:
+            _sweep(b,[[_polar(a,edge+u,z+h) for u,h in (
+                (0.,1.),(.12,1.),(.12,1.015),(.111,1.024),(.009,1.024),(0.,1.015))]
+                for a,z in reversed(route)],'lib_beech',False)
             radius = edge+.185 if edge==r else edge-.065
             for i,((a,z),(c,h)) in enumerate(pairwise(route)):
-                b.rod(_polar(a,radius,z+.884),_polar(c,radius,h+.884),.044,'yb_brown',7)
+                b.rod(_polar(a,radius,z+.884),_polar(c,radius,h+.884),.037,'yb_brown',9)
                 if i%4==0:
-                    b.rod(_polar(a,radius,z+.884),_polar(a,edge+.06,z+.85),.017,'steel',5)
-    b.box(_polar(lo*PITCH,(r+RADIUS)/2,z1+.36),(RADIUS-r,.125,1.28),'lib_honey',lo*PITCH)
+                    anchor = _polar(a,radius,z+.802)
+                    b.rod(_polar(a,radius,z+.86),anchor,.014,'steel',7)
+                    b.rod(anchor,_polar(a,edge+.06,z+.802),.014,'steel',7)
+                if i and (i%3==0 or i in (10,14,28,38)):
+                    b.box(_polar(a,edge+.06,z+.35),(.124,.004,1.258),'lib_beech',a)
+            for a,z in (route[0],route[-1]):
+                b.rod(_polar(a,radius,z+.884),_polar(a,edge+.06,z+.884),.037,'yb_brown',9)
+    angle = lo*PITCH
+    if b.lod==2:
+        b.box(_polar(angle,(r+RADIUS)/2,z1+.36),(RADIUS-r,.125,1.28),'lib_honey',angle)
+    else:
+        # The underside deepens into the ring beam across the stair head.
+        # Keep the outer side of this landing open.
+        def joint(radius,v,z):
+            x,y,h = _polar(angle,radius,z1+z)
+            return x-v*sin(angle),y+v*cos(angle),h
+        sections = [[joint(u,v,h) for u,h in (
+            (r,-.28),(RADIUS,-.75),(RADIUS,.98),(r,1.))]
+            for v in (-.12,0.)]
+        _sweep(b,sections,'lib_honey',False)
+        b.rod(joint(r+.19,.065,.884),joint(RADIUS-.04,.065,.884),.037,'yb_brown',9)
 
 
 def _returns(b,floors,roof):
@@ -355,25 +462,71 @@ def _directory(b,labels):
             labels.append((row,x+.043,y-.055,z+.029*(len(rows)-1-2*j),.045,'yb_rubber'))
 
 
-def _cogs(b,labels):
-    # The four individually mounted, backlit cogwheels face the entrance.
+def _raised(b,x,y,z,path,depth,mat,bevel=0.):
+    """Counterclockwise XZ perimeter with a small routed bevel on the front."""
+    n = len(path)
+    layers = [(0.,1.)] if b.lod==2 or not bevel else [(0.,1.-bevel),(bevel,1.)]
+    layers.append((depth,1.))
+    verts = [(x+u*s,y+v,z+h*s) for v,s in layers for u,h in path]
+    faces = [tuple(range(n)),tuple(reversed(range(len(verts)-n,len(verts))))]
+    for row in range(len(layers)-1):
+        for i in range(n):
+            a,c = row*n+i,row*n+(i+1)%n
+            faces.append((a,a+n,c+n,c))
+    b.mesh(verts,faces,mat)
+
+
+def _initial(b,x,y,z,letter):
+    # Y30, 00:21 shows the dark C cut into a pale disk. The T follows
+    # the upper arc of the bezel. The smaller centre is the backlit area.
+    def arc(r,start,stop,count,u=0.,h=0.):
+        n = count if b.lod<2 else count//2
+        return [(u+r*cos(start+(stop-start)*j/n),h+r*sin(start+(stop-start)*j/n))
+                for j in range(n+1)]
+    def inlay(path):
+        _raised(b,x,y-.269,z,path,.019,'lib_inlay',.005)
+    if letter=='C':
+        inlay(arc(.381,.63,tau-.63,44)+arc(.234,tau-.63,.63,36))
+    elif letter=='D':
+        inlay([(-.228,-.298),(-.084,-.298),(-.084,.298),(-.228,.298)])
+        inlay([(-.084,-.298)]+arc(.298,-pi/2,pi/2,28,.046)+[(-.084,.298),
+              (-.084,.171)]+arc(.171,pi/2,-pi/2,24,.046)+[(-.084,-.171)])
+    elif letter=='T':
+        inlay(arc(.393,.717,pi-.717,20)+[(-.068,.258),(-.068,-.38),
+              (.068,-.38),(.068,.258)])
+    else:
+        inlay(arc(.29,pi,tau,28,h=-.061)+[(.29,.26),(.149,.26)]+
+              arc(.149,tau,pi,20,h=-.061)+[(-.149,.26),(-.29,.26)])
+
+
+def _cogs(b):
+    """Freestanding CDTU light boxes on individual low plinths."""
     for j,letter in enumerate('CDTU'):
         x,y,z = (j-1.5)*1.55+.82,1.24,GROUND+.69
         teeth = []
         for i in range(12):
-            for offset,r in ((-.38,.48),(-.21,.60),(.21,.60),(.38,.48)):
-                a = (i+offset)*tau/12
-                teeth.append((x+cos(a)*r,z+sin(a)*r))
-        n = len(teeth)
-        verts = [(u,y+v,h) for v in (-.226,.226) for u,h in teeth]
-        faces = [tuple(range(n)),tuple(reversed(range(n,n*2)))]
-        faces.extend((i,i+n,(i+1)%n+n,(i+1)%n) for i in range(n))
-        b.mesh(verts,faces,'lib_ash')
-        n = 40 if b.lod<2 else 20
-        b.rod((x,y-.238,z),(x,y-.226,z),.433,'lib_bronze',n)
-        b.rod((x,y-.249,z),(x,y-.238,z),.408,'lib_pearl',n)
-        b.box((x,y,GROUND+.057),(1.09,.61,.114),'lib_maple')
-        labels.append((letter,x,y-.253,z,.69,'lib_halo'))
+            offsets = ((-.38,.48),(-.21,.60),(.21,.60),(.38,.48)) if b.lod==2 else (
+                (-.43,.481),(-.28,.485),(-.219,.593),(-.185,.6),
+                (.185,.6),(.219,.593),(.28,.485),(.43,.481))
+            for offset,r in offsets:
+                a = (i+offset+.5)*tau/12
+                teeth.append((cos(a)*r,sin(a)*r))
+        _raised(b,x,y-.226,z,teeth,.452,'lib_beech',.008)
+        n = 64 if b.lod<2 else 24
+        b.rod((x,y-.241,z),(x,y-.226,z),.432,'lib_bronze',n)
+        b.rod((x,y-.25,z),(x,y-.241,z),.406,'lib_halo',n)
+        _initial(b,x,y,z,letter)
+        if b.lod==2:
+            b.box((x,y,GROUND+.057),(1.09,.61,.114),'lib_maple')
+            continue
+        b.box((x,y,GROUND+.017),(1.036,.559,.034),'yb_stacks')
+        b.box((x,y,GROUND+.049),(1.09,.61,.03),'lib_beech')
+        for s in (-1,1):
+            u = x+s*.156
+            b.box((u,y,GROUND+.082),(.135,.399,.036),'lib_inlay')
+            b.box((u,y,GROUND+.103),(.106,.364,.014),'yb_rubber')
+            for t in (-1,1):
+                b.cylinder((u,y+t*.217,GROUND+.066),.012,.004,'steel',8)
 
 
 def _plants(b):
@@ -396,6 +549,102 @@ def _plants(b):
                        rng.choice(('yb_hardy','yb_olive','yb_hedge')))
 
 
+def _reception(b,labels):
+    """Low white service desk, sightline into the room behind and partly open doors."""
+    z = GROUND
+    # Retain the two aisles on either side of the counter. The central
+    # return has a glazed opening rather than an opaque, painted sign.
+    wall = ((-WALL,-5.2,z,4.25),(5.2,WALL,z,4.25),
+            (-3.45,-2.26,z,4.25),(2.26,3.45,z,4.25),
+            (-2.26,2.26,z,1.49),(-2.26,2.26,3.02,4.25))
+    rng = Random(585)
+    for a,c,base,top in wall:
+        _block(b,a,c,13.85,14.12,base,top,'yb_shadow')
+        if b.lod<2:
+            count = max(1,round((c-a)/1.42))
+            for i in range(count):
+                x = a+(i+.5)*(c-a)/count
+                for j in range(5):
+                    low,high = max(base,z+j*.808),min(top,z+(j+1)*.808)
+                    if high>low+.01:
+                        b.box((x,13.826,(low+high)/2),((c-a)/count-.006,.048,high-low-.005),
+                              rng.choice(('lib_taupe','lib_taupe','lib_fawn')))
+    b.face([(-2.26,14.,1.49),(2.26,14.,1.49),(2.26,14.,3.02),(-2.26,14.,3.02)],
+           'glass_room0_library' if b.lod==2 else 'room_lobby_door_library')
+    for x in (-2.25,-1.14,1.14,2.25):
+        b.box((x,13.951,2.255),(.047,.103,1.53),'silver')
+    for h in (1.493,3.013):
+        b.box((0,13.948,h),(4.53,.137,.047),'silver')
+    for s in (-1,1):
+        x = s*4.325
+        b.box((x,13.98,3.682),(1.75,.26,1.136),'lib_taupe')
+        b.box((x+s*.43,13.963,z+1.444),(.847,.074,2.888),'lib_inlay')
+        if b.lod<2:
+            for side in (-1,1):
+                b.box((x+side*.838,13.964,1.657),(.076,.345,2.898),'yb_stacks')
+            b.box((x,13.96,3.075),(1.74,.339,.078),'yb_stacks')
+            b.box((x+s*.09,13.868,z+1.029),(.031,.163,.304),'silver')
+            b.box((s*12.49,13.779,z+.062),(14.58,.045,.124),'yb_edge')
+    _block(b,-2.94,2.94,11.69,12.33,z,z+.136,'yb_edge')
+    _block(b,-3.,3.,11.66,12.36,z+.136,z+1.08,'yb_marble')
+    _block(b,-3.07,3.07,11.58,12.42,z+1.08,z+1.15,'lib_pearl')
+    # Separate a small desktop identifier from the borrowed-light window.
+    b.box((1.52,11.852,z+1.242),(.48,.05,.184),'lib_blue')
+    labels.append(('咨询处',1.52,11.824,z+1.242,.088,'white'))
+    b.box((-1.85,12.13,z+1.24),(.078,.114,.179),'steel')
+    b.box((-1.85,12.11,z+1.477),(.549,.054,.342),'yb_rubber',-.22)
+    if b.lod==2:
+        return
+    b.box((-1.85,12.115,z+1.166),(.304,.218,.032),'yb_frame')
+    b.box((-1.85,12.144,z+1.477),(.524,.008,.319),'yb_screen',-.22)
+    _block(b,-2.997,2.997,11.642,11.66,z+1.029,z+1.05,'yb_fins')
+    for x in (-1.79,-.59,.59,1.79):
+        b.box((x,11.658,z+.583),(.005,.005,.891),'yb_edge')
+    for i in range(3):
+        b.box((-.85+.019*i,12.08,z+1.156+.013*i),(.19,.278,.012),
+              ('yb_book3','white','yb_pale')[i],.131-i*.06)
+    # Leaves and slim frames of the cupboards visible through the return.
+    for x in (-3.11,3.11):
+        b.box((x,16.04,z+1.122),(1.27,.461,2.244),'lib_beech')
+        b.box((x,15.799,z+1.122),(.013,.029,2.239),'yb_stacks')
+        b.box((x,15.75,z+1.116),(.177,.091,.027),'steel')
+
+
+def _display_rail(b):
+    """The two long photograph rails and their wood trestles in Y30, 00:11."""
+    from lookdev import Graph
+    # Small print emulation uses the sky, tree and roof tones of the panels.
+    # No source frame or third-party imagery is embedded in the geometry.
+    m = b.define('lib_print','#686f76',.27)
+    bsdf = m.node_tree.nodes.get('Principled BSDF')
+    if not bsdf.inputs['Base Color'].is_linked:
+        g = Graph(m.node_tree)
+        xyz = g.node('TexCoord',-1780,293,'展板局部坐标').outputs['Object']
+        z = g.node('SeparateXYZ',-1550,631)
+        g.set(z.inputs[0],xyz)
+        shaped = g.vec('MULTIPLY',xyz,(.93,1.,2.36),-1520,120)
+        grain = g.noise(shaped,13.2,3.5,-1170,4,'远景明暗')
+        silhouette = g.noise(xyz,5.4,2.6,-1170,320,'天际线')
+        sky = g.remap(g.op('ADD',z.outputs['Z'],silhouette,-940,511),2.56,2.58,0.,1.,-692,510)
+        field = g.mix((.021,.042,.034,1.),(.41,.427,.402,1.),
+                      g.remap(grain,.33,.71,.0,1.,-904,-42),-645,40)
+        tone = g.mix(field,(.178,.289,.409,1.),sky,-401,311)
+        g.set(bsdf.inputs['Base Color'],tone)
+        g.set(bsdf.inputs['Coat Weight'],.23)
+    for s in (-1,1):
+        x = 10.11*s
+        b.box((x,13.46,2.245),(7.48,.049,.035),'yb_edge')
+        for j in range(8):
+            u = x+(j-3.5)*.914
+            b.box((u,13.439,1.963),(.898,.042,.554),'yb_frame')
+            b.box((u,13.414,1.969),(.868,.01,.495),'lib_print')
+        for u in (x-3.71,x+3.71):
+            b.box((u,13.47,1.299),(.051,.076,2.178),'lib_maple')
+            for sign in (-1,1):
+                b.rod((u+sign*.184,13.47,GROUND+.02),(u,13.47,.98),.031,'lib_inlay',6)
+            b.box((u,13.47,GROUND+.026),(.442,.223,.052),'yb_stacks')
+
+
 def _entrance(b,labels):
     z = GROUND
     for x in (.72,2.24,3.76,5.28):
@@ -409,28 +658,7 @@ def _entrance(b,labels):
             for sign in (-1,1):
                 b.rod((x+sign*.061,-18.245,z+.971),(x,-18.18,z+.971),.012,'yb_diode',5)
             b.box((x,-18.425,z+.79),(.177,.023,.067),'yb_diode')
-    # Counter and returns. Access from both sides leads to the rear windows.
-    for a,c in ((-WALL,-5.2),(-3.45,3.45),(5.2,WALL)):
-        _block(b,a,c,13.85,14.12,z,4.25,'yb_shadow')
-        if b.lod<2:
-            n = round((c-a)/1.42)
-            for i in range(n):
-                x = a+(i+.5)*(c-a)/n
-                for j in range(5):
-                    b.box((x,13.826,z+.403+j*.807),((c-a)/n-.007,.048,.801),
-                          ('lib_taupe','lib_taupe','lib_fawn')[(i+j*7)%3])
-    for x in (-4.325,4.325):
-        b.box((x,13.98,3.72),(1.75,.26,1.21),'yb_strata')
-        b.box((x+.67,13.96,1.65),(.41,.31,2.89),'lib_maple')
-    _block(b,-3.,3.,11.66,12.36,z,z+1.08,'yb_marble')
-    _block(b,-3.07,3.07,11.58,12.42,z+1.08,z+1.15,'lib_pearl')
-    _block(b,-2.9,2.9,13.68,13.80,z+1.32,z+2.89,'yb_edge')
-    _block(b,-2.84,2.84,13.655,13.68,z+1.38,z+2.83,'yb_fins')
-    labels.append(('咨询处',0,13.647,z+2.07,.36,'lib_pearl'))
-    _block(b,-3.,3.,11.64,11.66,z+.03,z+.16,'yb_edge')
-    for x in (-2.,2.):
-        b.box((x,12.,z+1.23),(.107,.136,.21),'steel')
-        b.box((x,12.,z+1.44),(.546,.067,.33),'yb_frame')
+    _reception(b,labels)
     # Self-service terminals with a recessed scanning shelf and card reader.
     for x in (10.43,11.53,12.63):
         b.box((x,-14.72,z+.432),(.84,.658,.864),'lib_pearl')
@@ -446,14 +674,7 @@ def _entrance(b,labels):
                 x,h = -8.54-.56*i,z+.29+.515*j
                 b.box((x,-14.631,h),(.548,.495,.503),'lib_ash')
                 b.box((x+.199,-14.891,h),(.078,.03,.16),'yb_rubber')
-        for sign in (-1,1):
-            x = 10.11*sign
-            b.box((x,13.48,1.97),(7.52,.092,.69),'yb_frame')
-            for i in range(8):
-                b.box((x+(i-3.5)*.92,13.41,1.97),(.86,.061,.58),
-                      ('yb_book3','yb_wall','yb_pale','yb_book2')[i%4])
-            for u in (-3.71,3.71):
-                b.box((x+u,13.47,1.02),(.041,.117,1.627),'lib_maple')
+        _display_rail(b)
 
 
 def _lounge(b):
@@ -499,30 +720,24 @@ def _exhibition(b,z,ceiling):
             # Conceal the source behind a downstand, just in front of the books.
             _ring(b,12.89,13.21,ceiling-.026,ceiling,'lib_line',72,gap)
             _ring(b,12.81,12.89,ceiling-.227,ceiling,'yb_ivory',72,gap)
-        for j in range(9 if b.lod<2 else 5):
-            lo = z+.049+j*(.424 if b.lod<2 else .848)
+        for j in range(9):
+            lo = z+.049+j*.424
             _ring(b,13.31,13.7,lo,lo+.031,'lib_maple',72,gap)
         for i in range(first,last+1):
             a = tau*i/72
             b.box(_polar(a,13.5,z+1.746),(.40,.044,3.49),'lib_maple',a)
-            if i==last or b.lod==2:
+            if i==last:
                 continue
+            count=2 if b.lod==2 else 3
             for j in range(8):
-                for k in range(3):
+                for k in range(count):
                     if rng.random()<.14:
                         continue
-                    angle = a+tau/72*(k+rng.uniform(.38,.62))/3
+                    angle = a+tau/72*(k+rng.uniform(.38,.62))/count
                     height = rng.uniform(.222,.317)
-                    mat = rng.choice(('lib_pearl','lib_pearl','white','yb_book1','yb_book3','yb_pale'))
+                    from yibin_books import display
                     width = rng.uniform(.163,.224)
-                    base = z+.08+j*.424
-                    b.box(_polar(angle,13.413,base+height/2),(.064,width,height),mat,angle)
-                    if b.lod==0:
-                        # The lower print band and page block distinguish book
-                        # fronts, spines and the cut edges from a distance.
-                        ink = 'lib_pearl' if mat in ('yb_book1','yb_book3') else 'yb_book3'
-                        b.box(_polar(angle,13.379,base+height*.76),(.004,width*.72,.021),ink,angle)
-                        b.box(_polar(angle,13.413,base+height),(.056,width-.012,.003),'white',angle)
+                    display(b,angle,z+.08+j*.424,i*24+j*3+k,width,height)
     b.box((0,13.51,z+1.765),(2.37,.312,3.53),'yb_marble')
     b.box((0,13.336,z+1.236),(1.31,.063,2.472),'lib_maple')
     b.box((.51,13.266,z+1.128),(.167,.134,.056),'silver')
@@ -561,9 +776,8 @@ def _stacks(b,floors,roof,labels):
             for j in range(7):
                 b.box((x,y,z+.07+j*.38),(5.32,.579,.053),'steel')
                 if j<6:
-                    for k in range(5):
-                        b.box((x+(k-2)*1.03,y,z+.226+j*.38),(.968,.416,.256),
-                              ('yb_wall','yb_book1','yb_pale','yb_book3','lib_pearl')[(k+j*i)%5])
+                    from yibin_books import row
+                    row(b,x,y,z+.0965+j*.38,i*1100+int(y)*7+j)
 
 
 def build(b,w,d,h):
@@ -578,7 +792,7 @@ def build(b,w,d,h):
     _returns(b,floors,roof)
     labels = []
     _directory(b,labels)
-    _cogs(b,labels)
+    _cogs(b)
     _entrance(b,labels)
     _lounge(b)
     _exhibition(b,floors[1],floors[2]-.89)
