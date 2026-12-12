@@ -1,0 +1,80 @@
+"""Optional Playwright smoke test for a served CDTU Pages build. Read-only."""
+import argparse
+from urllib.parse import urljoin, urlsplit
+from pathlib import Path
+
+def main():
+    from playwright.sync_api import sync_playwright
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('site',help='Site root including the trailing slash')
+    p.add_argument('--browser',help='Optional chromium executable')
+    p.add_argument('--touch',action='store_true')
+    p.add_argument('--swiftshader',action='store_true',help='Use the Chromium software WebGL backend in CI')
+    p.add_argument('--captures',type=Path)
+    a=p.parse_args()
+    if not a.site.endswith('/') or urlsplit(a.site).scheme not in ('http','https'):
+        p.error('Supply the full http(s) address and trailing slash')
+    if a.captures:
+        a.captures.mkdir(parents=True,exist_ok=True)
+    with sync_playwright() as pw:
+        flags=['--enable-unsafe-swiftshader','--use-angle=swiftshader','--ignore-gpu-blocklist'] if a.swiftshader else []
+        browser=pw.chromium.launch(executable_path=a.browser,headless=True,args=flags)
+        size={'width':390,'height':754} if a.touch else {'width':1280,'height':800}
+        ctx=browser.new_context(viewport=size,has_touch=a.touch,is_mobile=a.touch)
+        ctx.grant_permissions(['clipboard-write','clipboard-read'])
+        tab=ctx.new_page()
+        tab.set_default_timeout(180000)
+        errors=[]
+        tab.on('pageerror',lambda e:errors.append(str(e)))
+        tab.on('response',lambda r:errors.append(str(r.status)+' '+r.url) if r.status>=400 else None)
+        tab.on('console',lambda m:errors.append(m.text[:200]) if m.type=='error' else None)
+        def capture(label):
+            if a.captures:tab.screenshot(path=a.captures/(label+'.jpg'))
+        tab.goto(a.site)
+        tab.locator('.shot').first.wait_for()
+        for i in range(1,9):
+            tab.keyboard.press(str(i))
+            tab.wait_for_function("document.querySelector('#photo').complete && document.querySelector('#photo').naturalWidth>0")
+            assert tab.locator('#enter').get_attribute('href')=='web/?view='+str(i)
+        tab.keyboard.press('4')
+        if tab.locator('.dusk').is_visible():
+            tab.locator('.dusk').click()
+            tab.wait_for_function("document.querySelector('#photo').complete && document.querySelector('#photo').naturalWidth>0")
+            assert 'light=dusk' in tab.url
+            tab.locator('.dusk').click()
+        if tab.locator('.film').is_visible():
+            tab.locator('.film').click()
+            tab.wait_for_function("document.querySelector('video').readyState>=2")
+            assert abs(tab.locator('video').evaluate('v=>v.duration')-60)<.05
+            tab.locator('dialog .close').click()
+        capture('gallery')
+        tab.locator('#enter').click()
+        tab.locator('#view').wait_for()
+        assert tab.locator('#view option').count()==10
+        assert tab.locator('#view').input_value()=='3'
+        print(tab.locator('#stats').text_content(),flush=True)
+        capture('square')
+        tab.mouse.move(185,344)
+        tab.mouse.down()
+        tab.mouse.move(203,314)
+        tab.mouse.up()
+        tab.locator('#share').click()
+        original=tab.url
+        assert '#p=w,' in original
+        tab.wait_for_function("async () => (await navigator.clipboard.readText())===location.href")
+        tab.reload()
+        tab.locator('#view').wait_for()
+        tab.locator('#share').click()
+        assert tab.url==original,(tab.url,original)
+        tab.locator('#view').select_option('8')
+        assert tab.locator('#atlas').get_attribute('href')=='../?view=6'
+        tab.locator('#atlas').click()
+        tab.locator('.shot').first.wait_for()
+        assert tab.url.endswith('?view=6')
+        tab.goto(urljoin(a.site,'atlas.html'))
+        tab.locator('svg').first.wait_for(state='attached')
+        capture('atlas')
+        browser.close()
+        if errors:raise RuntimeError(errors)
+        print('PASS',a.site,size)
+if __name__=='__main__':main()

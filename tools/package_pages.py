@@ -22,6 +22,7 @@ def main():
     p.add_argument('--glb',type=Path,required=True)
     p.add_argument('--stills',type=Path,required=True)
     p.add_argument('--three-tgz',type=Path)
+    p.add_argument('--dusk',type=Path,help='Blue-hour view of the plaza')
     p.add_argument('--film',type=Path,help='Optional Web H.264 cut, under 90 MB')
     p.add_argument('--release',action='store_true',help='Link to the published release')
     args=p.parse_args()
@@ -57,6 +58,9 @@ def main():
         encode(src,media/f't{i}.jpg',432,4)
     home=dest/'index.html'
     html=home.read_text(encoding='utf-8')
+    if args.dusk:
+        encode(args.dusk,media/'dusk.jpg',2240,3)
+        html=html.replace('<html lang="zh-CN">','<html lang="zh-CN" data-dusk="true">')
     if args.film:
         assert 0<args.film.stat().st_size<90_000_000
         shutil.copyfile(args.film,media/'campus.mp4')
