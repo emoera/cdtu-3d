@@ -220,8 +220,8 @@ def _work(b,rng,grade,ground):
     for x,y,w,d in ((-251,-856,71,40),(-62,-615,91,59)):
         p=_local(x,y,angle)
         _platform(b,p,grade,0,0,w,d,.041,'fringe_pad')
-        entry=0 if x<-200 else -34
-        end=-34.85 if x<-200 else -65.5
+        entry=0 if x<-200 else -29
+        end=-34.85 if x<-200 else -68.5
         road=(p(entry,-d/2+.13,0)[:2],p(entry,end,0)[:2])
         _strip(b,road,6.15,.069,'fringe_deck',grade)
         for a in (-1,1):

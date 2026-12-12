@@ -26,7 +26,7 @@ SHAPE = {
 # Spring colour families in display sRGB, converted before shading.
 PIGMENT = {
     "camphor": ((44, 81, 52), (107, 134, 53)),
-    "ginkgo": ((68, 97, 41), (160, 178, 67)),
+    "ginkgo": ((68, 97, 41), (130, 157, 68)),
     "plum": ((93, 46, 47), (168, 78, 66)),
     "shore_tree": ((56, 90, 46), (117, 152, 66)),
     "sapling": ((50, 90, 44), (129, 156, 55)),

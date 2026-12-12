@@ -158,6 +158,8 @@ class Kit:
         m.from_pydata(self.v,[],self.f)
         for mat in self.slots:m.materials.append(self.mat(mat))
         m.polygons.foreach_set('material_index',self.indices)
+        soft={i for i,mat in enumerate(m.materials) if mat.get('soft_fabric')}
+        if soft:m.polygons.foreach_set('use_smooth',[i in soft for i in self.indices])
         m.update()
         if self.uv:planar_uv(m)
         o=self.link(bpy.data.objects.new(self.name,m))
