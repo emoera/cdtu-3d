@@ -27,17 +27,26 @@ def weights(plan):
         q=out[j-m:j+m+1,i-m:i+m+1]
         dx=np.arange(i-m,i+m+1)+.5-u
         dy=np.arange(j-m,j+m+1)[:,None]+.5-v
-        if kind in ('bamboo','hedge','shrub'):
-            d=(dx**2+dy**2)*(CELL/r)**2
-            pit=np.clip(1.37-1.23*d,0,1)
-            shade=np.exp(-d*.21)
+        angle=math.radians(a)
+        c,t=math.cos(angle),math.sin(angle)
+        along=(c*dx+t*dy)*(CELL/r)
+        across=(c*dy-t*dx)*(CELL/r)
+        if kind=='hedge':
+            # botany.Plant.hedge places stems in a row along local X.
+            # Round the ends, letting turf return between planting trays.
+            end=np.maximum(np.abs(along)-.91,0.)
+            d=end**2+1.66*across**2
+            pit=.54*np.exp(-3.6*d)
+            shade=.73*np.exp(-.87*d)
+        elif kind in ('bamboo','shrub'):
+            # Culms and shrub stems occupy only the centre of each crown.
+            # A soft core keeps sub-texel tufts from cutting discs in the lawn.
+            d=(along+.11)**2+1.5*(across-.07)**2
+            pit=.53*np.exp(-2.42*d)
+            shade=.72*np.exp(-.46*((along-.16)**2+1.31*across**2))
         else:
             # At 0.5 m/texel the map can express thinning turf, but not the
             # soil at a trunk. That contact is on the actual mounded mesh.
-            angle=math.radians(a)
-            c,t=math.cos(angle),math.sin(angle)
-            along=(c*dx+t*dy)*(CELL/r)
-            across=(c*dy-t*dx)*(CELL/r)
             wear=(along-.21)**2+1.96*across**2
             pit=.27*np.clip(1.-wear,0,1)
             shade=.49*np.exp(-.24*((along+.24)**2+1.42*across**2))
@@ -129,13 +138,22 @@ def install(plan):
             growth=g.mix((.456,.779,.74,1.),(1.13,.928,.854,1.),dry,-965,-4170)
             varied=g.mix(growth,patch,.94,-724,-4287,mode='MULTIPLY')
             base=g.mix(base,varied,.93,472,1360,mode='MULTIPLY')
-            shade=g.mix((1.,1.,1.,1.),(.31,.46,.38,1.),root,-770,-3720)
-            base=g.mix(base,shade,.89,708,1350,mode='MULTIPLY')
+            # At aerial distances, neighbouring tufts are still legible
+            # where the individual blades in the scan have averaged out.
+            # Sparser growth exposes more litter within the root zone.
+            tuft=g.noise(pos,3.74,2.3,-2260,-5320,'草丛疏密')
+            gaps=g.remap(tuft,.351,.649,0.,1.,-2030,-5320)
+            tint=g.mix((.68,.79,.84,1.),(1.32,1.21,1.08,1.),gaps,-1810,-5240)
+            base=g.mix(base,tint,.91,694,1540,mode='MULTIPLY')
+            litter=g.remap(gaps,0.,1.,.12,1.58,-1810,-5530)
+            worn=g.op('MULTIPLY',pit,litter,-731,-5190)
             edge_loss=g.op('MULTIPLY',grime,.63,-942,-3890)
-            bare=g.op('MAXIMUM',pit,edge_loss,-503,-3670)
+            bare=g.op('MAXIMUM',worn,edge_loss,-503,-3670)
             bare=g.op('MULTIPLY',bare,variation,-275,-3680)
             earth=g.mix((.028,.019,.009,1.),(.203,.106,.045,1.),noise,-650,-3970)
-            result=g.mix(base,earth,bare,935,1320,label='踏损、树穴、残叶')
+            base=g.mix(base,earth,bare,908,1500,label='踏损、树穴、残叶')
+            shade=g.mix((1.,1.,1.,1.),(.31,.46,.38,1.),root,-770,-3720)
+            result=g.mix(base,shade,.89,1120,1490,'MULTIPLY','林下草土遮蔽')
             # Earth and cut grass have low, broad reflection lobes.
             g.set(p.inputs['Specular IOR Level'],.254)
         else:
