@@ -12,32 +12,113 @@ from yibin_shore import Bank, ROOT, boulder
 import props
 
 
+# Preserve the five-way draw order. The darkest leaf has its own material
+# because the original oak colour also appears on satchel straps.
+_LEAVES = (
+    ('life_leaf', '#ac7a38', '#d5aa63'),
+    ('life_leaf2', '#82753b', '#ac9a5c'),
+    ('life_tan', '#d2ae67', '#e7cf90'),
+    ('life_dry', '#8d582f', '#b17d4e'),
+    ('life_husk', '#473e2e', '#776349'),
+)
+
+
+def _leaf_palette(b):
+    from lookdev import Graph
+    from campuskit import linear
+
+    for name, colour, rib in _LEAVES:
+        m = b.define(name, colour, .81)
+        b.define(name+'_rib', rib, .76)['soft_fabric'] = True
+        if m.get('soft_fabric'):
+            continue
+        m['soft_fabric'] = True  # Kit smooths only the connected leaf faces.
+        p = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        g = Graph(m.node_tree)
+        pos = g.node('TexCoord', -1620, 200).outputs['Object']
+        patch = g.noise(pos, 38., 2.4, -1390, 320, '干枯色差')
+        grain = g.noise(pos, 211., 2., -1390, -95, '褐斑')
+        gain = g.remap(patch, .25, .72, .57, 1.34, -1080, 352)
+        tone = g.vec('SCALE', m.diffuse_color[:3], gain, -805, 355)
+        fleck = g.remap(grain, .58, .73, 0., .66, -1080, -86)
+        g.set(p.inputs['Base Color'], g.mix(tone, linear('#392516'), fleck, -512, 328))
+        g.set(p.inputs['Roughness'], g.remap(patch, .21, .76, .59, .91, -512, 32))
+        g.set(p.inputs['Normal'], g.bump(grain, .24, .00027, -508, -257))
+
+
 def _palette(b):
     for key, color in {
         'wet': '4f5345', 'river': '746f62', 'lichen': '66704a', 'shale': '928d81',
         'rush': '405328', 'rush2': '637434', 'tip': '829348', 'reed': '958153',
-        'leaf': 'ac7a38', 'leaf2': '82753b', 'dry': '8d582f', 'tan': 'd2ae67',
         'oak': '473e2e', 'silt': '77766b', 'scuff': '94928a', 'damp': '66675e',
         'bag': '253647', 'flax': 'd3c199', 'binding': 'ba5830', 'mint': '5d937c',
         'safety': 'ce4925', 'petal': 'dfb437', 'bloom': 'f4d058', 'clay': '86463b',
     }.items():
         b.define('life_'+key, '#'+color, .81)
+    if b.lod < 2:
+        _leaf_palette(b)
 
 
 def _leaf(b, rng, x, y, z, size=1., floating=False):
+    """A curled blade and narrow petiole share a tapering midrib."""
     a = rng.random()*tau
     u, v = cos(a), sin(a)
     r = size*rng.uniform(.055, .157)
     breadth = r*rng.uniform(.155, .35)
     skew = r*rng.uniform(-.22, .22)
     lift = r*rng.uniform(.016, .048 if floating else .143)
-    def p(t, q, k):
-        dx, dy = t*r, q*breadth+t*t*skew
-        return x+dx*u-dy*v, y+dx*v+dy*u, z+lift*k
-    tint = rng.choice(('life_leaf','life_leaf2','life_tan','life_dry','life_oak'))
-    b.mesh([p(-.58,0,.44), p(-.17,-.91,.26), p(.16,-.84,.13), p(.5,0,.89),
-            p(.12,.72,.1), p(-.21,1.,.42), p(0,0,.52)],
-           [(6,i,(i+1) % 6) for i in range(6)], tint)
+    tint = rng.choice(_LEAVES)[0]
+    # Vary folds from the existing draw, leaving the next scatter untouched.
+    close = not floating and (not b.lod or r >= .09)
+    n = (11 if not b.lod else 9) if close else 5
+    points, blade, veins = [], [], []
+
+    def vertex(t, offset, h):
+        dx, dy = t*r, offset+t*t*skew
+        points.append((x+dx*u-dy*v, y+dx*v+dy*u, lift*h))
+        return len(points)-1
+
+    # Rows run from the petiole towards the tip, rib first, margins last.
+    previous = [vertex(-.58, side*.007*r, .24) for side in (-1, 1)]
+    for i in range(n):
+        s = .5*i/n+.25*(1.-cos(pi*i/n))
+        t = -.45+.95*s
+        shape = sin(pi*s)**(.81+.11*sin(3*a)) * (1.+(.45+.22*v)*(.5-s))
+        h = .13+.59*s**3+.18*(1.-s)**3+.075*sin(6*s+a)
+        row = [vertex(t, side*r*(.009-.007*s), h) for side in (-1, 1)]
+        veins.append((previous[0], row[0], row[1], previous[1]))
+        if i:
+            for j, side in enumerate((-1, 1)):
+                wave = sin(19*s+side*3*a)
+                width = breadth*shape*(.95+.035*wave+side*.078*cos(a+4*s))
+                roll = .10+.23*cos(3*a)+side*.24*sin(4*s+a)+.081*wave
+                edge = vertex(t, side*width, h+shape*roll)
+                root, end = previous[j], row[j]
+                if i > 1:
+                    rim = previous[2+j]
+                    blade.append((root, rim, edge) if j == 0 else (root, edge, rim))
+                # The oblique vein tapers inside the blade triangle. Splitting
+                # the face here avoids a second surface flickering above it.
+                if close and 3 <= i < n-1 and i % 2 != j:
+                    k = len(points)
+                    points.append(tuple(.65*p+.30*q+.05*d for p,q,d in
+                                        zip(points[root], points[edge], points[end])))
+                    veins.append((root, edge, k) if j == 0 else (root, k, edge))
+                    blade.extend(((root,k,end),(k,edge,end)) if j == 0 else
+                                 ((root,end,k),(k,end,edge)))
+                else:
+                    blade.append((root, edge, end) if j == 0 else (root, end, edge))
+                row.append(edge)
+        previous = row
+    tip = vertex(.5, 0., .73)
+    left, right, lo, hi = previous
+    blade.extend(((left, lo, tip), (left, tip, right), (right, tip, hi)))
+    # Consume the original clearance above paving and water, leaving a
+    # fraction of a millimetre above the surface at the lowest curl.
+    base = z-(.0058 if floating else .0018)-min(p[2] for p in points)
+    b.mesh([(px,py,base+h) for px,py,h in points], blade+veins, tint)
+    rib = b.slots.setdefault(tint+'_rib', len(b.slots))
+    b.indices[-len(veins):] = [rib]*len(veins)
 
 
 def _gravel(b, rng, x, y, radius):
@@ -330,6 +411,82 @@ def _gate(b):
                   (2*sqrt(.337**2-k*k),.018,.006),'steel',a)
 
 
+def _badge_lamps(b, cx, cy):
+    """Seven garden spots on the original pivots. Fittings are inferred."""
+    from yibin_gatework import _turn
+
+    shell = b.define('yb_spot_housing', '#3c4344', .43, .32)
+    shell['soft_fabric'] = True  # Kit smooths only this material's connected faces.
+    if b.lod < 2:
+        cup = b.define('yb_spot_reflector', '#aeb7b7', .23, .87)
+        cup['soft_fabric'] = True
+    n = (48, 32, 12)[b.lod]
+    length = hypot(.143, .076)
+    c, s = .143/length, .076/length
+    for i in range(7):
+        a = (i+.17)*tau/7
+        u, v = cos(a), sin(a)
+        x, y = cx+5.13*u, cy+5.13*v
+
+        def point(side, up, depth):
+            radial = up*s-depth*c
+            return x+radial*u+side*v, y+radial*v-side*u, .51+up*c+depth*s
+
+        if b.lod == 2:
+            # One recessed aperture, no individual optics or hardware.
+            b.cylinder((x,y,.425),.096,.176,'frame',n=8)
+            circle = [(cos(j*tau/n), sin(j*tau/n)) for j in range(n)]
+            rings = [[point(r*p,r*q,d) for p,q in circle]
+                     for r,d in ((.078,-.034),(.122,.181),(.084,.166))]
+            faces = [(j,(j+1)%n,(j+1)%n+n,j+n) for j in range(n)]
+            b.mesh(rings[0]+rings[1],faces,shell)
+            b.mesh(rings[1]+rings[2],faces,'frame')
+            b.face(rings[0][::-1],'frame')
+            b.face(rings[2],'light')
+            continue
+
+        # Plate bites 5 mm into the turf at .342. The fork carries the
+        # cross-pin above the swivel, clear of the back of the tilted can.
+        b.cylinder((x,y,.351),.187,.028,'life_damp',n=n)
+        b.cylinder((x,y,.376),.073,.022,'frame',n=n)
+        b.box((x,y,.394),(.048,.222,.014),'frame',a)
+        for h in range(3):
+            t = h*tau/3
+            b.cylinder((x+.149*cos(t),y+.149*sin(t),.371),.017,.023,'steel',n=6)
+        for side in (-1,1):
+            p, q, _ = point(side*.105,0,0)
+            b.box((p,q,.4555),(.048,.012,.109),'frame',a)
+            b.rod(point(side*.078,0,0),point(side*.116,0,0),.028,'frame',16)
+            b.rod(point(side*.116,0,0),point(side*.125,0,0),.014,'steel',6)
+
+        # Rolled rear shoulder, cast barrel and a lip that shades the
+        # recessed optics when viewed from the side. (depth, radius) in m.
+        _turn(b, point, ((-.033,.043),(-.033,.069),(-.031,.076),(-.026,.081),
+                         (-.018,.084),(.014,.088),(.123,.111),(.141,.113),
+                         (.145,.114),(.148,.120),(.152,.122),(.177,.122),
+                         (.181,.119),(.182,.115),(.182,.108),(.180,.105),
+                         (.175,.104),(.153,.104),(.150,.097),(-.019,.043)), n, shell)
+        b.rod(point(0,0,-.036),point(0,0,-.024),.049,'frame',n)
+        for d in (.054,.076,.098):
+            r = .088+(d-.014)*.211
+            _turn(b,point,((d,r-.002),(d,r+.007),(d+.002,r+.009),
+                           (d+.007,r+.009),(d+.009,r+.007),(d+.009,r-.001)), n, shell)
+
+        # Seven spun reflectors around warm cores. Retain the common light
+        # material so the blue-hour rig still controls all the emitters.
+        b.rod(point(0,0,.154),point(0,0,.158),.105,'rubber',n)
+        for j in range(7):
+            t = j*tau/6
+            r = .064 if j < 6 else 0.
+            p, q = r*cos(t), r*sin(t)
+            def cell(dx,dy,d):
+                return point(p+dx,q+dy,d)
+            _turn(b,cell,((.157,.029),(.167,.030),(.170,.028),
+                          (.170,.026),(.159,.014),(.157,.014)), 16, cup)
+            b.face([cell(.015*cos(k*tau/16),.015*sin(k*tau/16),.159)
+                    for k in range(16)],'light')
+
+
 def _badge(b):
     rng = Random(15973)
     # The real emblem rises from a yellow flower ring. Leave the existing
@@ -354,27 +511,13 @@ def _badge(b):
             tint = 'life_bloom' if rng.random() < .72 else 'life_petal'
             b.rod((x,y,.205),(p,k,h),.007,'life_rush',n=4)
             b.sphere((p,k,h),(.054,.055,.031),tint,6,2)
-    for i in range(7):
-        a = (i+.17)*tau/7
-        x,y = cx+5.13*cos(a),cy+5.13*sin(a)
-        b.cylinder((x,y,.432),.113,.18,'frame',n=8)
-        b.rod((x,y,.51),(x-.143*cos(a),y-.143*sin(a),.586),.087,'frame',n=10,r2=.122)
-        b.rod((x-.143*cos(a),y-.143*sin(a),.586),
-              (x-.161*cos(a),y-.161*sin(a),.596),.117,'light',n=10)
+    _badge_lamps(b,cx,cy)
     if b.lod == 2:
         return
-    # Tufts in the recess beneath the stonework, flush collars on all
-    # adjustable lamps. Leave a maintenance ring around every housing.
+    # Leave a maintenance ring around every housing.
     scatter = Random(83941)
     blades = [b.define('校徽草叶%02d'%j, c, .86) for j,c in enumerate(
         ('#4f702d','#597238','#6a7a3b','#364920','#8e934e','#72763a'))]
-    for j in range(7):
-        a=(j+.17)*tau/7
-        x,y=cx+5.13*cos(a),cy+5.13*sin(a)
-        b.cylinder((x,y,.351),.187,.028,'life_damp',n=12)
-        for h in range(3):
-            t=h*tau/3
-            b.cylinder((x+.149*cos(t),y+.149*sin(t),.371),.017,.023,'steel',n=6)
     for _ in range(9700):
         t=scatter.random()*tau
         d=6.9*sqrt(scatter.uniform(.044,1.))
