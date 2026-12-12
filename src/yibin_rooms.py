@@ -265,6 +265,25 @@ def _table(f,x,y,z,w,full,rng):
 
 def _laminates(b):
     """Lacquered light timber and the powder coat on the prototype classroom fixtures."""
+    tube=b.define('room_desk_tube','#41484b',.36,.36)
+    if getattr(tube,'node_tree',None):
+        # Kit's smooth-face flag is material-wide. Keep the tubes separate
+        # from the folded sheet and the square hardware on the media wall.
+        tube['soft_fabric']=True
+        from lookdev import Graph
+        g=Graph(tube.node_tree)
+        paint=next(n for n in tube.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+        pos=g.node('TexCoord',-1500,240,'椅架米制坐标').outputs['Object']
+        polish=g.noise(pos,21.7,3.,-1180,490,'手掌抛光')
+        stipple=g.noise(pos,468.,2.,-1180,-185,'喷粉颗粒')
+        # Handling alters the gloss much more than the paint colour.
+        rough=g.remap(polish,.26,.74,.454,.282,-756,175)
+        rub=g.remap(polish,.52,.76,0.,.23,-756,472)
+        colour=g.mix(tube.diffuse_color,(.123,.126,.13,1.),rub,-421,455)
+        g.set(paint.inputs['Base Color'],colour)
+        g.set(paint.inputs['Roughness'],rough)
+        g.set(paint.inputs['Normal'],g.bump(stipple,.24,.00013,-425,-132))
+    b.define('room_desk_nick','#858683',.482,.47)
     metal=b.define('room_steel','#44494d',.315,.414)
     if getattr(metal,'node_tree',None):
         from lookdev import Graph
@@ -325,23 +344,40 @@ def _laminates(b):
 
 
 def _desk_leaf(f,x,y,z,w,d,thick,r,mat):
-    """Rounded laminate, with a tangent break at the edge band above the core."""
+    """Roll the 5 mm lip around the corners and wrap the narrow edge strip."""
+    # Keep the chord error below 0.2 mm on the large seat radius as well
+    # as the tighter writing surface corners.
+    steps = max(5,round(9*(r/.04)**.5))
+    n = 4*(steps+1)
+    profile = [(0.,.004),(.004,0.)]
+    for k in range(5):
+        a = k*pi/8
+        profile.append((thick-.005+.005*sin(a),.005*(1-cos(a))))
     loops = []
-    for dz,cut in ((0.,.004),(.004,0.),(thick-.005,0.),(thick-.0015,.0019),(thick,.005)):
+    for dz,cut in profile:
         for i in range(4):
             a = i*pi/2
             u = x+(w*.5-r)*(1 if i in (0,3) else -1)
             v = y+(d*.5-r)*(1 if i<2 else -1)
-            for j in range(4):
-                angle = a+pi*j/6
+            for j in range(steps+1):
+                angle = a+pi*j/(2*steps)
                 loops.append(f.pt(u+(r-cut)*cos(angle),v+(r-cut)*sin(angle),z+dz))
     # f.pt maps outward to -Y. Clockwise winding on the top faces upwards.
-    n = 16
-    faces = [list(range(n)), list(reversed(range(4*n,5*n)))]
-    for ring in range(4):
+    faces = [list(range(n)), list(reversed(range(len(loops)-n,len(loops))))]
+    # Unroll the veneer along the perimeter. Planar UV projection otherwise
+    # turns the grain across the strip and switches axes halfway round a bend.
+    along = [x]
+    for i in range(n):
+        step = pi*r/(2*steps) if i%(steps+1)<steps else ((w,d)[i//(steps+1)%2]-2*r)
+        along.append(along[-1]+step)
+    for ring in range(len(profile)-1):
         base = ring*n
+        low,high = y+profile[ring][0],y+profile[ring+1][0]
         for i in range(n):
             a,b = base+i,base+(i+1)%n
+            if hasattr(f.b,'print_uv') and mat.startswith('room_ash'):
+                f.b.print_uv[len(f.b.f)+len(faces)] = [
+                    (low,along[i]),(high,along[i]),(high,along[i+1]),(low,along[i+1])]
             faces.append((a,a+n,b+n,b))
     f.b.mesh(loops,faces,mat)
 
@@ -351,6 +387,7 @@ def _study_finishes(b):
     for name,colour in {
         'paper':'#f6f1dc','page':'#d8cbb4','rule':'#93a5ae','pencil':'#716a65',
         'marker':'#78817e','trace':'#bac0bb','canvas':'#243345','strap':'#162338',
+        'pouch':'#34475a',
         'clay':'#ac6b48','trim':'#704133','zip':'#101921','badge':'#b3936b',
         'mint':'#88b6ad','blue':'#2777b9','cap':'#c03937','bottle':'#abc5cf',
         'enameled':'#426d70','lid':'#28383d','tea':'#ddd3b8','tape':'#e5cc71',
@@ -380,7 +417,9 @@ def _study_finishes(b):
             p.inputs['Roughness'].default_value = .127
             p.inputs['IOR'].default_value = 1.369
             p.inputs['Coat Weight'].default_value = .26
-        if name in ('canvas','clay','strap','trim','zip') and not p.inputs['Normal'].is_linked:
+        if name=='pouch':
+            m['soft_fabric']=True
+        if name in ('canvas','clay','strap','trim','zip','pouch') and not p.inputs['Normal'].is_linked:
             from lookdev import Graph
             g = Graph(m.node_tree)
             pos = g.node('TexCoord',-990,30,'织物米制坐标').outputs['Object']
@@ -440,6 +479,7 @@ class _PersonalItems:
                 a,b = k*n+i,k*n+(i+1)%n
                 polygons.append((a,b,b+n,a+n))
         self.f.b.mesh(points,polygons,'room_'+mat)
+        return points
 
     def bottle(self,style):
         if style in ('tea','enameled'):
@@ -554,10 +594,24 @@ class _PersonalItems:
 
     def pencil_case(self):
         """Soft zipped canvas pouch, fuller at the tail."""
-        self.skin([(0,0,0,.087,.022),(0,0,.006,.098,.031),
-                   (.003,0,.022,.101,.032),(.006,.002,.039,.096,.021),
-                   (.006,.005,.045,.089,.006)],'canvas',32,.48,.032)
+        n=72
+        body=self.skin([(0,0,0,.084,.02),(0,0,.002,.093,.027),
+                        (0,0,.008,.099,.031),(.003,0,.022,.101,.032),
+                        (.005,.001,.033,.099,.027),(.006,.002,.039,.096,.021),
+                        (.006,.004,.043,.092,.013),(.006,.005,.045,.089,.006)],
+                       'pouch',n,.56,.021)
+        # Follow each folded gusset up to the zipper tape.
+        for end in (0,n//2):
+            for side in (-1,1):
+                j=(end+side*n//8)%n
+                path=body[j::n]+[self.p(.006+(.085 if end==0 else -.085),.005,.045)]
+                for a,b in zip(path,path[1:]):
+                    self.f.b.rod(a,b,.00082,'room_canvas',n=6)
         self.block(.006,.005,.0456,.172,.007,.0012,'zip')
+        for s in (-1,1):
+            v=.005+s*.0035
+            self.rod((-.08,v,.0454),(.092,v,.0454),.0009,'canvas',8)
+        self.rod((-.079,.005,.0461),(.091,.005,.0461),.00074,'marker',8)
         self.block(-.062,.005,.0475,.009,.008,.0026,'steel')
         self.block(-.068,.006,.0494,.015,.004,.0012,'latch')
 
@@ -689,6 +743,63 @@ def _in_use(f,x,y,z,row,col):
             rng.choice(('jade','ink','rust','textbook')),rng.uniform(.014,.026))
 
 
+def _desk_tube(f,start,end,r,n=18,plug=False):
+    """Smooth rolled steel with separate flat end normals, in the close room."""
+    from mathutils import Vector
+    p,q = Vector(f.pt(*start)),Vector(f.pt(*end))
+    axis = (q-p).normalized()
+    u = axis.orthogonal().normalized()
+    v = axis.cross(u)
+    ring = [r*(u*cos(2*pi*i/n)+v*sin(2*pi*i/n)) for i in range(n)]
+    quads = [(i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n)]
+    f.b.mesh([c+d for c in (p,q) for d in ring],quads,'room_desk_tube')
+    # Keep the cap vertices apart from the barrel. Sharing them with a
+    # smooth polygon would bend the highlights along the entire length.
+    for c,sign in ((p,-1),(q,1)):
+        edge = [c+d for d in ring]
+        if sign<0:
+            edge.reverse()
+        if plug:
+            lip = [a+sign*.001*axis for a in edge]
+            cap = [c+.89*(a-c)+sign*.003*axis for a in edge]
+            f.b.mesh(edge+lip+cap,quads+[tuple(i+n for i in face) for face in quads],
+                     'room_gasket')
+            edge = cap
+        f.b.face(edge,'room_gasket' if plug else 'room_desk_tube')
+
+
+def _rail_wear(f,u,y,z,rng):
+    """A tapered scratch follows a short arc across the powder coat."""
+    angle = rng.uniform(.11,1.28)
+    turn = rng.uniform(-.39,.39)
+    length = rng.uniform(.006,.031)
+    width = rng.uniform(.019,.051)
+    points = []
+    for t,scale in ((0.,.09),(.28,.84),(.63,1.),(.87,.41),(1.,.15)):
+        a = angle+t*turn+rng.uniform(-.014,.014)
+        for side in (-1,1):
+            theta = a+side*scale*width
+            points.append(f.pt(u+t*length,y+.02104*cos(theta),z+.02104*sin(theta)))
+    f.b.mesh(points,[(i,i+2,i+3,i+1) for i in range(0,len(points)-2,2)],'room_desk_nick')
+
+
+def _rail_bolt(f,u,y,z,cover=0.):
+    """Chamfered socket head or its fitted push-on cover."""
+    n = 18
+    r = cover or .009
+    points = [f.pt(u+rad*cos(2*pi*i/n),y+dep,z+rad*sin(2*pi*i/n))
+              for dep,rad in ((-.01,r),(-.0016,r),(0.,.82*r)) for i in range(n)]
+    faces = [tuple(reversed(range(n))),tuple(range(2*n,3*n))]
+    for start in (0,n):
+        for i in range(n):
+            a,b = start+i,start+(i+1)%n
+            faces.append((a,b,b+n,a+n))
+    f.b.mesh(points,faces,'room_gasket' if cover else 'room_latch')
+    if not cover:
+        f.b.face([f.pt(u+.0028*cos(i*pi/3),y+.0001,z+.0028*sin(i*pi/3))
+                  for i in range(6)],'room_rail')
+
+
 def _reading_desk(f,x,y,z,w,rng,row,col):
     """Two separately edged tops and a braced steel bench, in the close room."""
     cuts = rng.sample(range(4),2)
@@ -703,23 +814,23 @@ def _reading_desk(f,x,y,z,w,rng,row,col):
     f.box(x,y-.164,z+.48,w-.099,.041,.039,'room_steel')
     _desk_leaf(f,x,y+.412,z+.421,w-.09,.343,.033,.042,'room_edge')
     f.sheet(x,y+.642,z+.624,w-.095,.359,'room_ash'+str(cuts[0]),-.067)
-    f.line((x-w*.48,y+.638,z+.807),(x+w*.48,y+.638,z+.807),.021,'room_steel',10)
+    half = w*.5-.018
+    _desk_tube(f,(x-half,y+.638,z+.807),(x+half,y+.638,z+.807),.021,32,plug=True)
     for s in (-1,0,1):
         u = x+s*(w*.5-.046)
-        f.line((u,y+.563,z+.418),(u,y+.638,z+.802),.024,'room_steel',10)
-        f.line((u,y+.629,z+.803),(u,y+.666,z+.803),.009,'room_latch',8)
+        _desk_tube(f,(u,y+.563,z+.418),(u,y+.638,z+.802),.024,22)
     for s in (-1,1):
         u = x+s*(w*.5-.061)
-        f.line((u,y-.019,z+.049),(u,y+.021,z+.728),.033,'room_steel',10)
-        f.line((u,y+.404,z+.049),(u,y+.404,z+.432),.029,'room_steel',10)
-        f.line((u,y+.017,z+.409),(u,y+.587,z+.409),.026,'room_steel',9)
-        f.line((u,y-.151,z+.696),(u,y+.105,z+.696),.033,'room_steel',9)
-        f.line((u,y-.193,z+.037),(u,y+.572,z+.037),.031,'room_steel',9)
+        _desk_tube(f,(u,y-.019,z+.049),(u,y+.021,z+.728),.033)
+        _desk_tube(f,(u,y+.404,z+.049),(u,y+.404,z+.432),.029)
+        _desk_tube(f,(u,y+.017,z+.409),(u,y+.587,z+.409),.026,22)
+        _desk_tube(f,(u,y-.151,z+.696),(u,y+.105,z+.696),.033,24)
+        _desk_tube(f,(u,y-.193,z+.037),(u,y+.572,z+.037),.031)
         for dy in (-.187,.55):
             f.box(u,y+dy,z+.013,.079,.101,.026,'room_gasket')
-            f.b.cylinder(f.pt(u,y+dy,z+.07),.014,.012,'room_latch',n=6)
+            f.b.cylinder(f.pt(u,y+dy,z+.07),.014,.012,'room_latch',n=12)
         for dy,dz in ((.018,.699),(.396,.413)):
-            f.line((u, y+dy,z+dz),(u+s*.038,y+dy,z+dz),.016,'room_latch',8)
+            f.line((u, y+dy,z+dz),(u+s*.038,y+dy,z+dz),.016,'room_latch',18)
     # Small chips in the edge band and old pencil marks, kept off the aisle.
     for k in range(rng.randint(1,5)):
         u = x+rng.choice((-1,1))*rng.uniform(.065,w*.5-.067)
@@ -730,14 +841,15 @@ def _reading_desk(f,x,y,z,w,rng,row,col):
             for j in range(3):
                 f.line((u,y+.06+j*.011,z+.7593),(u+width,y+.093+j*.009,z+.7593),
                        .00055,'room_pencil',4)
+    wear = Random(f'rail/{row}/{col}')
+    _rail_bolt(f,x,y+.666,z+.803)
     for s in (-1,1):
-        if rng.random()<.54:
-            u = x+s*(w*.5-.046)
-            f.line((u,y+.636,z+.803),(u,y+.667,z+.803),
-                   rng.uniform(.008,.011),'room_steel',6)
+        cover = rng.uniform(.0096,.011) if rng.random()<.54 else 0.
+        _rail_bolt(f,x+s*(w*.5-.046),y+.666,z+.803,cover)
         if rng.random()<.75:
             u = x+rng.uniform(.071,.401)*s
-            f.line((u,y+.657,z+.814),(u+.028,y+.657,z+.811),.0014,'room_latch',5)
+            if wear.random()<.52:
+                _rail_wear(f,u,y+.638,z+.807,wear)
     # Concentrate pressure damage on individual corners of the edge
     # band. The abrasion follows the lip rather than the page surfaces.
     edge=Random(f'band/{row}/{col}')
