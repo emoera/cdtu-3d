@@ -5,6 +5,7 @@ from mathutils.bvhtree import BVHTree
 
 from campuskit import material
 from lookdev import Graph
+from yibin_bank_grass import BLADES
 from yibin_blades import SHOOT, reed_stock
 from yibin_shore import ROOT, activity_bank
 from yibin_web_reeds import _riprap
@@ -84,7 +85,7 @@ def _fringe(edge, obstacles):
     """
     mesh = edge.data
     slots = {i for i,m in enumerate(mesh.materials)
-             if m.name in ('life_rush','life_rush2','life_tip','life_reed')}
+             if m.name in BLADES or m.name in BLADES.values()}
     xyz = {}
     neighbours = {}
     faces = []

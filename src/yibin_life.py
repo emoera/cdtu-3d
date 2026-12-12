@@ -9,6 +9,7 @@ from random import Random
 
 from campuskit import Kit
 from yibin_shore import Bank, ROOT, boulder
+import yibin_bank_grass
 import yibin_lake_walk
 import props
 
@@ -139,6 +140,7 @@ def _tuft(b, rng, x, y, z, height, count, damp=False, *, upright=False):
     from yibin_shore import activity_bank
 
     close = damp and b.lod < 2 and activity_bank(x,y)
+    dry = close and z > -1 and yibin_bank_grass.dry_return(x,y)
     groups = {}
     lean = rng.uniform(-.29,.08)*height
     if upright:
@@ -155,6 +157,10 @@ def _tuft(b, rng, x, y, z, height, count, damp=False, *, upright=False):
         droop = reach*rng.uniform(.10,.67)
         color = rng.choices(('life_rush','life_rush2','life_tip','life_reed'),
                             weights=(6,4,2,2) if damp else (5,6,3,1))[0]
+        if dry:
+            verts, faces = groups.setdefault(yibin_bank_grass.BLADES[color], ([], []))
+            yibin_bank_grass.blade(verts, faces, b.lod, x,y,z,a,h,width,reach,lean,droop)
+            continue
         verts, faces = groups.setdefault(color, ([], []))
         base = len(verts)
         steps = 1 if b.lod == 2 else 2 if b.lod else 3
@@ -354,6 +360,8 @@ def _wateredge(b, plan):
     _north_sedges(b, bank)
     if b.lod < 2:
         _quay_sedges(b, bank)
+        yibin_bank_grass.materials(b)
+        yibin_bank_grass.understorey(b, bank)
 
 
 def _satchel(b,x,y,z,tint):

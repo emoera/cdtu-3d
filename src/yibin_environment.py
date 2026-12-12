@@ -275,6 +275,27 @@ def _group_planting(plan, *, detailed=False, offsets=None):
     return res + extra
 
 
+def _surface(plan, item, col, level):
+    """Assemble one surveyed layer, including any film-only stone profiles."""
+    b = Kit(item['label'], col, lod=level)
+    if level < 2 and item['label'] == '路缘石':
+        import yibin_turning
+        item = yibin_turning.stones(plan, item, b)
+    elif level < 2 and item['label'] == '滨岸':
+        from yibin_coping import dress
+        item = dress(item, b)
+    vertices = [(x, y, item['z']) for x, y in item['v']]
+    for i, height in item.get('levels', {}).items():
+        vertices[i] = (*item['v'][i], height)
+    b.mesh(vertices, item['f'], item['mat'])
+    for ring in item['rings']:
+        for i, j in zip(ring, ring[1:]):
+            if i != j:
+                b.face([(*item['v'][i], item['bottom']), (*item['v'][j], item['bottom']),
+                        vertices[j], vertices[i]], item['mat'])
+    return b.flush()
+
+
 def surfaces(plan,col,level):
     import yibin_parking, yibin_turning
     yibin_turning.mend_walk(plan)
@@ -285,18 +306,7 @@ def surfaces(plan,col,level):
     for k,c in [('kerb','#bbb6ac'),('mountain','#425d39'),('sandstone','#a69b80'),('slate','#787d7e'),('roadpaint','#e1ded4'),('yellowline','#ebbb57')]:
         material(k,c,.86,0)
     for item in plan['surfaces']:
-        b=Kit(item['label'],col,lod=level)
-        if level<2 and item['label']=='路缘石':
-            item=yibin_turning.stones(plan,item,b)
-        z=item['z'];d=item['bottom']
-        v=[(x,y,z) for x,y in item['v']]
-        for i,height in item.get('levels',{}).items():v[i]=(*item['v'][i],height)
-        b.mesh(v,item['f'],item['mat'])
-        for ring in item['rings']:
-            for i,j in zip(ring,ring[1:]):
-                x,y,_=v[i];xx,yy,_=v[j]
-                if i!=j:b.face([(x,y,d),(xx,yy,d),v[j],v[i]],item['mat'])
-        b.flush()
+        _surface(plan, item, col, level)
     b=Kit('交通标线与拼缝',col,lod=level)
     for x,y,w,h,a,m,z in yibin_turning.markings(plan,b):
         b.box((x,y,z),(w,h,.005),m,radians(a))
