@@ -5,16 +5,25 @@ from math import cos, pi, radians, sin
 from random import Random
 
 from props import _loft, _rodline, _shell
-from yibin_saloons import install_road, saloon_mesh
+from yibin_saloons import COMPACT, LIFTBACK, TOURER, install_road, saloon_mesh
 from yibin_vehicles import FLEET, HATCH, MINI, MPV, SEDAN, SUV, VAN, Body, _pane, _wheels
 
-# Adapt the electric saloons to a shorter, swept rear deck. Keep the moving
-# fleet's dimensions and finishes independent of these stationary prototypes.
+# Keep the original bay classes for the seeded draw. Changing the styling
+# of a parked car must not reshuffle all the colours farther down the row.
 FASTBACK = Body(4.56, 1.81, 1.50, 2.71, .328, .919, -1.45, -.58, .67, 1.92)
-MODELS = {
-    name: f._replace(body=FASTBACK) if f.body is SEDAN and f.electric else f
+_BAYS = {
+    name: FASTBACK if f.body is SEDAN and f.electric else f.body
     for name, f in FLEET.items() if f.body is not VAN
 }
+_PROFILES = {
+    '酒红轿车': COMPACT, '藏蓝轿车': LIFTBACK, '石墨轿车': TOURER,
+    # A tall city EV and a lower crossover without luggage rails. These
+    # share the simpler shell, wheels and trim of the other small cars.
+    '浅蓝两厢': Body(3.87, 1.72, 1.617, 2.51, .302, .938, -1.34, -.662, 1.436, 1.81),
+    '深蓝越野': Body(4.48, 1.85, 1.604, 2.68, .344, .972, -1.32, -.566, .994, 1.98),
+}
+MODELS = {name: FLEET[name]._replace(body=_PROFILES.get(name, bay))
+          for name, bay in _BAYS.items()}
 
 
 def fleet(items):
@@ -24,12 +33,12 @@ def fleet(items):
     for i, (kind, x, y, z, yaw, scale, *_) in enumerate(items):
         if kind != 'car' or z < .13:
             continue
-        fits = [name for name, f in MODELS.items()
-                if f.body.length * scale < 4.98 and f.body.height * scale > 1.375
-                and f.body.width * scale > 1.51]
-        choices = [n for n in fits if n not in recent[-6:]
-                   and (not recent or MODELS[n].body is not MODELS[recent[-1]].body)]
-        name = rng.choice(choices or fits)
+        fits = [name for name, bay in _BAYS.items()
+                if bay.length * scale < 4.98 and bay.height * scale > 1.375
+                and bay.width * scale > 1.51]
+        distinct = [n for n in fits if not recent or _BAYS[n] is not _BAYS[recent[-1]]]
+        choices = [n for n in distinct if n not in recent[-6:]]
+        name = rng.choice(choices or distinct or fits)
         recent.append(name)
         yield i, name
 
@@ -179,8 +188,8 @@ def _mesh(name, collection):
     from campuskit import Kit
 
     f = MODELS[name]
-    if f.body in (SEDAN, FASTBACK):
-        return saloon_mesh('校园停车 · '+name, f, collection)
+    if _BAYS[name] in (SEDAN, FASTBACK):
+        return saloon_mesh('校园停车 · '+name, f, collection, parked=True)
     b = Kit('校园停车 · '+name, collection, lod=1)
     paint = _paint(b, f.colour, .221 if f.electric else .309 if f.body in (HATCH, MPV) else .274,
                    .14 if f.electric else .36)
