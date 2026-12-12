@@ -23,7 +23,7 @@ def material(name,base,rough=.62,metal=0):
     if m:return m
     m=bpy.data.materials.new(name)
     m.use_nodes=True
-    p=m.node_tree.nodes.get('Principled BSDF')
+    p=next(node for node in m.node_tree.nodes if node.type=='BSDF_PRINCIPLED')
     rgba=linear(base)
     m.diffuse_color=rgba
     for k,v in [('Base Color',rgba),('Roughness',rough),('Metallic',metal)]:p.inputs[k].default_value=v

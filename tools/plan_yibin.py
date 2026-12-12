@@ -236,11 +236,27 @@ surface('亲水步道','paving',line([(12,146),(5,146),(-15,150)],3.2).differenc
 surface('博翠湖 · 双池','water',water.buffer(.1),-1.58)
 surface('湖床','soil',water.buffer(.22),-3.15)
 surface('滨岸','sandstone',water.buffer(.28).difference(water.buffer(-.03)).difference(cut),.046,-2.8)
-surface('车行路','asphalt',street,.074,-.025)
-surface('石材广场及步道','paving',walkway,.134,.008)
+# The median ends at the university crossing. Keep the original seeded
+# planting and parking sequence, then reconcile it against the new pavement.
+# The actual intersection, double crosswalk, aprons and footways are traced
+# from the north-up orthophoto rotated into the library basis.
+junction=box(-28.7,-337,33.4,-317)
+road_finish=street.union(junction)
+apron=Poly([(-38.5,-301),(42.5,-301),(42.5,-310),(45,-314),(-41,-314),(-38.5,-310)])
+corner_walk=line([(118,-252),(125,-262),(138,-265),(147,-260),(151,-264),
+                  (153,-273),(164,-277),(170,-275),(180,-269),(191,-265),
+                  (197,-270),(199,-278),(207,-281),(216,-274),(224,-274),
+                  (230,-267),(224,-261),(224,-256)],1.95)
+corner_walk=corner_walk.union(line([(132,-264),(132,-272),(147,-278),(158,-280),
+    (170,-283),(180,-287),(190,-288),(197,-278)],1.82))
+verge=box(-237,-314,245,-307).union(box(-205,-348,232,-343))
+foot_finish=walkway.union(apron).union(verge).union(corner_walk).difference(road_finish)
+surface('车行路','asphalt',road_finish,.074,-.025)
+surface('石材广场及步道','paving',foot_finish,.134,.008)
 surface('花池','grass',union(beds),.215,.01)
 surface('校徽下植被','grass',egg(1.8,-221,6.74),.342,.2)
-surface('路缘石','kerb',street.buffer(.19).difference(street).difference(box(-31,-280,35,-215)).difference(water),.162,.018)
+surface('路缘石','kerb',road_finish.buffer(.19).difference(road_finish).difference(box(-31,-280,35,-215))
+        .difference(box(-38,-314,42,-309)).difference(box(-30,-347,35,-343)).difference(water),.162,.018)
 # Markings use thin raised paint rather than a single camera-facing overlay.
 def mark(x,y,w,d,a=0,mat='roadpaint',z=.082):
     X,Y,A0=obj(x,y,a)
@@ -506,6 +522,33 @@ def grade_verges():
     ramp=np.clip((near-47)/83,0,1)
     plan['relief']['z']=np.round(z*(ramp*ramp*(3-2*ramp)),2).tolist()
 grade_verges()
+# Access, shade and stop bars on University Road. Keep paint under the
+# wheels, do not extend lane dashes through either zebra crossing.
+plan['markings']=[m for m in plan['markings'] if not box(-35,-345,39,-311).contains(loc(Point(*m[:2])))]
+for x in (-25.3,29.3):
+    for i in range(33):
+        mark(x,-312.94-i*.943,5.15,.469,0,z=.077)
+for x,y in ((-30.5,-337.9),(34.55,-318.52)):
+    mark(x,y,.46,12.25,0,z=.077)
+for x in (-19,22.5):
+    for j in range(9):mark(x,-310.3+.64*j,.42,.27,0,'yellowline',.136)
+for bottom in (-304.78,-347.6):
+    for j in range(53):
+        x=-222+j*8.67
+        y=bottom+.0038*x
+        if -46<x<47 or not 4.1<Point(x,y).distance(street)<7.6:continue
+        if walkway.contains(Point(x,y)) or not flat.contains(Point(x,y)):continue
+        prop('camphor' if j%6 else 'ginkgo',x,y,rng.randrange(360),rng.uniform(.71,1.12),0.,1)
+for i in range(111):
+    x=-222+4.1*i
+    if -31<x<37:continue
+    y=-328.176+.004*x
+    if Point(x,y).distance(street)<2.89:continue
+    prop('hedge',x,y,0,1.10,.027,1)
+    if i%3==1:prop('sapling',x,y,rng.randrange(360),rng.uniform(.66,.98),0.,1)
+delta=prep(geo(foot_finish.union(road_finish).difference(street.union(walkway)).buffer(.05)))
+plan['props']=[p for p in plan['props'] if p[0] not in
+    ('camphor','sapling','ginkgo','hedge','plum','shrub','bamboo') or not delta.contains(Point(*p[1:3]))]
 (DATA/'site.json').write_text(json.dumps(plan,ensure_ascii=False,separators=(',',':'))+'\n')
 print(len(B),'architecture',len(plan['props']),'instances',Counter(o[0] for o in plan['props']))
 print('terrain',len(plan['surfaces']),'layers,',sum(len(s['f']) for s in plan['surfaces']),'surface triangles')

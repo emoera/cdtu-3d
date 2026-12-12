@@ -218,34 +218,34 @@ def _ridge(g, p, quality):
 
     # Geometry determines the skyline down to the metre scale. Finer branch
     # fans and sparse leaf highlights use stable three-dimensional coordinates.
-    stands = g.noise(xyz, 0.013, 3.0, -2070, 770, "大乔木混交林")
-    local = g.noise(xyz, 0.213, 3.3, -2070, 355, "冠层缝隙")
-    fronds = g.noise(xyz, 1.15, 2.5 if quality == "preview" else 3.75, -2070, 30, "枝叶层次")
+    stands = g.noise(xyz, 0.011, 2.77, -2070, 770, "大乔木混交林")
+    local = g.noise(xyz, 0.209, 3.5, -2070, 355, "冠层缝隙")
+    fronds = g.noise(xyz, 1.04, 2.5 if quality == "preview" else 3.75, -2070, 30, "枝叶层次")
     edge = g.remap(local, 0.22, 0.75, -0.28, 0.28, -1760, 770)
     density = g.op("ADD", rgb.outputs["X"], edge, -1500, 1060)
     canopy = g.remap(density, 0.16, 0.73, 0.0, 1.0, -1250, 1060, "乔木覆盖率")
     canopy.node.interpolation_type = "SMOOTHERSTEP"
-    warmth = g.mix(stands, rgb.outputs["Y"], 0.36, -1780, 540)
-    age = g.remap(warmth, 0.34, 0.65, 0.0, 1.0, -1510, 520, "老叶与新芽")
-    forest = g.mix((0.002, 0.009, 0.013, 1), (0.033, 0.087, 0.016, 1), age, -1210, 480)
+    warmth = g.mix(stands, rgb.outputs["Y"], 0.53, -1780, 540)
+    age = g.remap(warmth, 0.294, 0.689, 0.0, 1.0, -1510, 520, "老叶与新芽")
+    forest = g.mix((.001, .006, .015, 1), (.042, .109, .012, 1), age, -1210, 480)
     fleck = g.remap(fronds, 0.38, 0.651, 0.0, 1.0, -1640, -45, "叶片受光")
-    small = g.remap(local, 0.31, 0.70, 0.04, 0.56, -1520, 200, "林隙反光")
+    small = g.remap(local, 0.31, 0.70, 0.01, 0.237, -1520, 200, "林隙反光")
     sunleaf = g.op("MULTIPLY", fleck, small, -1240, 183)
-    forest = g.mix(forest, (0.067, 0.119, 0.024, 1), sunleaf, -966, 470)
-    light = g.remap(rgb.outputs["Z"], 0.13, 0.9, 0.36, 1.42, -1660, 1370, "枝叶上下明暗")
-    clump = g.remap(local, 0.34, 0.68, 0.39, 1.71, -1230, 262)
-    rough = g.remap(fronds, 0.346, 0.681, 0.21, 1.91, -960, 48)
+    forest = g.mix(forest, (.036, .105, .029, 1), sunleaf, -966, 470)
+    light = g.remap(rgb.outputs["Z"], 0.13, 0.9, 0.19, 1.73, -1660, 1370, "枝叶上下明暗")
+    clump = g.remap(local, 0.34, 0.68, 0.30, 1.71, -1230, 262)
+    rough = g.remap(fronds, 0.346, 0.681, 0.27, 1.94, -960, 48)
     tone = g.op("MULTIPLY", clump, rough, -925, 270)
     relief = g.op("MULTIPLY", light, tone, -704, 290)
     forest = g.mix(forest, relief, 0.94, -440, 540, "MULTIPLY", "林中遮蔽")
 
     # Warm earth, darker cultivated ground and a desaturated urban fringe.
-    open_land = g.mix((0.035, 0.082, 0.021, 1), (0.12, 0.148, 0.046, 1), age, -1550, -225)
+    open_land = g.mix((.017, .065, .024, 1), (.177, .228, .037, 1), age, -1550, -225)
     earth = g.remap(rgb.outputs["Y"], 0.37, 0.71, 0.0, 1.0, -1810, -480, "低植被与裸土")
     gravel = g.remap(rgb.outputs["Y"], 0.73, 0.935, 0.0, 1.0, -1790, -712, "建设用地")
-    low = g.mix(open_land, (0.194, 0.119, 0.058, 1), earth, -1250, -244)
+    low = g.mix(open_land, (.31, .166, .063, 1), earth, -1250, -244)
     low = g.mix(low, (0.153, 0.142, 0.105, 1), gravel, -1020, -233)
-    low = g.mix(low, relief, 0.71, -780, -175, "MULTIPLY")
+    low = g.mix(low, relief, 0.67, -780, -175, "MULTIPLY")
     terrain = g.mix(low, forest, canopy, -440, 345, label="林地边界")
 
     # The campus edge interpolates into the very same lawn material at Z=0.
@@ -256,18 +256,18 @@ def _ridge(g, p, quality):
     height = g.op("MULTIPLY", height, canopy, -949, -514)
     lawn = g.op("MULTIPLY", blades, .0021 if quality!="preview" else 0., -915, -713)
     height = g.mix(lawn, height, outside, -670, -516)
-    g.set(p.inputs["Normal"], g.bump(height, 0.79, 0.92, -297, -505, "林冠枝叶层次"))
-    g.set(p.inputs["Specular IOR Level"], g.remap(canopy, 0.0, 1.0, 0.24, 0.082, -687, 807))
+    g.set(p.inputs["Normal"], g.bump(height, 0.65, 0.86, -297, -505, "林冠枝叶层次"))
+    g.set(p.inputs["Specular IOR Level"], g.remap(canopy, 0.0, 1.0, 0.24, 0.047, -687, 807))
     g.set(p.inputs["Roughness"], 0.934)
 
     # The compositor handles atmospheric scattering for the entire scene.
     # Only fade the terrain limit where its detailed relief ends, 1.8–3.6 km.
     dist = g.node("CameraData", -1370, -847).outputs["View Distance"]
-    far = g.remap(dist, 1740.0, 3620.0, 0.0, 0.83, -918, -887, "最外层山脊")
+    far = g.remap(dist, 2110.0, 3860.0, 0.0, 0.69, -918, -887, "最外层山脊")
     far.node.interpolation_type = "SMOOTHERSTEP"
     g.set(p.inputs["Base Color"], g.mix(colour, (0.0, 0.0, 0.0, 1.0), far, 55, 395))
     g.set(p.inputs["Emission Strength"], far)
-    g.set(p.inputs["Emission Color"], (0.222, 0.337, 0.46, 1.0))
+    g.set(p.inputs["Emission Color"], (.137, .228, .349, 1.))
 
 
 def _shore(g, p, quality):

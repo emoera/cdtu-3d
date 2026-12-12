@@ -6,12 +6,13 @@
 
 Use --metal for Apple Silicon. The assembled review preserves the complete
 campus and temporarily replaces only the tested wing mesh with its latest
-local build. --saved-wing keeps the original movie mesh. No file is saved.
+local build. --saved-wing keeps the original movie mesh and lighting.
+Only PNG files are written. No scene is saved.
 
 With --check-only, run clearance and surface probes on the selected --view
-without rendering. The default uses both wings with the project's sky and
-glass, local daylight orientation and an indoor exposure. No cutaway walls,
-hidden camera lights, other buildings or landscaping. Does not save a .blend.
+without rendering. Without --assembled, the script inspects each isolated
+wing with the project's sky, glass and local daylight orientation. Neither
+mode uses cutaway walls or hidden camera lights.
 """
 import argparse
 from contextlib import contextmanager

@@ -361,6 +361,10 @@ def surfaces(plan,col,level):
     benches = np.cos(heights * 0.702 + 0.024 * cross + 0.64 * parcel)
     forest = np.clip(forest + open_ground * (0.127 + 0.19 * benches), 0.0, 1.0)
     soil = np.clip(soil - 0.046 * open_ground * benches, 0.0, 1.0)
+    if level != 2:
+        import yibin_ridge
+
+        shelves = yibin_ridge.openings(cross, uphill, forest, soil, edge)
     relief = heights - blur(blur(blur(heights)))
     slope = np.clip(0.47 + 0.17 * dx - 0.09 * dy + 0.043 * relief, 0.17, 0.86)
     slope += 0.11 * benches * open_ground
@@ -376,6 +380,8 @@ def surfaces(plan,col,level):
         grain = rng.normal(0, 1.0, (n, n))
         amplitude = np.clip((heights - 3) / 18, 0.0, 1.0) * (0.52 + 1.48 * forest)
         delta = (0.76 * grain + 0.65 * blur(grain)) * amplitude
+        # Keep field contours coherent. All original DSM heights stay fixed.
+        delta *= 1. - .87 * shelves
         delta[::res, ::res] = 0.0
         heights += delta
     heights -= 0.112
@@ -386,6 +392,8 @@ def surfaces(plan,col,level):
     terrain_object("宜宾 · 远山与地形 GLO-30", v, f, attributes)
     if level != 2:
         from yibin_outskirts import exclude
+
+        yibin_ridge.ledges(heights, edge, terrain_object, level)
 
         # Stratified, continuous-area scatter. A probability falloff replaces
         # the old hard altitude threshold and keeps the horizon inexpensive.
@@ -503,10 +511,13 @@ def surfaces(plan,col,level):
         stand = octave(61.0) + 0.46 * octave(29.0)
         grove = octave(10.5) + 0.62 * octave(6.2)
         shoots = octave(3.73) + 1.37 * random_field()
-        vigor = np.clip(0.56 + 0.17 * stand + 0.09 * grove, 0.09, 0.95)
-        fraction = ease((cover - 0.11 + 0.058 * grove + 0.041 * shoots) * 1.55) * fringe
-        shape = 6.45 + 0.92 * stand + 0.84 * grove + 1.28 * shoots
-        depth = fraction * np.clip(shape, 2.95, 11.94)
+        fraction = ease((cover - 0.14 + 0.061 * grove + 0.032 * shoots) * 1.68) * fringe
+        dome, tint = yibin_ridge.crowns(X, Y, fraction > .01)
+        vigor = np.clip(.461 + .149 * stand + .109 * grove + .371 * tint, .04, .97)
+        # Pockets of taller crowns above a lower, darker understory.
+        shape = 4.4 + .89 * stand + .78 * grove + 1.09 * shoots + .81 * dome
+        depth = fraction * np.clip(shape, 1.82, 14.8)
+        del dome, tint
         # Sink the underside of every open boundary into the surveyed
         # substrate. No triangles bridge to a clearing or a street below.
         D = depth - 1.14
@@ -515,7 +526,7 @@ def surfaces(plan,col,level):
         slope_light = metric(slope)
         detail = depth - blur(blur(depth))
         shade = np.clip(
-            0.08 + 0.83 * slope_light + 0.011 * depth + 0.116 * detail + 0.049 * grove, 0.055, 0.97
+            -.068 + .802 * slope_light + .028 * depth + .112 * detail + .024 * grove, 0.055, 0.97
         )
         cells = np.flatnonzero(active.ravel()).astype("i")
         row = cells // active.shape[1]
@@ -554,10 +565,11 @@ def surfaces(plan,col,level):
         # authored alpha-tested broadleaf texture as the near camphor trees,
         # on three nonparallel, oblique branches per apex. They do not turn
         # toward the camera. The shoots are buried into the crown at their base.
-        tips = (depth > 2.06) & (detail > 0.15) & (r.random(X.shape, dtype="f") < 0.226)
+        sprouts = np.clip(.084 + .096 * vigor + .041 * grove, .04, .29)
+        tips = (depth > 3.11) & (detail > -.22) & (r.random(X.shape, dtype="f") < sprouts)
         count = int(tips.sum())
         stems = np.stack([f[tips] for f in (X, Y, z)], axis=1)
-        stems[:, 2] -= 0.35
+        stems[:, 2] -= .61
         mat = botany.texture(Kit("芽", col, lod=level), True)
         # One mesh covers all mapped stands, including open ridge lines.
         scale = r.uniform(1.26, 3.09, (count, 1)).astype("f")

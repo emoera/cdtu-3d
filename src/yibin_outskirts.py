@@ -56,6 +56,8 @@ def _layers(b,d):
 
 
 def _buildings(b, d, z):
+    import yibin_precinct as precinct
+    precinct.palette(b)
     rng = Random(7521)
     sample=_ground(z,b.lod)
     for ident, kind, g, roof in d['blocks']:
@@ -68,46 +70,17 @@ def _buildings(b, d, z):
         if kind=='link':
             bottom=base+4.2
             n=3
+        n = precinct.floors(ident,n)
         h = base+n*3.68
         wall = rng.choice(('yo_cloud','yo_chalk','yo_cloud','yo_taupe'))
-        top = 'yo_slate' if kind not in ('shed','hamlet') else rng.choice(('yo_slate','yo_sky','yo_tile'))
-        if kind in ('hamlet','shed'):
-            _rural(b,g,h,base,top,rng)
-        else:
-            for tri in roof:
-                b.face([(x,y,h) for x,y in tri],top)
-                if kind=='link':
-                    b.face([(x,y,bottom) for x,y in reversed(tri)],'yo_slab')
         # Counter-clockwise footprints place the street side on each edge's right.
-        if sum(a[0]*c[1]-a[1]*c[0] for a,c in zip(g,g[1:]+g[:1]))<0:
-            g = g[::-1]
-        for (x,y),(u,v) in zip(g,g[1:]+g[:1]):
-            b.face([(x,y,bottom),(u,v,bottom),(u,v,h),(x,y,h)],wall)
-            l=hypot(u-x,v-y)
-            if l<5 or kind in ('shed','hamlet'):
-                continue
-            a = atan2(v-y,u-x)
-            cx,cy=(x+u)/2,(y+v)/2
-            for k in range(1 if kind=='link' else 0,n):
-                b.box((cx+.046*sin(a),cy-.046*cos(a),base+2+k*3.68),
-                      (l-.84,.10,1.94),'yo_window',a)
-            b.box((cx,cy,h+.24),(l,.32,.48),wall,a)
-            if b.lod<2:
-                # At a distance the piers and floor shadows are the strongest
-                # cues for scale. Give the nearer court denser projecting fins.
-                count=max(2,round(l/(3.36 if kind=='court' else 4.55)))
-                for j in range(1,count):
-                    u0=l*(j/count-.5)
-                    b.box(_tangent(cx,cy,a,u0,-.146,(max(base,bottom)+h)*.5),
-                          (.36 if kind=='court' else .67,.375,h-max(base,bottom)),wall,a)
-                if l>21:
-                    px,py,_=_tangent(cx,cy,a,l*.18,min(3.4,l*.12),h)
-                    b.box((px,py,h+.53),(3.47,2.84,1.06),'yo_chalk',a)
-                    b.box((px,py,h+1.1),(3.53,2.93,.105),'yo_slate',a)
-                if b.lod==0 and (kind=='court' or hypot(cx,cy)<803):
-                    for j in range(1,n):
-                        b.box(_tangent(cx,cy,a,0,-.124,base+j*3.68),
-                              (l,.49,.193),'yo_chalk',a)
+        ccw = g[::-1] if sum(a[0]*c[1]-a[1]*c[0] for a,c in zip(g,g[1:]+g[:1]))<0 else g
+        if kind in ('hamlet','shed'):
+            _rural(b,g,h,base,rng.choice(('yo_slate','yo_sky','yo_tile')),rng)
+            for (x,y),(u,v) in zip(ccw,ccw[1:]+ccw[:1]):
+                b.face([(x,y,bottom),(u,v,bottom),(u,v,h),(x,y,h)],wall)
+        else:
+            precinct.academic(b,ident,kind,ccw,roof,base,bottom,h,n)
 
 
 def _tangent(x,y,a,u,v,h):
@@ -393,7 +366,12 @@ def build(plan,col,lod):
     if lod!=2:
         _verge(b,d,plan['relief']['z'])
     b.flush()
-    _trees(col,lod,d['trees'])
+    import yibin_precinct as precinct
+    b = Kit('邻校 · 院落与水道',col,lod=lod)
+    precinct.palette(b)
+    extra = precinct.yards(b,_grade,exclude)
+    b.flush()
+    _trees(col,lod,d['trees']+extra)
     b = Kit('大学路 · 站台与道路附属物',col,lod=lod)
     _road_detail(b,d)
     b.flush()

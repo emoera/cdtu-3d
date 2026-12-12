@@ -24,6 +24,13 @@ def canopy(scene):
     n=g.noise(uv,.0033,3.35,-645,50,'积云厚度')
     k=g.remap(n,.355,.621,1.,.31,-376,96,'太阳光通过率')
     k.node.interpolation_type='SMOOTHERSTEP'
+    # Homogeneous early light along University Road, with a deeper
+    # late-afternoon contrast across the valley.
+    if scene.objects[SUN].animation_data:
+        for i,minimum in enumerate((.57,.78,.46,.33,.33,.45,.31,.52)):
+            for f in (1+180*i,180+180*i):
+                k.node.inputs[4].default_value=minimum
+                k.node.inputs[4].keyframe_insert('default_value',frame=f)
     surface=g.node('BsdfTransparent',-74,130,'云下局部光强')
     g.set(surface.inputs[0],k)
     g.set(g.node('OutputMaterial',190,130).inputs[0],surface.outputs[0])
@@ -81,7 +88,7 @@ def install(scene):
     mix=next(n for n in tree.nodes if n.label=='远处空气散射')
     fac=next(s for s in mix.inputs if s.identifier=='Factor_Float')
     strength=fac.links[0].from_node.inputs[1]
-    for shot,k in enumerate((.265,.245,.265,.235,.245,.214,.273,.29)):
+    for shot,k in enumerate((.125,.092,.196,.235,.245,.194,.26,.141)):
         for f in (1+shot*180,180+shot*180):
             strength.default_value=k
             strength.keyframe_insert(data_path='default_value',frame=f)
@@ -174,6 +181,34 @@ def aeration():
     # capillary-scale wind chop plus two 0.44 / 0.76 metre gravity-wave bands.
     t=g.node('Value',-1810,-1720,'时间，秒').outputs[0]
     t.driver_add('default_value').driver.expression='(frame-1)/24.0'
+    # Disperse wind waves even outside the aerators. A change of W alone in
+    # a 4-D noise field evolves slowly and leaves wave crests fixed in XY.
+    # Wind shear advects the short waves while the longer waves travel with
+    # their own deep-water phase speeds. All quantities in metres / seconds.
+    from math import cos,sin
+    for node in list(mat.node_tree.nodes):
+        if node.label not in ('横风波纹','交叉小波'):continue
+        v=node.inputs['Vector']
+        drift=(.105,-.72,0.) if node.label=='横风波纹' else (-.51,-.375,0.)
+        travel=g.vec('SCALE',drift,t,-2350,1015 if drift[0]>0 else -80)
+        pos=g.vec('ADD',v.links[0].from_socket,travel,-1925,940 if drift[0]>0 else -80)
+        g.set(v,pos)
+    # A narrow spectrum with mild angular and phase spreading. Keep slopes
+    # small so Fresnel loss and glints respond to the actual view angle.
+    ripple=None
+    for j,(a,w,amp) in enumerate(((1.275,.72,.71),(1.73,.412,.52),
+                  (1.51,.287,.41),(2.135,.215,.26),(.47,.172,.136),(.05,.122,.08))):
+        y=-2560-j*400
+        k=tau/w
+        dot=g.vec('DOT_PRODUCT',origin,(k*cos(a),k*sin(a),0.),-2110,y)
+        speed=g.op('MULTIPLY',t,sqrt(k*9.81),-2090,y-141)
+        angle=g.op('SUBTRACT',dot,speed,-1880,y)
+        wave=g.op('SINE',angle,0,-1680,y)
+        weight=g.op('MULTIPLY',wave,amp,-1460,y)
+        ripple=weight if ripple is None else g.op('ADD',ripple,weight,-1230,y)
+    crest=g.bump(ripple,.69,.0046,-795,-2710,'斜风毛细波与重力波')
+    g.set(crest.node.inputs['Normal'],shader.inputs['Normal'].links[0].from_socket)
+    g.set(shader.inputs['Normal'],crest)
     phase=g.noise(origin,.61,3.2,-2050,-1510,'打散落水环',.0031)
     error=g.op('MULTIPLY',phase,.165,-1830,-1550)
     dist=None

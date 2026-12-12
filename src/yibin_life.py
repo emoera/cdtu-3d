@@ -41,6 +41,9 @@ def _leaf(b, rng, x, y, z, size=1., floating=False):
 
 def _gravel(b, rng, x, y, z, r, wet):
     """Low, irregular, stratified shoreline stone with a broken top rim."""
+    # Split the original six radial samples into irregular strata, then
+    # slant their bedding planes. Derive dressing from stone coordinates
+    # so a change in lithology never moves the other shore props.
     n = 6 if b.lod < 2 else 5
     shape = [(i*tau/n+rng.uniform(-.18,.18), rng.uniform(.76,1.18)) for i in range(n)]
     dx, dy = rng.uniform(-.23,.23), rng.uniform(-.15,.15)
@@ -49,6 +52,14 @@ def _gravel(b, rng, x, y, z, r, wet):
         for a, q in shape:
             pts.append((x+r*(q*scale*cos(a)+h*dx), y+r*(q*scale*sin(a)*.77+h*dy),
                         z+r*(h+rng.uniform(-.086,.086))))
+    if wet and b.lod<2:
+        detail=Random(round(x*31091+y*9888))
+        slope=detail.uniform(-.41,.42)
+        tilt=detail.uniform(-.38,.32)
+        shift=detail.uniform(-.21,.14)*r
+        flat=detail.uniform(.48,1.21)
+        for k,(a,c,h) in enumerate(pts):
+            pts[k]=(a,c,z+flat*(h-z)+(a-x)*slope+(c-y)*tilt+shift)
     faces = [(k+i, k+(i+1)%n, k+n+(i+1)%n, k+n+i)
              for k in (0,n) for i in range(n)]
     faces.extend([tuple(reversed(range(n))), tuple(range(2*n,3*n))])

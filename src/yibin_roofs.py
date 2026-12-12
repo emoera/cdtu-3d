@@ -21,7 +21,17 @@ from yibin_sports import _Frame
 # Both main teaching courts and the activity centre have their own finishes.
 # The glass library lantern and its condenser plinths are handled separately.
 FINISH = {'library','waterside','teaching','office','lab','canteen','dorm','bridge','apartment'}
-SHADES = ('#88867e','#8c8a82','#908e86','#94928a','#98968e','#9c9a92')
+# Each family represents one continuous pour or waterproofing campaign.
+# A wing only draws from the three nearest shades in its assigned family.
+SHADES = ('#70726f','#757670','#797a74', '#827e70','#888477','#8d887a',
+          '#969384','#9c988b','#a29d90', '#a5a08f','#ada897','#b5b1a2')
+_BATCH = {'library':10, 'lab':4, 'waterside':7, 'office':4, 'apartment':7,
+          'teaching':4, 'canteen':1, 'bridge':4, 'dorm':7}
+# Distinguish the brighter rear buildings and the service bridges in the
+# overhead reference. Differences are relative, not measured reflectances.
+_RECOAT = {'S03':10, 'S04':7, 'S05':4, 'S07':7, 'S09':4, 'S10':4, 'S11':10,
+           'S13':7, 'S14':4, 'S16':7, '1280199187':4, '1280199188':4,
+           '1280199191':7, '1280204337':7, '1280204340':4}
 COLORS = tuple('yroof_field'+str(i) for i in range(len(SHADES)))
 
 
@@ -45,8 +55,19 @@ def _patina(m,wall=False):
         stretch.inputs[1].default_value = (3.7,3.7,.36)
         link(xyz,stretch.inputs[0])
         xyz = stretch.outputs[0]
+    elif m.name in COLORS:
+        # Elongate runoff and dust in the local fall direction. Scaling
+        # whole material batches, not individual tiles, keeps marks continuous
+        # across joints and avoids repeating a circular noise motif on each wing.
+        axis = ((.63,1.74,1.),(1.26,.71,1.),(1.03,.42,1.),(.51,1.26,1.))
+        stretch = create('VectorMath',-1390,395,'坡向顺水冲刷')
+        stretch.operation = 'MULTIPLY'
+        stretch.inputs[1].default_value = axis[COLORS.index(m.name)//3]
+        coord = create('TexCoord',-1640,100,'屋面本地米制坐标')
+        link(coord.outputs['Object'],stretch.inputs[0])
+        xyz = stretch.outputs[0]
     coarse = create('TexNoise',-1120,493,'灰尘和防水层老化')
-    coarse.inputs['Scale'].default_value = 1.36 if wall else .091
+    coarse.inputs['Scale'].default_value = 1.36 if wall else .126
     coarse.inputs['Detail'].default_value = 4.4
     coarse.inputs['Roughness'].default_value = .641
     link(xyz,coarse.inputs['Vector'])
@@ -60,7 +81,7 @@ def _patina(m,wall=False):
     ao.inputs['Distance'].default_value = 1.21 if wall else 2.16
     ao.samples = 3
     field = create('MixRGB',-844,413,'表面风化')
-    field.inputs[0].default_value = .24
+    field.inputs[0].default_value = .24 if wall else .434
     link(coarse.outputs['Fac'],field.inputs[1])
     link(fine.outputs['Fac'],field.inputs[2])
     stain = create('MixRGB',-619,431,'墙根与设备基座沉积')
@@ -73,8 +94,8 @@ def _patina(m,wall=False):
     ramp = pigment.color_ramp
     ramp.elements[0].position = .17
     ramp.elements[1].position = .734
-    for elem,tone in ((ramp.elements[0],(.18,.165,.136)),(ramp.elements[1],(1.212,1.192,1.17)),
-                      (ramp.elements.new(.383),(.621,.586,.524)),
+    for elem,tone in ((ramp.elements[0],(.18,.165,.136)),(ramp.elements[1],(1.144,1.121,1.09)),
+                      (ramp.elements.new(.383),(.714,.674,.615)),
                       (ramp.elements.new(.552),(1.01,.981,.949))):
         elem.color = tuple(c*t for c,t in zip(base,tone))+(1.,)
     link(stain.outputs[0],pigment.inputs[0])
@@ -103,7 +124,9 @@ def _palette(b):
                             ('hood','#c0beb1',.23),('pipe','#b7b6af',.43),
                             ('tin','#939895',.39),('base','#8c857b',.018),
                             ('grille','#434a4b',.27),('screed','#b4aea1',.015),
-                            ('duct','#acaeac',.46),('ivory','#ccc8bc',.014)]:
+                            ('duct','#acaeac',.46),('ivory','#ccc8bc',.014),
+                            ('apron','#e7e2d4',.28),('sky','#435358',.51),
+                            ('rib','#726f59',.21),('cap','#bfbdac',.39)]:
         m = b.define('yroof_'+key,color,.675-.34*metal,metal)
         if b.lod<2 and key in ('base','ivory','screed','waterproof'):
             _patina(m,wall=key in ('base','ivory'))
@@ -138,9 +161,9 @@ def _sheet(b, x, y, w, d, z, mat):
             (x+w/2,y+d/2,z),(x-w/2,y+d/2,z)], mat)
 
 
-def _flats(b, rng, w, d, hole, kind):
+def _flats(b, rng, w, d, hole, kind, ident=None):
     # z=0 is the upper face of the structural slab. The cover has less
-    # than 20 mm of relief and sits below the existing equipment plinths.
+    # than 20 mm of field relief and sits below the existing equipment plinths.
     wx, dy = w/2-.269, d/2-.269
     if hole:
         xh, yh = hole[0]/2+.295, hole[1]/2+.295
@@ -151,7 +174,7 @@ def _flats(b, rng, w, d, hole, kind):
     # Restrict a building to a narrow range from one batch of material.
     # Low-frequency weathering then spans multiple sheets without creating
     # a checkerboard effect when tilted away from the flight camera.
-    tone = 4 if kind == 'library' else rng.randint(1,4)
+    tone = _RECOAT.get(ident, _BATCH[kind])
     for lo,hi,a,c in strips:
         spacing = 6.4 if b.lod == 2 else rng.uniform(3.85,5.29)
         cols = max(1,round((hi-lo)/spacing))
@@ -167,7 +190,7 @@ def _flats(b, rng, w, d, hole, kind):
                 if b.lod == 2:
                     _sheet(b,x,y,sx-.029,sy-.029,.018,mat)
                     continue
-                b.box((x,y,.008),(sx-.029,sy-.029,.02),mat)
+                b.box((x,y,.008),(sx-.038,sy-.038,.02),mat)
                 _sheet(b,x, y+sy*.5-.009,sx,.056,.011,'yroof_edge')
                 _sheet(b,x+sx*.5-.009, y,.056,sy-.064,.011,'yroof_edge')
                 if rng.random() < .112:
@@ -177,6 +200,18 @@ def _flats(b, rng, w, d, hole, kind):
                            width,depth,.024,'yroof_waterproof')
                 if b.lod == 0 and kind != 'dorm':
                     b.box((x+sx*.5-.009,y,.019),(.017,sy-.04,.018),'yroof_zinc')
+        if b.lod < 2:
+            # Wider, filled movement joints at 9–15 m intervals. Leave short
+            # breaks in the longitudinal cover strip at each transverse joint.
+            across = 2 if kind in ('waterside','office') else 3
+            span = 3 if kind in ('apartment','canteen') else 2
+            for j in range(span,rows,span):
+                b.box(((lo+hi)*.5,a+j*sy,.019),(hi-lo-.083,.113,.028),'yroof_edge')
+            for i in range(across,cols,across):
+                for j in range(0,rows,span):
+                    step = min(rows-j,span)
+                    b.box((lo+i*sx,a+(j+.5*step)*sy,.024),
+                          (.097,step*sy-.124,.037),'yroof_rib')
 
 
 def _upstand(b, length, blocked, drain, inner=False):
@@ -457,6 +492,298 @@ def _west_service(b,part):
         for k in range(5):
             _flue(b,26.405,-9.8+2.163*k,1.721+.193*(k%3),True)
 
+def _span_roof(b,w,d):
+    """S08. Four pale north-south roof bays visible in the overhead view.
+    The skin is folded sheet over the original large-span slab. Keep the
+    ridge below the existing parapet so the exterior elevation is intact.
+    """
+    pitch = (w-1.54)/4
+    run = d-1.64
+    half = (pitch-.402)*.5
+    for i in range(4):
+        x = (i-1.5)*pitch
+        for s in (-1,1):
+            side = _Frame(b,x,0,angle=pi if s<0 else 0)
+            verts = [(u,v,.646-.49*u/half+t)
+                     for t in (-.036,0.) for u,v in
+                     ((0,-run/2),(half,-run/2),(half,run/2),(0,run/2))]
+            side.mesh(verts,[(3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),
+                             (2,3,7,6),(3,0,4,7)],'yroof_apron')
+            # Fold the two end returns down to the roof.
+            for end in (-1,1):
+                v = end*run/2
+                face = [(0,v,.053),(half,v,.053),(half,v,.156),(0,v,.646)]
+                side.face(face if end<0 else face[::-1],'yroof_cap')
+            for j in range(1,12):
+                t = j/11.
+                side.box((half*t,0,.66-.49*t),(.044,run,.063),'yroof_cap')
+        b.box((x,0,.665),(.236,run+.22,.053),'yroof_apron')
+    for i in range(-2,3):
+        x = pitch*i
+        b.box((x,0,.118),(.398,run+.27,.109),'yroof_rib')
+        for s in (-1,1):
+            b.box((x+s*.176,0,.168),(.055,run+.27,.158),'yroof_tin')
+            b.box((x,s*run*.487,.184),(.235,.526,.039),'yroof_grille')
+
+
+def _hall_caps(b,w,d):
+    # The activity centre already has a tall and a low crown. Add turned
+    # edges, drainage channels and standing seams, clear of the front vents.
+    for lo,hi,z,mat in ((-.356*w,-.054*w,2.446,3),(-.046*w,.356*w,4.586,1)):
+        span = hi-lo
+        run = d*.606
+        x = (lo+hi)*.5
+        b.box((x,1,z+.009),(span,run,.021),COLORS[mat])
+        n = round(span/1.213)
+        for i in range(1,n):
+            b.box((lo+span*i/n,1,z+.043),(.054,run,.088),'yroof_tin')
+        for s in (-1,1):
+            b.box((x+s*(span*.5-.132),1,z+.112),(.208,run,.211),'yroof_edge')
+            b.box((x,1+s*(run*.5-.096),z+.107),(span,.19,.192),'yroof_tin')
+    for x in (-w*.414,w*.443):
+        _duct(_Frame(b,x,1,angle=pi/2),d*.466,.653)
+
+
+def _screen(b,length,height,finish='yroof_tin'):
+    """Open-backed sloping service louvres with a gap below the blades."""
+    steps = max(2,ceil(length/1.84))
+    for i in range(steps+1):
+        x = length*(i/steps-.5)
+        b.box((x,0,.106),(.343,.389,.207),'yroof_base')
+        b.box((x,0,height*.5),(.108,.126,height),'yroof_grille')
+    for i in range(9):
+        z = .249+(height-.331)*i/8
+        b.box((0,.083,z),(length+.152,.133,.087),finish)
+    b.box((0,.032,height),(length+.19,.254,.071),finish)
+
+
+def _bank_screen(b,w,d,hole,kind,blocked,sides=True):
+    # Align to the existing, uncovered fan cells built by yibin_facades.
+    # Leave access on the inward (+/- Y) side, never seal the exhaust.
+    margin = min((w-hole[0])*.5,(d-hole[1])*.5) if hole else min(w,d)*.47
+    count = min(9 if kind=='canteen' else 6,max(1,int(.14*w)))
+    length = count*1.33+.66
+    x,y = .20*w, d*.5-margin*.53
+    if y+1.38>d*.5-.6 or any(blocked(x+u,y,1.809) for u in (-length*.5,0,length*.5)):
+        return
+    _screen(_Frame(b,x,y+1.135),length,1.617)
+    if sides:
+        for s in (-1,1):
+            _screen(_Frame(b,x+s*length*.5,y-.014,angle=-s*pi*.5),
+                    2.143,1.601,'yroof_cap')
+
+
+def _flashing_walk(b,length,width=.93):
+    """Kerbs, non-slip pavers and service covers between two risers."""
+    count = max(3,round(length/1.24))
+    step = length/count
+    b.box((0,0,.042),(length,width+.157,.053),'yroof_waterproof')
+    for i in range(count):
+        x = step*(i+.5-count*.5)
+        b.box((x,0,.089),(step-.038,width,.057),
+              'yroof_screed' if i%7 else 'yroof_tin')
+    for s in (-1,1):
+        b.box((0,s*(width+.097)*.5,.084),(length+.038,.062,.127),'yroof_edge')
+
+
+def _light(b,length,width,height):
+    """Raised ventilating monitor. Dark glazing stands on a metal curb."""
+    b.box((0,0,.113),(length+.435,width+.413,.196),'yroof_base')
+    b.box((0,0,height*.5+.089),(length+.062,width+.065,height),'yroof_grille')
+    b.box((0,0,height+.113),(length,width,.079),'yroof_sky')
+    divisions = max(3,round(length/1.517))
+    for i in range(divisions+1):
+        b.box((length*(i/divisions-.5),0,height+.158),
+              (.073,width+.174,.099),'yroof_tin')
+    for s in (-1,1):
+        b.box((0,s*width*.5,height+.146),(length+.095,.113,.103),'yroof_zinc')
+        _louvers(b,s*length*.292,-width*.5-.059,
+                 height*.5+.103,length*.228,height*.563)
+
+
+def _tower_plant(b,w,d,high,ident):
+    """Cap the cores at the back of the residential slabs with distinct
+    service aprons. Keep the existing stair door and AC openings clear.
+    """
+    y = -.269*d
+    if high:
+        # Stair silhouettes already rise five metres above the slab.
+        # A lower hood, access grilles and short flues flank their landings.
+        for s in (-1,1):
+            x = s*.197*w
+            g = _Frame(b,x,d*.5-1.181)
+            g.box((0,0,1.992),(w*.149,.872,3.953),'yroof_ivory')
+            g.box((0,-.122,4.019),(w*.154,1.059,.153),'yroof_tin')
+            _louvers(g,s*2.,-.477,2.81,2.33,1.246)
+            g.box((-s*1.617,-.464,1.205),(1.517,.105,2.371),'yroof_edge')
+            g.box((-s*1.617,-.701,2.398),(1.868,.671,.157),'yroof_tin')
+        _duct(_Frame(b,0,0),.602*w,.697)
+        _light(_Frame(b,(-.09 if ident=='S11' else .09)*w,y),
+               5.063,2.255,1.265)
+        _flashing_walk(_Frame(b,-.212*w,-1.148),.371*w,.637)
+        for s in (-1,1):
+            for j in range(2 if s==1 else 3):
+                _flue(b,s*(w*.5-2.62-j*1.687),y,1.684+.463*(j%2),j!=1)
+    else:
+        _bank_screen(b,w,d,None,'apartment',lambda *args:False)
+        _duct(_Frame(b,-6.55,y),13.812,.711)
+        _light(_Frame(b,8.82,y+.314),7.644,3.616,1.417)
+        for j in range(3):
+            _flue(b,-17.738+j*1.347,-.17,1.791-.228*(j%2),True)
+
+
+def _service_side(b):
+    """A lower louvred cabinet against the west side of the stair riser.
+    The original door and vent face away from this connection.
+    """
+    b.box((-4.906,0,.127),(3.624,3.543,.229),'yroof_base')
+    b.box((-4.941,0,.778),(3.527,3.33,1.186),'yroof_edge')
+    b.box((-4.942,0,1.409),(3.732,3.512,.146),'yroof_cap')
+    _louvers(_Frame(b,-4.919,0,angle=pi),0,-1.697,.826,2.716,.821)
+    _louvers(_Frame(b,-4.919,0,angle=-.5*pi),0,-1.827,.826,2.47,.821)
+    for j in range(3):
+        x = -5.854+j*.932
+        b.box((x,0,1.49),(.066,3.508,.091),'yroof_tin')
+    # Existing core parapet is 1.904 m above the roof slab.
+    b.box((0,0,1.927),(6.588,4.509,.067),'yroof_tin')
+    b.box((-.887,-.35,2.038),(3.065,1.13,.237),'yroof_grille')
+    b.box((-.887,-.35,2.197),(3.219,1.222,.087),'yroof_hood')
+
+
+def _stair_canopy(b):
+    """Light maintenance canopy on posts over the back of a roof stair."""
+    for x in (-3.672,3.672):
+        for y in (1.109,3.624):
+            b.box((x,y,.109),(.327,.327,.205),'yroof_edge')
+            b.box((x,y,1.172),(.129,.119,2.319),'yroof_tin')
+        b.box((x,2.363,2.323),(.152,3.196,.166),'yroof_grille')
+    for y in (1.112,3.622):
+        b.box((0,y,2.424),(7.849,.142,.174),'yroof_tin')
+    b.box((0,2.36,2.528),(8.113,3.264,.061),'yroof_cap')
+    for j in range(-5,6):
+        b.box((j*.699,2.36,2.575),(.046,3.264,.055),'yroof_tin')
+    b.box((0,4.037,2.469),(8.204,.157,.159),'yroof_rib')
+    _rainhead(b,-3.676,4.045,2.391)
+
+
+def _individual(b,part,blocked):
+    """Low details limited to the distinct patterns of each wing.
+    Heights, sheet pitches and hardware remain indicative. No part of a
+    courtyard, entrance or roof light is replaced or masked.
+    """
+    kind, ident, hole = part['kind'],part['id'],part['court']
+    w,d,h = part['size']
+    if kind=='apartment':
+        _tower_plant(b,w,d,part['floors']>=14,ident)
+    elif kind=='office' and hole:
+        _stair_canopy(_Frame(b,-.25*w,d*.5-.49*min((w-hole[0])/2,(d-hole[1])/2)))
+        # Yuebin: shadow gap and raised service route around the inner well.
+        _bank_screen(b,w,d,hole,kind,blocked)
+        _flashing_walk(_Frame(b,0,-10.039),22.465,1.27)
+        for s in (-1,1):
+            _flashing_walk(_Frame(b,s*10.516,-.744,angle=pi*.5),16.937)
+        _duct(_Frame(b,-16.038,-3.928,angle=pi*.5),18.25,.558)
+        for i in range(3):
+            _flue(b,-16.02+i*1.538,-16.192,1.87-i*.173,i==0)
+        # The two shorter exhausts and narrow service sill on the back.
+        _duct(_Frame(b,4.334,-16.339),11.392,.786)
+        for i in range(2):
+            _flue(b,12.087+i*1.456,-16.026,1.528+.298*i,True)
+    elif kind=='waterside':
+        if hole:
+            _service_side(_Frame(b,-.25*w,d*.5-.49*min((w-hole[0])/2,(d-hole[1])/2)))
+            _duct(_Frame(b,-14.257,-4.493,angle=.5*pi),15.203,.602)
+            _flashing_walk(_Frame(b,3.016,-11.28),18.548)
+        elif '湖侧' in part['name']:
+            _duct(_Frame(b,-.346*w,-1.029),5.048,.561)
+            _bank_screen(b,w,d,None,kind,blocked,False)
+        elif '南端' in part['name']:
+            _flashing_walk(_Frame(b,1.584,-1.537),13.37,.789)
+    elif kind=='canteen':
+        _bank_screen(b,w,d,hole,kind,blocked,False)
+        if hole:
+            # The central rectangle in the overview cannot distinguish a
+            # skylight from an open court at this scale. Keep the court open.
+            for i in range(3):
+                x = -31.22+3.129*i
+                _duct(_Frame(b,x,.998,angle=.5*pi),24.909,.879)
+                _flue(b,x,-14.353,2.19-.16*i,True)
+            _light(_Frame(b,-13.61,-21.173),8.26,3.793,1.186)
+            _duct(_Frame(b,1.63,27.461),29.284,.768)
+        else:
+            _light(_Frame(b,-11.41,2.869),16.623,4.231,.871)
+            _light(_Frame(b,23.96,-6.291,angle=pi/2),13.15,3.134,1.195)
+            _duct(_Frame(b,6.661,-8.135),27.057,.936)
+            for x in (-35.912,34.208):
+                _duct(_Frame(b,x,1.058,angle=.5*pi),31.256,.689)
+                for i in range(4):
+                    _flue(b,x+2.797,-8.883+3.698*i,2.037+.277*(i%2),True)
+    elif ident=='S06':
+        _light(_Frame(b,8.345,.021),16.933,6.183,.623)
+        _light(_Frame(b,-11.419,.04),9.271,5.358,.503)
+        _light(_Frame(b,-10.979,11.568),10.516,2.796,.964)
+        _duct(_Frame(b,-11.12,-8.985,angle=pi*.5),8.045,.611)
+    elif kind=='library':
+        # Light service lanes beside the six existing condenser pads.
+        for s in (-1,1):
+            _flashing_walk(_Frame(b,22.761*s,0,angle=pi*.5),38.692,.847)
+            if b.lod==1:
+                # The close variant already has guards in yibin_landmarks.
+                # The top edge of the existing fan is 1.475 above this deck.
+                for y in (-d*.235,0,d*.235):
+                    for u in (-1.4,1.4):
+                        for v in (-3.05,0,3.05):
+                            x,t = s*w*.34+u,y+v
+                            for k in range(3):
+                                b.box((x,t,1.488),(1.853,.049,.047),'yroof_tin',k*pi/3)
+                            b.cylinder((x,t,1.509),.199,.073,'yroof_cap',n=8)
+        # The oblique overhead image shows an interrupted dark apron and a
+        # larger pale field toward the entry. Leave room for a service route.
+        _duct(_Frame(b,-.983,22.436),22.534,.556)
+        _light(_Frame(b,-6.592,19.994),7.504,2.252,.957)
+        _light(_Frame(b,2.337,19.671),6.842,2.925,.894)
+        _duct(_Frame(b,-5.611,-23.173),16.459,.725)
+        for i in range(2):
+            _light(_Frame(b,-10.871+i*6.651,-20.479),5.774,2.326,.869)
+        for i in range(3):
+            _flue(b,6.738+i*1.508,20.655,1.511+(i==2)*.316,True)
+    elif kind=='lab' and hole:
+        _bank_screen(b,w,d,hole,kind,blocked,False)
+        _flashing_walk(_Frame(b,0,-12.936),22.712)
+        for x in (-18.12,18.12):
+            _duct(_Frame(b,x,0,angle=pi*.5),15.993,.722)
+    elif kind=='dorm' and w>45 and ident in ('S04','S16','1280199187','1280199188'):
+        # Existing domestic vents at the edges and central trunk are retained.
+        if not blocked(-.111*w,-.264*d,9.372):
+            _flashing_walk(_Frame(b,-.111*w,-.264*d),.301*w,.748)
+        if not blocked(-.436*w,.012*d,2.69):
+            _light(_Frame(b,-.436*w,.012*d,angle=.5*pi),4.256,2.39,1.396)
+
+
+def _fan_grilles(b,w,d,hole,kind,seed):
+    """Match the original fan cells in yibin_facades._roof. Use identical
+    per-wing seeds to keep even the fine guard wires seated on each cover.
+    """
+    margin = min((w-hole[0])/2,(d-hole[1])/2) if hole else min(w,d)*.47
+    if margin<3.25 or min(w,d)<10:
+        return
+    count = min(9 if kind=='canteen' else 6,max(1,int(.14*w)))
+    rng = Random(seed)
+    for i in range(count):
+        x = .20*w-1.33*(i+.5-count*.5)
+        if abs(x)>w*.5-1:
+            continue
+        y,z = d*.5-margin*.53,.3195+rng.uniform(.77,1.25)
+        # Two raised cross members and the centre cap, with finer
+        # wirework on the close LOD alone.
+        for k in range(2):
+            b.box((x,y,z+.013),(.775,.031,.034),'yroof_tin',k*pi*.5)
+        b.cylinder((x,y,z+.034),.104,.068,'yroof_cap',n=8)
+        if b.lod==0:
+            for k in (-4,-3,-2,-1,1,2,3,4):
+                b.box((x+k*.078,y,z+.008),(.014,.742-.021*k*k,.017),'yroof_tin')
+
+
 def build(plan,col,lod):
     """Append Yibin roof finishes in the same metric frame as tools/build.py."""
     if lod<2:
@@ -466,10 +793,11 @@ def build(plan,col,lod):
             m = bpy.data.materials.get('room_membrane'+str(i))
             if m is not None:
                 _patina(m)
-    for part in plan['buildings']:
+    for j,part in enumerate(plan['buildings']):
         kind = part['kind']
         main = kind in ('pengbo','tongbo') and lod<2
-        if not main and kind not in FINISH:
+        crown = kind in ('activity','gym') and lod<2
+        if not main and not crown and kind not in FINISH:
             continue
         w,d,h = part['size']
         hole = part['court'] or None
@@ -480,7 +808,12 @@ def build(plan,col,lod):
         deck = _Frame(box)
         rng = Random('Yibin sheet '+part['name'])
         blocked = _blocked(plan,part)
-        if main:
+        if crown:
+            if kind == 'gym':
+                _span_roof(deck,w,d)
+            else:
+                _hall_caps(deck,w,d)
+        elif main:
             _main_plant(deck,w,d,hole,kind=='pengbo',blocked)
         elif kind == 'library':
             _library(deck,w,d,blocked,rng)
@@ -489,11 +822,12 @@ def build(plan,col,lod):
             # junctions. Cover the whole slab without coplanar overlap.
             lower = (kind,w,d) in (('waterside',36.,15.4),
                                     ('dorm',22.,25.),('dorm',15.5,20.))
-            _flats(_Frame(deck,z=-.009 if lower else 0.),rng,w,d,hole,kind)
-        if lod < 2 and kind not in ('bridge','library'):
+            _flats(_Frame(deck,z=-.009 if lower else 0.),rng,w,d,hole,kind,part['id'])
+        if lod < 2 and not crown and kind not in ('bridge','library'):
             if not main:
                 _perimeter(deck,w,d,hole,kind,blocked)
             _existing_core(deck,w,d,hole,blocked)
+            _fan_grilles(deck,w,d,hole,kind,100+j)
             if kind in ('office','waterside','lab','teaching','canteen'):
                 _pipes(deck,w,d,hole)
             if not main and part['id'] in ('1280199186','1280204338') and hole:
@@ -507,6 +841,7 @@ def build(plan,col,lod):
                           rng.uniform(2.02,2.65),blocked)
         if lod<2:
             _west_service(deck,part)
+            _individual(deck,part,blocked)
         o = box.flush()
         if o is not None:
             x,y,a = part['pose']

@@ -156,6 +156,8 @@ if not web:
         import photography
         photography.apply(sc,quality=args.quality,hour=args.hour)
         cloud_light.install(sc)
+        import yibin_soils
+        yibin_soils.install(plan)
         if args.quality=='movie':
             import yibin_traffic
             yibin_traffic.animate(sc,plan)
