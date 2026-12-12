@@ -282,25 +282,46 @@ def _soffit(b, level, z, n):
     _ring(b,r-.003,r+.011,low-.031,z-.754,'lib_shadow',n)
     _ring(b,r-.038,r+.023,z-.786,z-.756,'lib_beech',n)
     _ring(b,r+.019,r+.115,low-.043,low,'lib_shadow',n)
-    _ring(b,r+.112,r+.133,low-.047,low-.039,'silver',n)
     _ring(b,r+.219,r+.235,low-.069,low,'lib_shadow',n)
     _ring(b,r+.235,r+.763,low-.068,low,'lib_plaster',n)
     _ring(b,r+.764,r+.777,low-.057,low,'lib_shadow',n)
     _ring(b,r+.778,r+1.61,low-.068,low,'lib_plaster',n)
-    # Recessed diffusers with joint clearances and a metal end cap.
-    # Tangential cuts align with the adjacent panel seams.
-    for k in range(40):
+    # Adjacent lenses share a clip. Interpolate estimated fitting tolerances
+    # between supports, leaving the beam and the plaster datum alone.
+    rng = Random(6217+level)
+    clips = [(rng.uniform(-.0025,.0025),rng.uniform(-.001,.001)) for _ in range(40)]
+    trim = []
+    steps = n//40
+    profile = ((.134,-.018),(.209,-.018),(.213,-.009),(.213,-.002),(.13,-.002),(.13,-.009))
+    for k,(dr,dz) in enumerate(clips):
         a = k*tau/40
-        u = a+.00066
-        v = a+tau/40-.00066
-        lens = 'lib_warm' if (k*11+level*17)%13 in (0,3,7) else 'lib_recess'
-        points = [u]+[a+j*tau/n for j in range(1,n//40)]+[v]
-        _sweep(b,[[_polar(phi,r+dr,low+h) for dr,h in (
-            (.134,-.018),(.209,-.018),(.213,-.009),(.213,-.002),(.13,-.002),(.13,-.009))]
-            for phi in points],lens,False)
-        b.box(_polar(a,r+.172,low-.018),(.078,.012,.035),'lib_shadow',a)
+        end_r,end_z = clips[(k+1)%40]
+        # A short run on one driver shares the same light output.
+        if k%3==0:
+            lens = 'lib_warm' if rng.random()<.25 else 'lib_recess'
+        sag = rng.uniform(.0005,.002)
+        sections = []
+        for j in range(steps+1):
+            t = j/steps
+            phi = a+j*tau/n
+            radius = r+dr+(end_r-dr)*t
+            height = low+dz+(end_z-dz)*t
+            if j<steps:
+                trim.append([_polar(phi,radius+x,height+h) for x,h in (
+                    (.112,-.047),(.133,-.047),(.133,-.039),(.112,-.039))])
+            # Independent saw cuts leave 1–3 mm either side of the 10 mm web.
+            if j==0 or j==steps:
+                phi += (1 if j==0 else -1)*rng.uniform(.006,.008)/(radius+.1715)
+            height -= 4*t*(1-t)*sag
+            sections.append([_polar(phi,radius+x,height+h) for x,h in profile])
+        _sweep(b,sections,lens,False)
+        # The retaining flange laps both ends and bears against the lens.
+        depth = .018-dz
+        b.box(_polar(a,r+.1715+dr,low-depth/2),(.088,.010,depth),'lib_shadow',a)
+        b.box(_polar(a,r+.1715+dr,low-depth-.001),(.088,.021,.002),'steel',a)
         if k%2==0:
             b.box(_polar(a,r+.929,low-.069),(1.369,.006,.004),'lib_shadow',a)
+    _sweep(b,trim,'silver')
     # Flush linear supply slots sit towards the outer edge, above the
     # gallery. The width of the central overhead aperture stays unchanged.
     for i in range(12):

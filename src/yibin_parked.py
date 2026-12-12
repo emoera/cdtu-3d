@@ -5,7 +5,8 @@ from math import cos, pi, radians, sin
 from random import Random
 
 from props import _loft, _rodline, _shell
-from yibin_vehicles import FLEET, HATCH, MINI, MPV, SEDAN, SUV, VAN, Body, _wheels
+from yibin_saloons import install_road, saloon_mesh
+from yibin_vehicles import FLEET, HATCH, MINI, MPV, SEDAN, SUV, VAN, Body, _pane, _wheels
 
 # Adapt the electric saloons to a shorter, swept rear deck. Keep the moving
 # fleet's dimensions and finishes independent of these stationary prototypes.
@@ -38,33 +39,6 @@ def _paint(b, colour, rough, metal):
     shader = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
     shader.inputs['Coat Weight'].default_value = .74
     shader.inputs['Coat Roughness'].default_value = rough * .56
-    return m
-
-
-def _pane(b, colour, rough):
-    """One thin pane. Combine both air/glass reflections, 2F/(1+F)."""
-    from lookdev import Graph
-
-    m = b.define('yb_autoglass_' + colour, '#' + colour, rough)
-    tree = m.node_tree
-    if any(n.type == 'FRESNEL' for n in tree.nodes):
-        return m
-    tree.nodes.clear()
-    g = Graph(tree)
-    f = g.node('Fresnel', -860, 180)
-    f.inputs['IOR'].default_value = 1.51
-    double = g.op('MULTIPLY', f.outputs[0], 2., -650, 270)
-    denom = g.op('ADD', f.outputs[0], 1., -650, 35)
-    fraction = g.op('DIVIDE', double, denom, -450, 190)
-    through = g.node('BsdfTransparent', -425, -35)
-    through.inputs[0].default_value = m.diffuse_color
-    spec = g.node('BsdfAnisotropic', -425, -215)
-    spec.inputs['Roughness'].default_value = rough
-    mix = g.node('MixShader', -150, 80)
-    g.set(mix.inputs[0], fraction)
-    g.set(mix.inputs[1], through.outputs[0])
-    g.set(mix.inputs[2], spec.outputs[0])
-    g.set(g.node('OutputMaterial', 80, 80).inputs[0], mix.outputs[0])
     return m
 
 
@@ -102,12 +76,12 @@ def _cabin(b, f, paint):
     car = f.body
     w, z, h = car.width/2, car.belt, car.height
     c, p, q, v = car.cowl, car.header, car.roof_end, car.sill
-    t = w * (.865 if car in (MINI, MPV) else .765 if car in (SEDAN, FASTBACK) else .80)
+    t = w * (.865 if car in (MINI, MPV) else .80)
     m = (p+q)/2
     roof = _paint(b, f.roof, .253, .23) if f.roof else paint
     front = _pane(b, 'e2f1ee', .054) if f.electric else _pane(b, 'e2e9ef', .083)
     dark = _pane(b, '78909b', .073) if f.roof or car is MPV else _pane(b, 'a7b8ba', .094)
-    skylight = _pane(b, '57636c', .059) if car is FASTBACK or car is SUV and f.electric else roof
+    skylight = _pane(b, '57636c', .059) if car is SUV and f.electric else roof
 
     # Cross sections from scuttle through header to tailgate. The outside
     # columns of this continuous skin are the painted pillars and roof rails.
@@ -205,6 +179,8 @@ def _mesh(name, collection):
     from campuskit import Kit
 
     f = MODELS[name]
+    if f.body in (SEDAN, FASTBACK):
+        return saloon_mesh('校园停车 · '+name, f, collection)
     b = Kit('校园停车 · '+name, collection, lod=1)
     paint = _paint(b, f.colour, .221 if f.electric else .309 if f.body in (HATCH, MPV) else .274,
                    .14 if f.electric else .36)
@@ -221,7 +197,8 @@ def _mesh(name, collection):
 
 
 def install(scene, plan):
-    """Replace only parked mesh links. Traffic still owns every road car."""
+    """Install the non-Web meshes before traffic assigns routes and keyframes."""
+    install_road(scene, plan)
     meshes = {}
     for i, name in fleet(plan['props']):
         obj = scene.objects[f'car · {i:04d}']

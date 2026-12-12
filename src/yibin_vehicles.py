@@ -1,8 +1,8 @@
 """Small cars, crossovers and vans for University Road. Metres, local -Y forward.
 
 These are typical proportions for the Chinese market, not surveyed vehicles.
-Each finish shares one mesh between its trips. The old campus sedans keep
-their original meshes and materials, including the dark car on the ring road.
+Each finish shares one mesh between its trips. Campus saloons keep their
+original colour assignments and contact points on the ring road.
 """
 
 from math import cos, pi, sin
@@ -69,6 +69,33 @@ def _finish(b, colour, rough, metal, coat=0.0):
     p = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
     p.inputs["Coat Weight"].default_value = coat
     p.inputs["Coat Roughness"].default_value = 0.12
+    return m
+
+
+def _pane(b, colour, rough):
+    """One thin pane. Combine both air/glass reflections, 2F/(1+F)."""
+    from lookdev import Graph
+
+    m = b.define('yb_autoglass_' + colour, '#' + colour, rough)
+    tree = m.node_tree
+    if any(n.type == 'FRESNEL' for n in tree.nodes):
+        return m
+    tree.nodes.clear()
+    g = Graph(tree)
+    f = g.node('Fresnel', -860, 180)
+    f.inputs['IOR'].default_value = 1.51
+    double = g.op('MULTIPLY', f.outputs[0], 2., -650, 270)
+    denom = g.op('ADD', f.outputs[0], 1., -650, 35)
+    fraction = g.op('DIVIDE', double, denom, -450, 190)
+    through = g.node('BsdfTransparent', -425, -35)
+    through.inputs[0].default_value = m.diffuse_color
+    spec = g.node('BsdfAnisotropic', -425, -215)
+    spec.inputs['Roughness'].default_value = rough
+    mix = g.node('MixShader', -150, 80)
+    g.set(mix.inputs[0], fraction)
+    g.set(mix.inputs[1], through.outputs[0])
+    g.set(mix.inputs[2], spec.outputs[0])
+    g.set(g.node('OutputMaterial', 80, 80).inputs[0], mix.outputs[0])
     return m
 
 
@@ -150,7 +177,7 @@ def _coachwork(b, f):
         ],
         roof,
     )
-    if car in (SEDAN, SUV) and f.electric:
+    if car is SUV and f.electric:
         _shell(
             b,
             [
@@ -173,7 +200,7 @@ def _coachwork(b, f):
             0.044,
             paint,
         )
-        for u in [0.37] if car is MINI else [0.025, q - 0.2] if car is SEDAN else [0.01, q - 0.51]:
+        for u in [0.37] if car is MINI else [0.01, q - 0.51]:
             b.rod((s * w * 0.947, u, z + 0.012), (s * t, u + 0.048, h - 0.091), 0.053, "black")
             b.box((s * w * 0.988, u - 0.13, z - 0.103), (0.032, 0.15, 0.03), "silver")
         if car is SUV:
@@ -236,6 +263,10 @@ def vehicle_mesh(name, collection):
     from campuskit import Kit
 
     finish = FLEET[name]
+    if finish.body is SEDAN:
+        from yibin_saloons import saloon_mesh
+
+        return saloon_mesh("大学路 · " + name, finish, collection)
     b = Kit("大学路 · " + name, collection, lod=1)
     _coachwork(b, finish)
     _lamps(b, finish)
