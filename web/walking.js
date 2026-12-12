@@ -86,7 +86,7 @@ export class WalkSurface {
           type = /^(lib_grey|lib_white|lib_step)$/.test(material) ? 'floor' : 'room';
         }
       } else if (this.theatre && /礼堂/.test(name)) {
-        if (/^(theatre_carpet|stage_maple)$/.test(material)) type = 'floor';
+        if (/^(theatre_carpet|theatre_aisle|stage_maple)$/.test(material)) type = 'floor';
         else if (/^yb_seat_/.test(material)) type = 'seat';
         else if (/声学侧墙|台口与侧幕/.test(name)) type = 'room';
         else return;
@@ -193,7 +193,7 @@ export class WalkSurface {
     const room = theatre ?? this.library?.cells.get(id);
     let y = -Infinity;
     if (theatre) {
-      // The carpet extends under the aisle half-steps and the stage apron.
+      // Newer floors assign the half-steps and landing to a separate material.
       // Take the highest tread at this XZ. move() rejects excessive rises.
       for (const t of theatre) {
         if (t.type === 'floor' && t.maxY>y && contact(t,x,z)) y = t.maxY;
