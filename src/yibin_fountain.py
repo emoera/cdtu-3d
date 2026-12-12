@@ -30,8 +30,8 @@ def _palette(level):
     # retain more of the lake and sky colours through refraction.
     for name, rgb, rough, transmission in (
             ('yb_foam', '#f7f9f6', .31, .07),
-            ('yb_spray', '#deeeea', .17, .29),
-            ('yb_rill', '#dbeae9', .106, .57)):
+            ('yb_spray', '#deeeea', .17, .38),
+            ('yb_rill', '#dbeae9', .106, .88)):
         m = material(name, rgb, rough)
         if level == 2:
             continue
@@ -135,6 +135,7 @@ def _flight(col, level, x, y, paths, place):
     that the vector pass never sees a reset across the surface.
     """
     rng = Random(85173+y)
+    breakup = Random(4263+y)
     count = 31 if level else 38
     lead = .059  # one frame plus clearance for the longest droplet tip
     for j in range(count):
@@ -142,46 +143,86 @@ def _flight(col, level, x, y, paths, place):
         chord, arch = [], []
         period = rng.uniform(1.355, 1.555)
         phase = (j/count+y*.01637+rng.uniform(-.38, .38)/count) % 1
+        hits = []
         for angle, run, speed in paths:
             a = angle+rng.gauss(0, .023)
             vz = min((period-2*lead)*GRAVITY/2, speed+rng.gauss(0, .13))
             flight = 2*vz/GRAVITY
             start = -rng.uniform(lead, period-flight-lead)
             horizontal = run*rng.uniform(.935, 1.065)/flight
-            radius = rng.triangular(.0042, .019, .0087)
+            # A few large parcels carry most of the visible splash. Keep
+            # the launch sequence independent of their breakup and impact.
+            radius = .0028+.021*rng.triangular(0., 1., .31)**1.48
             stretch = rng.uniform(.0011, .006)
             if rng.random() < .096:
                 stretch *= 1.67
             mat = rng.choice(('yb_spray', 'yb_rill', 'yb_foam', 'yb_spray'))
-            _drop(b, chord, arch, start, period,
-                  (x+NOZZLE*cos(a), y+NOZZLE*sin(a)),
-                  (horizontal*cos(a), horizontal*sin(a), vz), radius, stretch, mat)
+            origin = x+NOZZLE*cos(a), y+NOZZLE*sin(a)
+            vx, vy = horizontal*cos(a), horizontal*sin(a)
+            _drop(b, chord, arch, start, period, origin, (vx, vy, vz), radius, stretch, mat)
+            if radius > .009:
+                # Small beads peel off the larger parcel. Slightly slower
+                # vertical speeds also keep their resets fully submerged.
+                for _ in range(breakup.randint(1, 3)):
+                    velocity = (vx+breakup.gauss(0, .084), vy+breakup.gauss(0, .084),
+                                vz*breakup.uniform(.972, 1.))
+                    _drop(b, chord, arch, start, period, origin, velocity,
+                          breakup.uniform(.002, .0058), breakup.uniform(.0007, .0028),
+                          breakup.choice(('yb_spray', 'yb_foam')))
+            if radius > .014:
+                px = origin[0]+(vx+WIND[0]*flight)*flight
+                py = origin[1]+(vy+WIND[1]*flight)*flight
+                hits.append((px, py, flight-start, a, radius))
         _packet(b, place, chord, arch, phase, period)
+        if hits:
+            _burst(col, level, hits, place, phase, period, breakup)
 
 
-def _burst(col, level, sites, y, place):
-    """Secondary, shorter arcs scattered around each stream's landing."""
-    rng = Random(301+y)
-    # The slowest secondary drops need extra immersion for their full
-    # radius to clear the surface a frame before and after each reset.
-    lead = .072
-    for group in range(7):
-        b = Kit('博翠湖 · 入水与回溅', col, lod=level, uv=False)
-        chord, arch = [], []
-        period = .38+group*.026
-        for px, py in sites:
-            if rng.random() < .19 and level:
-                continue
-            a = rng.uniform(0, tau)
-            vz = rng.uniform(.68, (period-2*lead)*GRAVITY/2)
-            speed = rng.uniform(.55, 1.64)
-            start = -rng.uniform(lead, period-2*vz/GRAVITY-lead)
-            radius = rng.triangular(.005, .019, .009)
-            _drop(b, chord, arch, start, period,
-                  (px+rng.gauss(0, .11), py+rng.gauss(0, .11)),
-                  (speed*cos(a), speed*sin(a), vz), radius, rng.uniform(.004, .014),
-                  'yb_foam' if rng.random() < .65 else 'yb_spray')
-        _packet(b, place, chord, arch, (group*.618+y*.037) % 1, period)
+def _crest(b, chord, arch, start, period, x, y, angle, rng):
+    """A short breaking crest spreading from the same impact as the spray.
+
+    The cross-section rises and sinks as a unit. Its edges and both tips
+    stay submerged. A quadratic envelope shares the spray's shape keys.
+    """
+    life = rng.uniform(.27, .51)
+    height = rng.uniform(.014, .041)
+    speed = rng.uniform(.41, .72)
+    width = rng.uniform(.03, .052)
+    span = rng.uniform(.71, 2.43)
+    rise = 4*height/life**2
+    verts, faces = [], []
+    for i in range(6):
+        a = angle+span*(i/5-.5)
+        u, v = cos(a), sin(a)
+        r = .054+speed*start+rng.uniform(-.012, .012)
+        z = WATER+rise*start*(life-start)
+        tip = height*(sin(i*tau/10)*rng.uniform(.76, 1.)-1.)
+        for offset, dz in ((-width, -height-.009), (0., tip), (width, -height-.009)):
+            verts.append((x+(r+offset)*u, y+(r+offset)*v, z+dz))
+            chord.append((speed*period*u, speed*period*v, rise*period*(life-2*start-period)))
+            arch.append((0., 0., rise*period**2/4))
+        if i:
+            for k in (3*i-3, 3*i-2):
+                faces.append((k, k+1, k+4, k+3))
+    b.mesh(verts, faces, rng.choice(('yb_rill', 'yb_spray')))
+
+
+def _burst(col, level, hits, place, phase, period, rng):
+    """Delay the reset by half a cycle to leave room for the full rebound."""
+    b = Kit('博翠湖 · 入水与回溅', col, lod=level, uv=False)
+    chord, arch = [], []
+    for x, y, hit, angle, radius in hits:
+        start = .5*period-hit
+        for _ in range(rng.randint(2, 5)):
+            a = angle+rng.gauss(0., 1.34)
+            vz = rng.triangular(.64, 2.09, 1.11)
+            speed = rng.uniform(.44, 1.65)
+            _drop(b, chord, arch, start, period, (x, y),
+                  (speed*cos(a), speed*sin(a), vz), radius*rng.uniform(.24, .69),
+                  rng.uniform(.004, .016), rng.choice(('yb_foam', 'yb_spray')))
+        if radius > .016:
+            _crest(b, chord, arch, start, period, x, y, angle+rng.gauss(0., .8), rng)
+    _packet(b, place, chord, arch, (phase-.5) % 1, period)
 
 
 def _stem(b, sway, x, y, angle, run, speed, rng):
@@ -229,7 +270,6 @@ def _stem(b, sway, x, y, angle, run, speed, rng):
                            for xx, yy, zz in verts[-sides:])
     faces.append(tuple(range(n*sides, (n+1)*sides)))
     b.mesh(verts, faces, 'yb_stream' if b.lod != 2 else 'yb_spray')
-    return x+u*(NOZZLE+run)+ax*flight**2, y+v*(NOZZLE+run)+ay*flight**2
 
 
 def _web_wakes(col, rng, x, y, place):
@@ -267,7 +307,7 @@ def build(plan, col, level):
         obj.data.polygons.foreach_set('use_smooth', np.ones(len(obj.data.polygons), bool))
 
     for x, y in AERATORS:
-        sites, paths = [], []
+        paths = []
         b = Kit('博翠湖 · 曝气水花', col, lod=level, uv=False)
         rng = Random(y+1913)
         b.cylinder((x, y, WATER+.036), .32, .112, 'steel', 16)
@@ -279,7 +319,7 @@ def build(plan, col, level):
             run = max(2.05, min(4.78, r-NOZZLE+rng.gauss(0, .41)))
             speed = rng.uniform(4.27, 6.)
             paths.append((a, run, speed))
-            sites.append(_stem(b, sway, x, y, a, run, speed, rng))
+            _stem(b, sway, x, y, a, run, speed, rng)
         obj = b.flush()
         place(obj)
         if level == 2:
@@ -287,5 +327,4 @@ def build(plan, col, level):
             continue
         for j, key in enumerate(_keys(obj, *sway, ('水柱起伏 1', '水柱起伏 2'))):
             key.driver_add('value').driver.expression = f'0.5+0.368*sin(frame*0.667+{y+j*tau/4})'
-        _burst(col, level, sites, y, place)
         _flight(col, level, x, y, paths, place)

@@ -30,7 +30,64 @@ def check_reset(obj):
     for t in (0., step, 1-step, 1.):
         depth = base+(linear-base)*(.125+.75*t)+(arc-base)*(.125+3*t*(1-t))
         assert depth.max() < fountain.WATER, (obj.name, t, depth.max())
+    # A six-section wave strip has two quads per interval. At the
+    # highest point only the interior ridge may emerge from the lake.
+    quads = [min(p.vertices) for p in obj.data.polygons if len(p.vertices) == 4]
+    if quads:
+        assert len(quads) % 10 == 0
+        bend = 3*(arc-base)
+        speed = .75*(linear-base)+bend
+        peak = base+.125*(linear+arc-2*base)+speed**2/(4*bend)
+        index = np.asarray(quads[::10])[:, None]+np.arange(18)
+        heights = (peak[index]-fountain.WATER).reshape(-1, 6, 3)
+        assert heights[:, :, (0, 2)].max() < 0
+        assert heights[:, (0, 5), 1].max() < 1e-5
+        assert heights[:, 2:4, 1].min() > .009
     return len(base)
+
+
+def crossings(obj, descending):
+    """Return (x, y, fraction of packet cycle) at each waterline crossing.
+
+    Sample the centres of all bipyramids, ignoring the quads of the
+    spreading crests. Solve for the crossing between integer frames.
+    """
+    triangles = [min(p.vertices) for p in obj.data.polygons if len(p.vertices) == 3]
+    waist = np.asarray(triangles[::8])[:, None] + np.arange(4)
+    centres = []
+    for key in obj.data.shape_keys.key_blocks:
+        xyz = np.empty((len(key.data), 3), dtype='f')
+        key.data.foreach_get('co', xyz.ravel())
+        centres.append(xyz[waist].mean(axis=1, dtype=float))
+    base, linear, arc = centres
+    start = base+.125*(linear+arc-2*base)
+    bend = 3*(arc-base)
+    velocity = .75*(linear-base)+bend
+    v, g = velocity[:, 2], bend[:, 2]
+    d = np.sqrt(v*v+4*g*(start[:, 2]-fountain.WATER))
+    t = (v+d if descending else v-d)/(2*g)
+    assert np.all((t > 0) & (t < 1))
+    xyz = start+t[:, None]*(velocity-t[:, None]*bend)
+    return np.column_stack((xyz[:, :2], t))
+
+
+def check_impacts(packets, count):
+    """Check that every rebound starts at an actual landing in its cycle."""
+    primary = {ob['cycle_s']: ob for ob in packets if '飞行水滴' in ob.name}
+    secondary = [ob for ob in packets if '入水与回溅' in ob.name]
+    assert len(primary) == len(secondary) == count
+    errors = []
+    for obj in secondary:
+        parent = primary[obj['cycle_s']]
+        impact = crossings(parent, True)
+        rebound = crossings(obj, False)
+        rebound[:, 2] += (parent['starting_phase']-obj['starting_phase']) % 1
+        nearest = np.linalg.norm(rebound[:, None, :2]-impact[None, :, :2], axis=2).argmin(axis=1)
+        dx, dy, dt = (rebound-impact[nearest]).T
+        errors.extend(zip(np.hypot(dx, dy), np.abs(dt)*obj['cycle_s']))
+    distance, delay = np.max(errors, axis=0)
+    assert distance < .0001 and delay < .00001, (distance, delay)
+    print('impacts', len(errors), 'rebounds, max error', distance, 'm and', delay, 's')
 
 
 def check(level):
@@ -40,7 +97,7 @@ def check(level):
     fountain.build({'origin':[111,1.7],'yaw':69.4},scene.collection,level)
     packets=[ob for ob in scene.objects if 'cycle_s' in ob]
     count=len(fountain.AERATORS)*(38 if not level else 31)
-    assert len(packets)==count+7*len(fountain.AERATORS)
+    check_impacts(packets, count)
     print('reset',level,len(packets),'packets',sum(check_reset(ob) for ob in packets),'vertices')
     previous={}
     max_error=0.
