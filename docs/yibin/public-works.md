@@ -51,11 +51,27 @@ A1 的 58 万平方米为基地面积，未提供界址。A1 和 C1 都提到教
 | [001 一层及地下一层](https://oss.gooood.cn/uploads/2025/07/001-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg) | 礼堂中央为弧形排座，台后两间化妆室。斜翼为舞蹈练习室，南侧接音乐广场。图右单列地下局部的边廊、亲水平台及湖边小径，不能给整栋楼补一层完整地下室 |
 | [002 二层](https://oss.gooood.cn/uploads/2025/07/002-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg) | 入口平台接主门厅，前厅通展厅空间和斜翼多功能厅。图中礼堂排座向后延伸，并重复绘出一层的前排和横向过道。上下两图的座位不能相加 |
 | [003 三层](https://oss.gooood.cn/uploads/2025/07/003-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg) | 北侧可数 6 间琴房、两端各一间大琴房。湖侧为咖啡厅、屋顶平台、观湖台。中央大片为礼堂上空，不能排满办公室 |
-| [007 礼堂](https://oss.gooood.cn/uploads/2025/07/007-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University-960x640.jpg) 与 [015 多功能厅](https://oss.gooood.cn/uploads/2025/07/015-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University-960x640.jpg) | 设计说明第 02 节写礼堂共 900 座，照片可见红色阶梯软座、横向木色墙板和白色曲面吊顶。多功能厅是另一间平地房间，黑色活动椅、浅木饰面、双吊装投影和侧面玻璃可见，不能共用座席布置 |
-| [014 滨水侧廊](https://oss.gooood.cn/uploads/2025/07/014-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University-960x640.jpg)、[016 前厅](https://oss.gooood.cn/uploads/2025/07/016-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University-960x610.jpg)、[024 湖侧外立面](https://oss.gooood.cn/uploads/2025/07/024-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg) | 室内宽坐阶旁有较窄的通行踏步，前厅有黑格木色吊顶和白色圆柱。需与玻璃洞口外的白色悬挑梯、室外下到湖边的宽阶分开 |
-| [029 观湖台](https://oss.gooood.cn/uploads/2025/07/029-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University-960x431.jpg) 及 [030 露台](https://oss.gooood.cn/uploads/2025/07/030-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University-960x676.jpg) | 木色铺地、玻璃护栏、圆桌、深色椅与酒红色收拢遮阳伞。可从开口反看湖对面的图书馆和折形楼，家具数量会随运营变化 |
+| [007 礼堂](https://oss.gooood.cn/uploads/2025/07/007-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg) 与 [015 多功能厅](https://oss.gooood.cn/uploads/2025/07/015-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg) | Y03 第 02 节和图注写礼堂 900 座，[同济设计署名的另一版本](http://www.archina.com/index.php?g=works&m=index&a=show&id=158842)（2025-07-16，“化解体量”）写 1,000 座。尚无最终座席表，不能累计跨层平面中的座位。照片可见红色阶梯软座、横向木色墙板和白色曲面吊顶。多功能厅是另一间平地房间，黑色活动椅、浅木饰面、双吊装投影和侧面玻璃可见，不能共用座席布置 |
+| [014 滨水侧廊](https://oss.gooood.cn/uploads/2025/07/014-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg)、[016 前厅](https://oss.gooood.cn/uploads/2025/07/016-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg)、[024 湖侧外立面](https://oss.gooood.cn/uploads/2025/07/024-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg) | 室内宽坐阶旁有较窄的通行踏步，前厅有黑格木色吊顶和白色圆柱。需与玻璃洞口外的白色悬挑梯、室外下到湖边的宽阶分开 |
+| [029 观湖台](https://oss.gooood.cn/uploads/2025/07/029-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg) 及 [030 露台](https://oss.gooood.cn/uploads/2025/07/030-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg) | 木色铺地、玻璃护栏、圆桌、深色椅与酒红色收拢遮阳伞。可从开口反看湖对面的图书馆和折形楼，家具数量会随运营变化 |
 
 Y03 第 02 节[布局示意 008](https://oss.gooood.cn/uploads/2025/07/008-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University-960x786.jpg)把一层部分空间标为咖啡休息厅、社团活动室、团队咨询室，文末 001 在相应位置标休息区、综合办公室等。以 001 至 003 区分楼层，用照片核验实际布置，保留一层房间用途差异。项目图没有交代所有房间后续是否改用。
+
+### 水岸与下沉庭院的局部尺度
+
+同济图文第 04 节「亲水观湖」写明，活动中心附近道路与水面的高差约 3 米。第 05 节「百年故事」描述古树旁的挡墙与建筑之间相距 9 米。前者是竖向差，后者是室外水平距离。两者均不能用于推算所有门厅的进深或整校楼层高。模型原有水面为 −1.58 米，主要道路接近零标高。这处局部高差尚有约 1.4 米差异。没有证据说明应把整个湖面降低 1.4 米。
+
+- [018 前厅折返梯](https://oss.gooood.cn/uploads/2025/07/018-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg)可核对端部楼梯、玻璃门上方的木条及斜撑、深色反光地面。
+- [031 下沉庭院](https://oss.gooood.cn/uploads/2025/07/031-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg)可辨外廊木铺面、白色踏石、深色砾石、竹丛与贴墙钢梯。
+- [032 保留树](https://oss.gooood.cn/uploads/2025/07/032-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg)和[033 庭院夜景](https://oss.gooood.cn/uploads/2025/07/033-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg)可辨树干与挡墙、英文字窗带和楼梯之间的关系。
+
+## 补充证据和未取得的图纸
+
+[天津大学出版社《高校学生宿舍建筑典型案例图集》馆藏目录](https://opac.usx.edu.cn/space/searchDetailLocal/m98a50aa8180a9df63c0ae876006ca073)（2024，ISBN 978-7-5618-7781-4，270 页）收录「成都工业学院宜宾产教融合实训基地学生宿舍」。条目在成都中医药大学温江校区第 18 栋学生公寓之后、宜宾职业技术学院南溪校区生活组团之前。未见案例正文，无法据此分配楼号、推定床具尺寸或标注房间。采购部分详见[室内采购与实拍](fitout-sources.md)。
+
+四川省经济和信息化厅办公室 2024-07-23 [通知转载](https://www.zhaozhengce.cn/Policy/Detail/16971/)所附[《四川省 2024 年工业类博物馆建设重点项目》](https://www.zhaozhengce.cn/Resources/PutData/DownLoadByID.aspx?id=23414)第 2 页第 6 项，四川工业文化博物馆拟在宜宾校区建设约 1 万平方米。该文件明确项目当时处于设计阶段。未据此添加实体馆舍，也未把拟建功能分配给现有建筑。与[另一份转载](http://policy.ruichuangshe.com/DownLoadByID.aspx?id=249303)的 PDF 摘要均为 SHA-256 `187289132c4128f6c11d8597f85ebc206da8f83467bba015d6b348ef5f0ea27a`，两份按同一项证据计。
+
+中国五冶集团 [4734 一期泛光照明安装工程](http://www.mcc5.com.cn/show/4734.html)（2020-12-09）§1.3 写明二次深化设计和泛光照明安装，未给图书馆灯位和色温。[5317 一期二标段室外运动场工程](http://www.mcc5.com.cn/show/5317.html)（2021-05-18）§1.3 将总坪与球场景观照明排除在该工程包外。仅凭这一条无法判断其他包是否负责安装。
 
 ## 公告原文索引
 
