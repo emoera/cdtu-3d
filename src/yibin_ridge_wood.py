@@ -11,6 +11,7 @@ import numpy as np
 
 from yibin_grove import Grove
 from yibin_ridge import _smooth
+from yibin_southwest import _sample
 
 
 def lowland(x, y, z):
@@ -129,13 +130,7 @@ def _positions(heights, forest, soil, edge, shelves, sample):
     x, y, f, vigor = [v[outside] for v in (x, y, f, vigor)]
     # Use exactly the substrate triangle beneath each trunk. Bilinear
     # interpolation can miss the ground by metres at the top of a ridge.
-    u, v = (x + 3000) / 10, (y + 3000) / 10
-    i, j = u.astype('i'), v.astype('i')
-    a, b = u-i, v-j
-    z = (heights[j, i] * (1 - np.maximum(a, b)) +
-         heights[j+1, i+1] * np.minimum(a, b) +
-         heights[j, i+1] * np.maximum(a-b, 0.) +
-         heights[j+1, i] * np.maximum(b-a, 0.))
+    z = _sample(heights, x, y)
     n = len(z)
     ids = rng.integers(0, 12, n)
     h = (.81 + .51 * f + .16 * vigor) * rng.uniform(.66, 1.31, n)
@@ -147,10 +142,122 @@ def _positions(heights, forest, soil, edge, shelves, sample):
     return np.column_stack((x, y, z - np.minimum(.32, h * .28))), size, rot, ids
 
 
+def _clear(x, y, occupied, separation):
+    """Check the final stem coordinates against buildings, paths and older trees."""
+    from mathutils.kdtree import KDTree
+
+    trunks = KDTree(len(occupied))
+    for i, (a, b, _) in enumerate(occupied):
+        trunks.insert((a, b, 0.), i)
+    trunks.balance()
+    return np.fromiter((not excluded(a, b) and trunks.find((a, b, 0.))[2] > separation
+                        for a, b in zip(x.tolist(), y.tolist())), bool, len(x))
+
+
+def _upland(heights, forest, soil, edge, shelves, existing):
+    """Sample successive cohorts across the hills without a camera query.
+
+    WorldCover fixes the forest prior. Vary tree recruitment, maturation
+    and crown spread separately, leaving occasional sun gaps in mature
+    stands and clusters of short pioneers along the cultivated margins.
+    """
+    rng = np.random.default_rng(2181981)
+    line = np.arange(-2980., 2980., 5.47, dtype='f')
+    x, y = np.meshgrid(line, line)
+    for grid in (x, y):
+        grid += (rng.random(grid.shape, dtype='f') - .5) * 4.46
+    d = np.hypot(x, y)
+    # Thin over hundreds of metres, keeping the outermost foothills
+    # irregular even where a diagonal view reaches the map limit.
+    rate = .071 + .929 * _smooth((2080. - d) / 925.)
+    rate *= _smooth((3180. - d) / 716.)
+    rate *= _smooth((2990. - np.maximum(abs(x), abs(y))) / 323.)
+    keep = rng.random(x.shape, dtype='f') < rate
+    x, y = x[keep].astype(float), y[keep].astype(float)
+    del rate, d, keep
+
+    f = _sample(forest, x, y)
+    z = _sample(heights, x, y)
+    dry = _sample(soil, x, y)
+    shelf = _sample(shelves, x, y)
+    # Leave valley roads, both graded university districts and low-lying
+    # fields to their own planting schemes and the existing valley trees.
+    upland = (1 - lowland(x, y, z)) * _smooth((z - 12.) / 27.)
+    cover = _smooth((f - .084) / .78)
+    grove = _sample(rng.normal(size=forest.shape), x, y)
+    vigor = _sample(rng.normal(size=(129, 129)), x, y)
+    rate = (.075 + .83*cover + .171*grove + .12*vigor) * upland
+    rate *= np.clip(1.36 - 1.56*dry - .48*shelf, .04, 1.)
+    keep = ((_sample(edge, x, y) > .98) & (f > .062) & (dry < .81)
+            & (rng.random(len(x)) < rate))
+    x, y, z, cover, vigor, grove = [a[keep] for a in (x, y, z, cover, vigor, grove)]
+
+    # Keep new trunks away from the existing valley trees as the two
+    # distributions meet. The jitter above leaves at least 1 m between
+    # new stems.
+    keep = _clear(x, y, existing, 2.17)
+    x, y, z, cover, vigor, grove = [a[keep] for a in (x, y, z, cover, vigor, grove)]
+    n = len(z)
+    # Young cohorts have shorter stems and disproportionately broad crowns.
+    # Narrow the reach across the ground on steep slopes.
+    h = np.clip(.97 + .083*vigor + .054*grove + rng.normal(0, .131, n), .63, 1.42)
+    h *= .29 + .71*cover
+    gap = rng.random(n) < .096 + .31*(1 - cover)
+    h[gap] *= rng.uniform(.54, .84, gap.sum())
+    dy, dx = np.gradient(heights, 10.)
+    sx, sy = _sample(dx, x, y), _sample(dy, x, y)
+    width = h**.69 * rng.uniform(.94, 1.28, n)
+    across = width * rng.uniform(.78, 1.11, n) / np.sqrt(1 + .48*(sx*sx + sy*sy))
+    size = np.column_stack((across, width, h))
+    yaw = np.arctan2(sy, sx) + rng.uniform(-.53, .53, n) + np.pi*rng.integers(0, 2, n)
+    rot = np.column_stack((rng.uniform(-.084, .084, (n, 2)), yaw))
+    xyz = np.column_stack((x, y, z - .24*h))
+    return xyz, size, rot, rng.integers(0, 20, n)
+
+
+def _scrub(heights, forest, soil, edge, shelves, occupied):
+    """Thickets alternate with bare patches on the cultivated shoulders."""
+    rng = np.random.default_rng(90342)
+    line = np.arange(-1150., 1150., 1.93, dtype='f')
+    x, y = np.meshgrid(line, line)
+    for grid in (x, y):
+        grid += (rng.random(grid.shape, dtype='f') - .5) * 1.37
+    # Discard the densely wooded slopes before sampling local patches.
+    ground = _sample(heights, x, y)
+    keep = (ground > 20.) & (ground < 187.) & (_sample(edge, x, y) > .985)
+    x, y = x[keep].astype(float), y[keep].astype(float)
+    del ground, keep
+    shelf = _sample(shelves, x, y)
+    f = _sample(forest, x, y)
+    dry = _sample(soil, x, y)
+    # Young trees and scrub colonise field edges. Reduce density inside
+    # the open benches and under a closed stand of mature trees.
+    patch = _sample(rng.normal(size=forest.shape), x, y)
+    influence = f + .11*patch
+    margin = _smooth((influence - .06) / .34) * _smooth((.84 - f) / .31)
+    rate = margin * np.clip(.53 + .48*patch - .31*shelf, .035, .93)
+    rate *= np.maximum(_smooth(shelf*3.), _smooth((dry - .31) / .16))
+    rate *= _smooth((1150. - np.hypot(x, y)) / 185.)
+    keep = (dry < .725) & (rng.random(len(x)) < rate)
+    x, y, f, patch = [a[keep] for a in (x, y, f, patch)]
+    keep = _clear(x, y, occupied, 1.18)
+    x, y, f, patch = [a[keep] for a in (x, y, f, patch)]
+    n = len(x)
+    height = np.clip(.105 + .213*f + .038*patch + rng.normal(0., .087, n), .082, .465)
+    width = height**.784 * rng.uniform(.68, 1.21, n)
+    size = np.column_stack((width, width*rng.uniform(.75, 1.19, n), height))
+    rot = np.column_stack((rng.uniform(-.22, .22, (n, 2)), rng.uniform(0., tau, n)))
+    xyz = np.column_stack((x, y, _sample(heights, x, y) - height*.28))
+    return xyz, size, rot, rng.integers(20, 24, n)
+
+
 def plant(col, heights, forest, soil, edge, shelves, sample):
-    xyz, scale, rot, ids = _positions(heights, forest, soil, edge, shelves, sample)
+    from yibin_ridge_canopy import Crown
+
+    valley = _positions(heights, forest, soil, edge, shelves, sample)
+    hills = _upland(heights, forest, soil, edge, shelves, valley[0])
+    pioneers = _scrub(heights, forest, soil, edge, shelves, np.vstack((valley[0], hills[0])))
     library = bpy.data.collections.new('宜宾 · 山地树种')
-    seeds = []
     for i in range(12):
         kind = 'camphor' if i < 9 else 'ginkgo'
         name = '山麓 · 树形 %02d' % i
@@ -160,25 +267,35 @@ def plant(col, heights, forest, soil, edge, shelves, sample):
         del mesh['blade_count']
         seed = bpy.data.objects.new(name, mesh)
         library.objects.link(seed)
-        seeds.append(seed)
+    _instances(col, '山麓 · 乔木与林缘幼树', library, valley)
 
+    library = bpy.data.collections.new('宜宾 · 山林树种')
+    for i in range(24):
+        habit = 'upright' if i % 4 == 1 else 'spreading'
+        if i >= 20:
+            habit = 'scrub'
+        name = '山林 · 树形 %02d' % i
+        mesh = Crown(habit, 7106 + 239*i).build(name)
+        library.objects.link(bpy.data.objects.new(name, mesh))
+    sites = [np.concatenate(pair) for pair in zip(hills, pioneers)]
+    _instances(col, '山林 · 林冠与林缘灌丛', library, sites)
+
+
+def _instances(col, title, library, positions):
+    xyz, scale, rot, ids = positions
     # A point domain preserves editable positions without creating thousands
     # of independent Blender objects or baking full copies of each branch.
-    title = '山麓 · 乔木与林缘幼树'
     points = bpy.data.pointclouds.new(title)
-    if not hasattr(points, 'resize'):
-        # Older Blender builds have no writable point clouds.
+    if hasattr(points, 'resize'):
+        points.resize(len(xyz))
+        points.attributes['position'].data.foreach_set('vector', xyz.astype('f').ravel())
+    else:
+        # A vertex-only mesh supplies the same point domain on older Blender.
         bpy.data.pointclouds.remove(points)
-        for pos, sz, angles, idx in zip(xyz, scale, rot, ids):
-            item = bpy.data.objects.new(title, seeds[idx].data)
-            item.location, item.scale, item.rotation_euler = pos, sz, angles
-            col.objects.link(item)
-        for seed in seeds:
-            bpy.data.objects.remove(seed, do_unlink=True)
-        bpy.data.collections.remove(library)
-        return
-    points.resize(len(xyz))
-    points.attributes['position'].data.foreach_set('vector', xyz.astype('f').ravel())
+        points = bpy.data.meshes.new(title)
+        points.vertices.add(len(xyz))
+        points.vertices.foreach_set('co', xyz.astype('f').ravel())
+        points.update()
     obj = bpy.data.objects.new(title, points)
     col.objects.link(obj)
     obj["stand_count"] = len(xyz)
@@ -214,4 +331,4 @@ def plant(col, heights, forest, soil, edge, shelves, sample):
         node.inputs['Name'].default_value = tag
         connect(node.outputs[0], place.inputs[socket])
     obj.modifiers.new('林缘乔木 · 共享树形', 'NODES').node_group = tree
-    print("YIBIN • editable forest instances", len(xyz), flush=True)
+    print("YIBIN • editable forest instances", title, len(xyz), flush=True)

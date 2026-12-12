@@ -430,15 +430,11 @@ def surfaces(plan,col,level):
     yibin_southwest.build(col, level, heights, forest, terrain_object)
     if level != 2:
 
-        yibin_ridge.ledges(heights, edge, terrain_object, level)
-
-        import botany
+        yibin_ridge.ledges(heights, edge, terrain_object, level, attributes)
 
         wood.plant(col, heights, forest, soil, edge, shelves, sample)
-        # The forest is modelled as a continuous upper canopy. A moderately
-        # nonuniform grid covers the whole campus surround, independent of any
-        # shot. At the foot of a slope the spacing is about 1.8 m; it grows
-        # smoothly toward 5 m on the far side of the outer ridge.
+        # Beneath the woody instances, a nonuniform grid retains low scrub
+        # and leaf litter across the slopes, thinning into the outer valley.
         r = np.random.default_rng(392451)
         spacing = 1.54 if level == 0 else 1.72
         line = np.arange(-1050, 1050, spacing, dtype="f")
@@ -521,14 +517,15 @@ def surfaces(plan,col,level):
         vigor = np.clip(.461 + .149 * stand + .109 * grove + .371 * tint, .04, .97)
         # Pockets of taller crowns above a lower, darker understory.
         shape = 4.4 + .89 * stand + .78 * grove + 1.09 * shoots + .81 * dome
-        # The low hills have a three-dimensional understorey beneath
-        # real freestanding trees. Tall continuous canopy is retained only
-        # in the steep, dense parts of the catchment.
+        # The high forest has an irregular understorey, too. Keep its
+        # envelope below the branching crowns, taper into the open fields.
         apron = wood.lowland(X, Y, altitude)
         above = np.clip(shape, 1.82, 14.8)
         brush = ease((cover - .41) * 1.72) * np.clip(.22 * above + .35 * grove, 0., 3.24)
         brush *= ease((metric(edge) - .944) * 18.)
-        depth = fraction * ((1 - apron) * above + apron * brush)
+        floor = np.clip(.428 * above + .21 * grove, 0., 5.12)
+        floor *= ease((cover - .18) * 2.4)
+        depth = fraction * ((1 - apron) * floor + apron * brush)
         del dome, tint
         # Sink the underside of every open boundary into the surveyed
         # substrate. No triangles bridge to a clearing or a street below.
@@ -571,47 +568,9 @@ def surfaces(plan,col,level):
         color[:, 0] = np.clip(0.78 + 0.19 * compress(fraction), 0.78, 0.97)
         color[:, 1] = compress(vigor)
         color[:, 2] = compress(shade)
-        terrain_object("山林 · 连续冠层 WorldCover", verts, faces, color)
+        yibin_ridge.fringe(color, verts[:, 0], verts[:, 1], compress(D), attributes, 1.07)
+        terrain_object("山林 · 林下植被 WorldCover", verts, faces, color)
 
-        # Open sprays at the top of exposed stands. These use the same
-        # authored alpha-tested broadleaf texture as the near camphor trees,
-        # on three nonparallel, oblique branches per apex. They do not turn
-        # toward the camera. The shoots are buried into the crown at their base.
-        sprouts = np.clip(.084 + .096 * vigor + .041 * grove, .04, .29)
-        tips = (depth > 3.11) & (detail > -.22) & (r.random(X.shape, dtype="f") < sprouts)
-        count = int(tips.sum())
-        stems = np.stack([f[tips] for f in (X, Y, z)], axis=1)
-        stems[:, 2] -= .61
-        mat = botany.texture(Kit("芽", col, lod=level), True)
-        # One mesh covers all mapped stands, including open ridge lines.
-        scale = r.uniform(1.26, 3.09, (count, 1)).astype("f")
-        az = (
-            r.uniform(0, tau, (count, 1))
-            + np.arange(3)[None, :] * tau / 3
-            + r.uniform(-0.39, 0.39, (count, 3))
-        )
-        width = scale * r.uniform(0.73, 1.29, az.shape)
-        bend = r.uniform(0.21, 0.73, az.shape)
-        w = np.stack([np.cos(az), np.sin(az), 0.24 * bend], axis=2) * width[:, :, None]
-        h = (
-            np.stack([-np.sin(az) * bend, np.cos(az) * bend, r.uniform(0.64, 1.19, az.shape)], axis=2)
-            * scale[:, :, None]
-        )
-        st = stems[:, None, :]
-        canopy = np.stack([st - 0.36 * w, st + 0.36 * w, st + h + 0.54 * w, st + h - 0.54 * w], axis=2)
-        faces = (
-            np.arange(count * 3, dtype="i")[:, None, None] * 4
-            + np.array([(0, 1, 2), (0, 2, 3)], dtype="i")[None, :, :]
-        )
-        tuft = terrain_object("山林 · 林冠嫩梢", canopy, faces, None)
-        mesh = tuft.data
-        mesh.materials[0] = mat
-        tiles = r.choice([0, 0, 0, 1, 1, 2, 7], (count * 3, 1))
-        coord = np.array([(0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1)], dtype="f")
-        uv = (np.stack([tiles % 4, 3 - tiles // 4], axis=-1) + coord[None, :, :]) * 0.25
-        mesh.uv_layers.new(name="UVMap").data.foreach_set(
-            "uv", np.ascontiguousarray(uv, dtype="f").ravel()
-        )
     for p in plan["bridges"]:
         stone_bridge(p, col, level)
 

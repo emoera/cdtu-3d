@@ -8,6 +8,8 @@ from math import cos, radians, sin
 
 import numpy as np
 
+from yibin_southwest import _sample
+
 
 # Axis easting/right, into campus, half-lengths, local bearing, earth fraction.
 # Y21 and the satellite disagree on the extent of the left-hand clearing.
@@ -69,17 +71,19 @@ def _height(u, v, terrain):
     """Match both triangles of each 10 m substrate square exactly."""
     x = 111. + CA * u - SA * v
     y = 1.7 + SA * u + CA * v
-    a, b = x / 10. + 300., y / 10. + 300.
-    i, j = a.astype(int), b.astype(int)
-    dx, dy = a - i, b - j
-    z = (terrain[j, i] * (1 - np.maximum(dx, dy)) +
-         terrain[j+1, i+1] * np.minimum(dx, dy) +
-         terrain[j, i+1] * np.maximum(dx-dy, 0.) +
-         terrain[j+1, i] * np.maximum(dy-dx, 0.))
-    return x, y, z
+    return x, y, _sample(terrain, x, y)
 
 
-def ledges(terrain, edge, terrain_object, lod):
+def fringe(colour, x, y, depth, ground, width):
+    """Blend cover at a shell contact to match the soil triangle below."""
+    rim = depth < width
+    t = _smooth(depth[rim] / width)
+    for i in range(3):
+        base = _sample(ground[..., i], x[rim], y[rim])
+        colour[rim, i] = (1 - t)*base + t*colour[rim, i]
+
+
+def ledges(terrain, edge, terrain_object, lod, ground):
     """Relief strips. Anchor to the final ground after all 30 m samples are set.
 
     A slowly varying contour interval generates a gently sloping tread and
@@ -132,7 +136,9 @@ def ledges(terrain, edge, terrain_object, lod):
         keep, ids = np.unique(faces.ravel(), return_inverse=True)
         vertices.append(np.stack((x, y, z + shell), axis=-1).reshape(-1, 3)[keep])
         triangles.append(offset + ids.reshape(-1, 3))
-        cover.append(rgb.reshape(-1, 4)[keep])
+        colour = rgb.reshape(-1, 4)[keep]
+        fringe(colour, x.ravel()[keep], y.ravel()[keep], shell.ravel()[keep], ground, .39)
+        cover.append(colour)
         offset += len(keep)
     obj = terrain_object("山麓 · 顺坡台地与田埂", np.vstack(vertices), np.vstack(triangles), np.vstack(cover))
     obj["source"] = "Y21 estimated bands over Copernicus GLO-30; inferred terrace widths and vegetation"
