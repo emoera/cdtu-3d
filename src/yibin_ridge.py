@@ -37,6 +37,15 @@ def _smooth(q):
     return q * q * (3 - 2 * q)
 
 
+def stand(x, y):
+    """Shared growth variation over roughly 75 m and 25 m in survey XY."""
+    # Trees, exposed thickets and the field margins must agree across LODs.
+    # Keep these grids independent of the number and order of accepted stems.
+    rng = np.random.default_rng(47692)
+    broad = _sample(rng.standard_normal((81, 81)), x, y)
+    return broad + .57 * _sample(rng.standard_normal((243, 243)), x, y)
+
+
 def _weight(u, v, zone):
     x, y, w, h, heading, bare = zone
     c, s = cos(radians(heading)), sin(radians(heading))
@@ -186,7 +195,10 @@ def ledges(terrain, edge, terrain_object, lod, ground):
         bank = _smooth((cycle - .63) / .28) * _smooth((1.1 - cycle) / .18)
         # Distinguish fallow shelves from broadleaf crops. This is a
         # distribution over contours, not an identification of crop species.
-        seasonal = np.sin(2.75 * np.floor(phase + .07) + .025 * u) + .52 * ripple
+        # Let cover break across a contour as well as between benches. The
+        # warmer flushes visible above a field also deepen the green below.
+        seasonal = .59 * np.sin(2.75 * np.floor(phase + .07) + .025 * u) + .32 * ripple
+        seasonal -= .78 * np.clip(stand(x, y), -1.8, 1.8)
         trail = np.abs(u - u0 + 8.3 * ripple + 12.1 * np.sin(.061 * v))
         path = _smooth((2.35 - trail) / 1.97)
         dry = np.clip(.143 + .477 * bare + .101 * seasonal - .18 * bank + .31 * path, .06, .74)
@@ -230,6 +242,11 @@ def crowns(x, y, mask):
             dome[higher], tint[higher] = z[higher], colour[higher] - .43
     relief = np.zeros_like(x)
     variation = np.zeros_like(x)
+    # Carry the same stands down into the understorey. Keep geometry and
+    # the per-crown detail, bounding temporary arrays on the full valley.
+    for start in range(0, len(tint), 65536):
+        k = slice(start, start + 65536)
+        tint[k] = np.clip(.77*tint[k] + .21*stand(q*u[k], q*v[k]), -.57, .71)
     relief[mask], variation[mask] = dome, tint
     return relief, variation
 

@@ -10,8 +10,14 @@ import bpy
 import numpy as np
 
 from yibin_grove import Grove
-from yibin_ridge import _smooth
+from yibin_ridge import _smooth, stand
 from yibin_southwest import _sample
+
+
+# Five shared trees per habit, in order from evergreen to fresh regrowth.
+HABITS = ('upright', 'spreading', 'forked', 'flush')
+VARIANTS = 5
+FIRST_SCRUB = len(HABITS) * VARIANTS
 
 
 def lowland(x, y, z):
@@ -132,13 +138,17 @@ def _positions(heights, forest, soil, edge, shelves, sample):
     # interpolation can miss the ground by metres at the top of a ridge.
     z = _sample(heights, x, y)
     n = len(z)
-    ids = rng.integers(0, 12, n)
+    variant = rng.integers(0, 9, n)
     h = (.81 + .51 * f + .16 * vigor) * rng.uniform(.66, 1.31, n)
     sapling = rng.random(n) < .19 + .18 * (1 - f)
     h[sapling] *= rng.uniform(.34, .68, sapling.sum())
     width = h * rng.uniform(.84, 1.21, n)
     size = np.column_stack((width, width * rng.uniform(.81, 1.22, n), h))
     rot = np.column_stack((rng.uniform(-.08, .08, (n, 2)), rng.uniform(0, tau, n)))
+    # The three narrow, light specimens occur in groups along the lower
+    # slopes. Keep an occasional isolated tree at either side of a stand.
+    young = stand(x, y) + rng.normal(0, .52, n) > .68
+    ids = np.where(young, 9 + variant % 3, variant)
     return np.column_stack((x, y, z - np.minimum(.32, h * .28))), size, rot, ids
 
 
@@ -212,7 +222,12 @@ def _upland(heights, forest, soil, edge, shelves, existing):
     yaw = np.arctan2(sy, sx) + rng.uniform(-.53, .53, n) + np.pi*rng.integers(0, 2, n)
     rot = np.column_stack((rng.uniform(-.084, .084, (n, 2)), yaw))
     xyz = np.column_stack((x, y, z - .24*h))
-    return xyz, size, rot, rng.integers(0, 20, n)
+    # Vary the visible canopy even where WorldCover is uniformly class 10.
+    # The understory remains visible between short, light pioneer crowns.
+    flush = stand(x, y) + .32*(1-cover) + rng.normal(0, .35, n)
+    habit = np.searchsorted((-.66, .12, .89), flush)
+    ids = habit * VARIANTS + rng.integers(0, VARIANTS, n)
+    return xyz, size, rot, ids
 
 
 def _scrub(heights, forest, soil, edge, shelves, occupied):
@@ -265,11 +280,11 @@ def _thicket(heights, rng, x, y, f, patch):
     size = np.column_stack((width, width*rng.uniform(.75, 1.19, n), height))
     rot = np.column_stack((rng.uniform(-.22, .22, (n, 2)), rng.uniform(0., tau, n)))
     xyz = np.column_stack((x, y, _sample(heights, x, y) - height*.28))
-    return xyz, size, rot, rng.integers(20, 24, n)
+    return xyz, size, rot, rng.integers(FIRST_SCRUB, FIRST_SCRUB + 4, n)
 
 
 def plant(col, heights, forest, soil, edge, shelves, sample):
-    from yibin_ridge_canopy import Crown
+    from yibin_ridge_canopy import Crown, _finish
 
     valley = _positions(heights, forest, soil, edge, shelves, sample)
     hills = _upland(heights, forest, soil, edge, shelves, valley[0])
@@ -280,6 +295,7 @@ def plant(col, heights, forest, soil, edge, shelves, sample):
         name = '山麓 · 树形 %02d' % i
         plant = Coppice(kind, 12843 + 193*i)
         mesh = plant.build(name)
+        mesh.materials[0] = _finish(False)
         mesh['sprays'] = len(plant.twigs) * 4
         del mesh['blade_count']
         seed = bpy.data.objects.new(name, mesh)
@@ -287,10 +303,8 @@ def plant(col, heights, forest, soil, edge, shelves, sample):
     _instances(col, '山麓 · 乔木与林缘幼树', library, valley)
 
     library = bpy.data.collections.new('宜宾 · 山林树种')
-    for i in range(24):
-        habit = 'upright' if i % 4 == 1 else 'spreading'
-        if i >= 20:
-            habit = 'scrub'
+    for i in range(FIRST_SCRUB + 4):
+        habit = HABITS[i // VARIANTS] if i < FIRST_SCRUB else 'scrub'
         name = '山林 · 树形 %02d' % i
         mesh = Crown(habit, 7106 + 239*i).build(name)
         library.objects.link(bpy.data.objects.new(name, mesh))
