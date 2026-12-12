@@ -7,13 +7,16 @@ All geometry, including the transparent panes, moves as one linked mesh.
 from math import cos, pi, radians, sin, tau
 
 from props import _loft, _ring, _rodline
-from yibin_vehicles import Body, Finish, _finish, _pane
+from yibin_vehicles import MPV, SUV, Body, Finish, _finish, _pane
 
 # Illustrative parked cars. Short rear overhang, swept glass hatch and
 # extended luggage roof respectively. They never enter the traffic pool.
 COMPACT = Body(4.10, 1.75, 1.514, 2.55, .303, .884, -1.24, -.515, 1.25, 1.861)
 LIFTBACK = Body(4.56, 1.81, 1.436, 2.76, .337, .937, -1.455, -.55, .608, 1.988)
 TOURER = Body(4.64, 1.84, 1.583, 2.74, .341, .968, -1.311, -.558, 1.62, 2.11)
+CROSSOVER = Body(4.48, 1.85, 1.604, 2.68, .344, .972, -1.32, -.566, .994, 1.98)
+_TALL = CROSSOVER, MPV, SUV
+_LONG_ROOF = TOURER, MPV, SUV
 
 # Keep the ring road's white EV, graphite and silver cars in their original order.
 _CAMPUS = Body(4.62, 1.826, 1.464, 2.77, .325, .901, -1.26, -.49, .89, 1.67)
@@ -40,23 +43,32 @@ def _grid(b, rows, material, reverse=False):
     b.indices[-len(faces):] = [b.slots.setdefault(m, len(b.slots)) for m in materials]
 
 
-def _wheel(b, side, x, y, r, count, alloy, aero):
+def _wheel(b, side, x, y, car, count, alloy):
     # Revolve the tread, sidewall and bead about the physical axle. A sample
     # at six o'clock at the tread centre keeps the lowest vertex at z=0.
     profile = [(-.090, .63), (-.104, .83), (-.094, .967), (-.071, .997),
                (0., 1.), (.070, .997), (.094, .968), (.106, .856),
                (.104, .74), (.099, .657), (.084, .63)]
     n = 24
+    r = car.radius
+    aero = car is LIFTBACK
+    angles = [tau*j/n for j in range(n)]
+    loaded = car in _TALL or aero
+    if loaded:
+        # Static deflection gives a flat tread contact about 10 by 14 cm.
+        # The additional two sections lie either side of six o'clock.
+        angles = sorted([*angles, 1.5*pi-.15, 1.5*pi+.15])
 
     def point(offset, radius, angle):
-        return x+side*offset, y+r*radius*cos(angle), r+r*radius*sin(angle)
+        z = r+r*radius*sin(angle)
+        return x+side*offset, y+r*radius*cos(angle), max(0., z-.006) if loaded else z
 
-    verts = [point(u, rad, tau*j/n) for j in range(n) for u, rad in profile]
+    verts = [point(u, rad, angle) for angle in angles for u, rad in profile]
     m = len(profile)
     faces = []
-    for j in range(n):
+    for j in range(len(angles)):
         for i in range(m):
-            a, c = j*m+i, ((j+1)%n)*m+i
+            a, c = j*m+i, ((j+1)%len(angles))*m+i
             step = (i+1)%m-i
             faces.append((a, c, c+step, a+step)[::side])
     b.mesh(verts, faces, 'rubber')
@@ -67,7 +79,7 @@ def _wheel(b, side, x, y, r, count, alloy, aero):
     # Slightly twisted cast spokes with a recessed brake disc behind them.
     faces = [(3, 2, 1, 0), (4, 5, 6, 7)]
     faces.extend((j, (j+1)%4, 4+(j+1)%4, 4+j) for j in range(4))
-    root = .312 if count == 9 else .40
+    root = {9: .312, 10: .28}.get(count, .40)
     leading, trailing = (.473, -.286) if aero else (.18, .007)
     for i in range(count):
         angle = tau*i/count
@@ -128,21 +140,25 @@ def _body(b, f, axles, track, paint, trim):
         faces.append(tuple(n*(len(rings)-1)+k for k in reversed(face)))
     b.mesh([point for ring in rings for point in ring], faces, paint)
     b.box((0., 0., .366), (1.37*w, 2*d-.46, .419), 'rubber')
-    alloy = _finish(b, '495059' if car is LIFTBACK else 'b3b9be', .227, .84, .25)
+    colour = {LIFTBACK: '495059', CROSSOVER: '747e86', MPV: '9da2a6'}.get(car, 'b3b9be')
+    alloy = _finish(b, colour, .227, .84, .25)
     count = 5 if f.electric else 8 if f.colour in ('c5c9ce', 'afb5b9') else 6
-    if car is COMPACT:
-        count = 9
+    count = {COMPACT: 9, CROSSOVER: 7, MPV: 10}.get(car, count)
     for s in (-1, 1):
         for axle in axles:
-            _wheel(b, s, s*track/2, axle, r, count, alloy, car is LIFTBACK)
+            _wheel(b, s, s*track/2, axle, car, count, alloy)
         b.box((s*.97*w, sum(axles)/2, .21), (.059, car.wheelbase-2*r-.13, .064),
               paint if car is COMPACT else trim)
-        if car is TOURER:
+        if car in (TOURER, SUV, CROSSOVER):
             for axle in axles:
                 arch = [(s*w, axle-(r+.063)*cos(pi*i/12), r+(r+.053)*sin(pi*i/12))
                         for i in range(13)]
                 _rodline(b, [(*arch[0][:2], .219), *arch, (*arch[-1][:2], .219)], .023, trim)
             b.box((s*w, 0., .258), (.012, car.wheelbase-2*r-.178, .021), 'silver')
+        if car is MPV:
+            # Sliding door guide and inset running board.
+            b.box((s*w, 1.37, z-.144), (.011, 1.266, .023), trim)
+            b.box((s*.99*w, 0., .217), (.038, 2.17, .047), 'steel')
         for y in (car.cowl+.33, .13, axles[1]-r-.082):
             _rodline(b, [(s*.992*w, y-.046, .23), (s*.998*w, y-.02, .45),
                          (s*1.001*w, y, z+.026*y-.084),
@@ -158,10 +174,15 @@ def _glasshouse(b, f, paint, trim):
     car = f.body
     w, h, z = car.width/2, car.height, car.belt
     c, p, q, v = car.cowl, car.header, car.roof_end, car.sill
-    t = {COMPACT: .814, LIFTBACK: .746, TOURER: .828}.get(car, .759 if f.electric else .775)
-    front = _pane(b, 'd5e6e5', .057)
+    t = {COMPACT: .814, LIFTBACK: .746, TOURER: .828, CROSSOVER: .781,
+         SUV: .814, MPV: .847}.get(car, .759 if f.electric else .775)
+    # A separate laminate keeps the specular response of the moving cars
+    # unchanged. Broaden the reflection on the taller, steeper windscreen.
+    front = _pane(b, 'bececf', .114) if car in _TALL else _pane(b, 'd5e6e5', .057)
     tint = f.glass if f in _ROAD else '8b9ea3' if f.electric else 'a3b6b8'
-    if car is TOURER:
+    if car in _TALL:
+        tint = '77888e' if car is MPV else '8b9da0'
+    elif car is TOURER:
         tint = '738488'
     elif car is COMPACT:
         tint = 'bfd0cb'
@@ -172,8 +193,8 @@ def _glasshouse(b, f, paint, trim):
     rows = [
         (c-.046, .905, z+.026*c-.006, .142),
         (c, .904, z+.026*c+.027, .14),
-        (c+.25*(p-c), .869, .698*z+.302*h, .117),
-        (c+.60*(p-c), .820, .36*z+.64*h, .089),
+        (c+.25*(p-c), max(.869, t+.04), .698*z+.302*h, .117),
+        (c+.60*(p-c), max(.820, t+.028), .36*z+.64*h, .089),
         (p, t+.011, h-.080, .046),
         (p+.041, t+.005, h-.065, .038),
         (p+.149, t, h-.032, .019),
@@ -183,11 +204,11 @@ def _glasshouse(b, f, paint, trim):
         (q, t+.014, h-.063, -.032),
         (q+.048, t+.022, h-.082, -.039),
         (q+.41*(v-q), max(.823, t+.037), .365*z+.635*h+.052, -.07),
-        (q+.76*(v-q), .866, .72*z+.28*h+.088, -.095),
+        (q+.76*(v-q), max(.866, t+.046), .72*z+.28*h+.088, -.095),
         (v, .905, z+.026*v+.038, -.127),
         (v+.061, .903, z+.026*v-.002, -.14),
     ]
-    if car is LIFTBACK:
+    if car in (LIFTBACK, CROSSOVER):
         # Keep the slope continuous through the panoramic roof and rear
         # screen. A notchback's short header would leave a second crown.
         drop = h-rows[-2][2]
@@ -214,13 +235,14 @@ def _glasshouse(b, f, paint, trim):
     _grid(b, skin, finish)
     for s in (-1, 1):
         top = [row[0] if s < 0 else row[-1] for row in skin]
-        if car is TOURER:
+        if car in _LONG_ROOF:
             # Extra quarter light over the luggage compartment. Subdivide
             # the roof edge without changing its curvature.
             start, end = top[8:10]
-            top[9:9] = [tuple(x+u*(y-x) for x, y in zip(start, end)) for u in (.615, .697)]
+            fractions = (.538, .598) if car is MPV else (.615, .697)
+            top[9:9] = [tuple(x+u*(y-x) for x, y in zip(start, end)) for u in fractions]
         bottom = [(s*.926*w, y, z+.026*y-.061) for x, y, k in top]
-        if car is LIFTBACK:
+        if car in (LIFTBACK, CROSSOVER):
             x, y, k = bottom[12]
             bottom[12] = x, y+.235, k+.026*.235
         # Round the side panes outward and form flush B pillars between panes.
@@ -229,30 +251,36 @@ def _glasshouse(b, f, paint, trim):
                 for v in (0., .088, .52, .922, 1.)]
 
         def window(j, i):
-            if i < 2 or i >= len(top)-3 or (car is LIFTBACK and i >= 12):
+            if car in _TALL and i < 2:
+                return trim
+            if i < 2 or i >= len(top)-3 or (car in (LIFTBACK, CROSSOVER) and i >= 12):
                 return paint
-            if i == 7 or j in (0, 3) or (car is TOURER and i == 9):
+            if i == 7 or j in (0, 3) or (car in _LONG_ROOF and i == 9):
                 return trim
             return front if i < 7 else rear
 
         _grid(b, side, window, s < 0)
-        _rodline(b, top[1:-1], .023, paint)
+        if car in _TALL:
+            _rodline(b, top[1:3], .023, trim)
+        _rodline(b, top[2 if car in _TALL else 1:-1], .023, paint)
         _rodline(b, [(x, y, k+.045) for x, y, k in bottom[1:-1]], .01,
                  trim if f.electric or car is COMPACT else 'silver', n=5)
-        if car is TOURER:
+        if car in (TOURER, SUV):
             x = s*.88*t*w
-            _rodline(b, [(x, p+.06, h-.104), (x, p+.26, h+.024),
-                         (x, q-.31, h+.024), (x, q-.102, h-.082)], .021, 'silver')
+            rail = h+(.03 if car is SUV else .024)
+            _rodline(b, [(x, p+.06, h-.104), (x, p+.26, rail),
+                         (x, q-.31, rail), (x, q-.102, h-.082)], .021, 'silver')
             for u in (p+.26, .49, q-.31):
                 b.box((x, u, h-.019), (.054, .134, .075), trim)
         y = c+.469
         b.rod((s*w*.88, y, z+.019), (s*w*1.06, y, z+.107), .033, trim)
-        b.sphere((s*w*1.057, y, z+.127), (.108, .088, .068),
+        mirror = 1.05*w if car in _TALL else 1.057*w
+        b.sphere((s*mirror, y, z+.127), (.093 if car in _TALL else .108, .088, .068),
                  trim if car is LIFTBACK else paint, n=12)
-        b.sphere((s*w*1.057, y+.052, z+.126), (.092, .048, .053), trim, n=10)
-        b.sphere((s*w*1.057, y+.081, z+.126), (.082, .023, .046), 'silver', n=10)
+        b.sphere((s*mirror, y+.052, z+.126), (.092, .048, .053), trim, n=10)
+        b.sphere((s*mirror, y+.081, z+.126), (.082, .023, .046), 'silver', n=10)
 
-    if car in (COMPACT, TOURER):
+    if car is COMPACT or car in _LONG_ROOF:
         # A short overhang shades the top of the rear screen. Recess the
         # third stop light into its trailing edge.
         lip = []
@@ -269,7 +297,9 @@ def _glasshouse(b, f, paint, trim):
                (.87*w, y, z+.026*y+.018), (.87*w, y, z-.084)]
               for y in (c+.088, v-.112)], trim)
     fabric = b.define('yb_seat_sand', '#79695d', .86) if f.electric else 'black'
-    for y in (p+.47, 1.031 if car in (COMPACT, TOURER) else q+.099):
+    second = 1.031 if car is COMPACT or car in _LONG_ROOF else q+.099
+    seats = (p+.47, .533, 1.493) if car is MPV else (p+.47, second)
+    for y in seats:
         for s in (-1, 1):
             x = .438*w*s
             b.sphere((x, y, z+.08), (.221, .104, .154), fabric, n=10, rings=5)
@@ -326,7 +356,7 @@ def _lamps(b, f, trim, parked):
         # Slender upper light guides wrap past the bonnet shut line.
         nose = [(x, y, k+.018, depth*.56) for x, y, k, depth in nose]
         tail = [(x, y, k, depth*.62) for x, y, k, depth in tail]
-    elif car is TOURER:
+    elif car in (TOURER, SUV, MPV):
         nose = [(.508, -.009, -.291, .126), (.701, .003, -.282, .147),
                 (.82, .033, -.269, .143), (.905, .084, -.254, .137),
                 (.969, .185, -.209, .061)]
@@ -338,7 +368,7 @@ def _lamps(b, f, trim, parked):
             if j in (0, 4):
                 return trim
             if end < 0:
-                if car is TOURER:
+                if car in (TOURER, SUV):
                     return clear if j in (1, 3) else lens
                 return clear if j == 3 else trim if j == 1 else lens
             return red if j == 3 else clear if j == 1 and i in (1, 2) else ruby
@@ -365,24 +395,30 @@ def _lamps(b, f, trim, parked):
                      for x, inset, h in path2] for delta in (-depth, -.025, .002)]
             _grid(b, rows, lambda j, i: ruby if j and end > 0 else trim, s == end)
         # Leave the plate face blank on parked cars, including close-ups.
-        _plate(b, end, d, .441 if end < 0 else .577, f.electric, plate, trim,
-               None if parked else clear)
+        mount = d-.016 if car in _TALL else d
+        _plate(b, end, mount, .441 if end < 0 else .577, f.electric, plate,
+               trim, None if parked else clear)
         b.box((0., end*(d-.015), .328), (1.07*w, .051, .085), trim)
         b.box((0., end*(d+.011), .334), (.997*w, .006, .012), 'steel')
     if f.electric:
         b.box((0., d+.006, z-.127), (.844*w, .018, .032), ruby)
         b.box((0., d+.016, z-.116), (.832*w, .006, .012), red)
-    elif car is TOURER:
+    elif car in (TOURER, SUV):
         b.box((0., -d, z-.376), (.999*w, .037, .295), trim)
         for j in range(-7, 8):
             b.box((.055*j, -d-.019, z-.376), (.012, .011, .268), 'steel')
-        b.box((0., -d-.022, z-.238), (.966*w, .011, .017), 'silver')
+        b.box((0., -d-.019, z-.238), (.966*w, .011, .017), 'silver')
+    elif car is MPV:
+        b.box((0., -d, z-.392), (.995*w, .025, .358), trim)
+        for j in range(5):
+            b.box((0., -d-.016, z-.23-.048*j), (.966*w, .008, .016), 'steel')
     else:
         b.box((0., -d, z-.353), (.85*w, .037, .221), trim)
         for j in range(3):
             b.box((0., -d-.021, z-.265-.045*j), (.829*w, .008, .011), 'steel')
         b.box((0., d+.007, z-.119), (.881*w, .016, .017), 'silver')
-    b.sphere((0., d+.022, z-.15), (.051, .018, .031), 'silver', n=10, rings=4)
+    badge = {CROSSOVER: .015, SUV: .016, MPV: .006}.get(car, .022)
+    b.sphere((0., d+badge, z-.15), (.051, .018, .031), 'silver', n=10, rings=4)
 
 
 def saloon_mesh(name, f, collection, campus=False, parked=False):

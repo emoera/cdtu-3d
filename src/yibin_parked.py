@@ -5,7 +5,7 @@ from math import cos, pi, radians, sin
 from random import Random
 
 from props import _loft, _rodline, _shell
-from yibin_saloons import COMPACT, LIFTBACK, TOURER, install_road, saloon_mesh
+from yibin_saloons import COMPACT, CROSSOVER, LIFTBACK, TOURER, install_road, saloon_mesh
 from yibin_vehicles import FLEET, HATCH, MINI, MPV, SEDAN, SUV, VAN, Body, _pane, _wheels
 
 # Keep the original bay classes for the seeded draw. Changing the styling
@@ -17,10 +17,8 @@ _BAYS = {
 }
 _PROFILES = {
     '酒红轿车': COMPACT, '藏蓝轿车': LIFTBACK, '石墨轿车': TOURER,
-    # A tall city EV and a lower crossover without luggage rails. These
-    # share the simpler shell, wheels and trim of the other small cars.
+    '深蓝越野': CROSSOVER,
     '浅蓝两厢': Body(3.87, 1.72, 1.617, 2.51, .302, .938, -1.34, -.662, 1.436, 1.81),
-    '深蓝越野': Body(4.48, 1.85, 1.604, 2.68, .344, .972, -1.32, -.566, .994, 1.98),
 }
 MODELS = {name: FLEET[name]._replace(body=_PROFILES.get(name, bay))
           for name, bay in _BAYS.items()}
@@ -188,7 +186,7 @@ def _mesh(name, collection):
     from campuskit import Kit
 
     f = MODELS[name]
-    if _BAYS[name] in (SEDAN, FASTBACK):
+    if _BAYS[name] in (SEDAN, FASTBACK, SUV, MPV) and not f.roof:
         return saloon_mesh('校园停车 · '+name, f, collection, parked=True)
     b = Kit('校园停车 · '+name, collection, lod=1)
     paint = _paint(b, f.colour, .221 if f.electric else .309 if f.body in (HATCH, MPV) else .274,
@@ -207,10 +205,27 @@ def _mesh(name, collection):
 
 def install(scene, plan):
     """Install the non-Web meshes before traffic assigns routes and keyframes."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+
     install_road(scene, plan)
+    # The original stalls were placed 6 mm above their paving. Only lower
+    # an instance if all four tyres are directly over that slab. The new
+    # S08 strip has its own elevation and already supports the tread.
+    walk = next((s for s in plan.get('surfaces', ()) if s['label'] == '石材广场及步道'), None)
+    if walk:
+        paving = BVHTree.FromPolygons([(x, y, walk['z']) for x, y in walk['v']],
+                                     walk['f'], all_triangles=True)
     meshes = {}
     for i, name in fleet(plan['props']):
         obj = scene.objects[f'car · {i:04d}']
         if name not in meshes:
             meshes[name] = _mesh(name, obj.users_collection[0])
         obj.data = meshes[name]
+        if walk and .0001 < obj.location.z-walk['z'] < .01:
+            body = MODELS[name].body
+            contacts = (obj.matrix_world @ Vector((side*(body.width/2-.109),
+                                                    end*body.wheelbase/2, 0.))
+                        for side in (-1, 1) for end in (-1, 1))
+            if all(paving.ray_cast(p, (0., 0., -1.), .01)[0] is not None for p in contacts):
+                obj.location.z = walk['z']
