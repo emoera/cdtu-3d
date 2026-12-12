@@ -69,13 +69,14 @@ def stone_bridge(p,col,level):
     b=Kit('博翠湖 · 双池拱桥',col,lod=level)
     (x,y),(u,v)=p[0],p[-1];length=hypot(u-x,v-y)+2
     a=atan2(v-y,u-x);span=length*.5
-    def z(r):return .134+.55*(1-(r/span)**2)
+    def z(r):return .074+.61*(1-(r/span)**2)
     def arch(r):return min(z(r)-.26,-1.94+2.12*max(0,1-abs(r/(span*.62))**2)**.54)
     count=48
     for i in range(count):
         x0=span*(2*i/count-1);x1=x0+length/count
         x=(x0+x1)/2;d=x1-x0
-        b.box((x,0,z(x)-.098),(d+.004,9,.196),'paving')
+        deck=[(u,v,z(u)+dz) for dz in (-.196,0.) for u,v in [(x0,-4.5),(x1,-4.5),(x1,4.5),(x0,4.5)]]
+        b.mesh(deck,[(0,3,2,1),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)],'paving')
         for s in (-1,1):
             b.face([(x0,4.45*s,arch(x0)),(x1,4.45*s,arch(x1)),(x1,4.45*s,z(x1)),(x0,4.45*s,z(x0))][::(-s)],'stone')
             b.box((x,4.3*s,z(x)+.085),(d+.005,.42,.17),'stone')

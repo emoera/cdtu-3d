@@ -496,6 +496,16 @@ def blocks_path(item):
     p=Point(x,y)
     return keep_clear.contains(p) or (z<.01 and near_path.contains(p))
 plan['props']=[item for item in plan['props'] if not blocks_path(item)]
+# Blend the municipal road cut back into the DEM. The radius covers the
+# diagonal of one 30 m cell plus pavement on the coarsest terrain mesh.
+def grade_verges():
+    import numpy as np
+    z=np.array(plan['relief']['z'])
+    x,y=np.meshgrid(np.arange(-3000,3001,30),np.arange(-3000,3001,30))
+    near=sh.distance(sh.points(x,y),geo(street))
+    ramp=np.clip((near-47)/83,0,1)
+    plan['relief']['z']=np.round(z*(ramp*ramp*(3-2*ramp)),2).tolist()
+grade_verges()
 (DATA/'site.json').write_text(json.dumps(plan,ensure_ascii=False,separators=(',',':'))+'\n')
 print(len(B),'architecture',len(plan['props']),'instances',Counter(o[0] for o in plan['props']))
 print('terrain',len(plan['surfaces']),'layers,',sum(len(s['f']) for s in plan['surfaces']),'surface triangles')

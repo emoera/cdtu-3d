@@ -130,6 +130,13 @@ if not web:
         for image in bpy.data.images:
             if image.packed_file:
                 image.filepath_raw='//assets/botany/'+Path(image.filepath_raw).name
+                for item in image.packed_files:
+                    item.filepath=image.filepath_raw
+        for screen in bpy.data.screens:
+            for area in screen.areas:
+                for sp in area.spaces:
+                    if sp.type=='FILE_BROWSER' and sp.params:
+                        sp.params.directory=b'//'
         # Deliver the project with full output settings, even after a test pass.
         sc.render.resolution_x,sc.render.resolution_y=3840,2160
         sc.render.filepath='//frames/Yibin-'
