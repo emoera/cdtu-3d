@@ -49,6 +49,7 @@ def main():
     (dest/'.nojekyll').touch()
     for name in ('index.html','campus.css','campus.js','mark.svg'):
         shutil.copyfile(ROOT/'pages'/name,dest/name)
+    shutil.copytree(ROOT/'pages'/'compare', dest/'compare')
     atlas=(ROOT/'docs/yibin/atlas.html').read_text(encoding='utf-8')
     (dest/'atlas.html').write_text(atlas.replace('<title>', '<link rel="icon" href="mark.svg?v=cdtu"><title>',1),encoding='utf-8')
     media=dest/'media'
