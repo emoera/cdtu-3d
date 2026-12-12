@@ -7,6 +7,8 @@ from math import atan2, cos, floor, hypot, radians, sin, tau
 from pathlib import Path
 from random import Random
 
+import yibin_east_bank as east_bank
+
 DATA = Path(__file__).resolve().parents[1] / 'data/yibin/survey/outskirts.json'
 
 
@@ -20,11 +22,13 @@ def prepare(plan):
     z = plan['relief']['z']
     for i, j, h in _model()['grade']:
         z[i][j] = h
+    east_bank.form_roadbed(z)
     return plan
 
 
 def exclude(x, y):
     """Vegetation exclusion, including a nominal 2 m setback for trunks."""
+    if east_bank.reserved(x,y):return True
     for x0, x1 in _model()['avoid'].get(str(round(y)), ()):
         if x < x0:
             return False
@@ -76,7 +80,11 @@ def _buildings(b, d, z):
         # Counter-clockwise footprints place the street side on each edge's right.
         ccw = g[::-1] if sum(a[0]*c[1]-a[1]*c[0] for a,c in zip(g,g[1:]+g[:1]))<0 else g
         if kind in ('hamlet','shed'):
-            _rural(b,g,h,base,rng.choice(('yo_slate','yo_sky','yo_tile')),rng)
+            top=rng.choice(('yo_slate','yo_sky','yo_tile'))
+            if ident in (-13,-14,-15,-16):
+                top='yo_sky' if ident in (-13,-14,-16) else 'fringe_awning'
+                wall='yo_chalk'
+            _rural(b,g,h,base,top,rng)
             for (x,y),(u,v) in zip(ccw,ccw[1:]+ccw[:1]):
                 b.face([(x,y,bottom),(u,v,bottom),(u,v,h),(x,y,h)],wall)
         else:
@@ -376,6 +384,9 @@ def build(plan,col,lod):
     ground=_ground(plan['relief']['z'],lod)
     b = Kit('邻校 · 道路界面与工地',col,lod=lod)
     edge.build(b,_grade,ground,exclude,extra)
+    b.flush()
+    b = Kit('大学路 · 滨水场地与外延道路',col,lod=lod)
+    east_bank.build(b,d,_grade,ground,extra)
     b.flush()
     _trees(col,lod,d['trees']+extra,ground)
     b = Kit('大学路 · 站台与道路附属物',col,lod=lod)

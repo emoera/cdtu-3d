@@ -388,51 +388,24 @@ def surfaces(plan,col,level):
     v = np.stack((i * step - 3000, j * step - 3000, heights), axis=-1)
     a = (i + j * n)[1:, 1:][~cut]
     f = np.vstack((np.stack((a - n - 1, a - n, a), axis=-1), np.stack((a - n - 1, a, a - 1), axis=-1)))
-    attributes = np.stack((forest, soil, slope, edge), axis=-1)
+    if level != 2:
+        import yibin_ridge_wood as wood
+        # Distinguish exposed litter and grasses under the stands from
+        # actual tree crowns. Do not paint a dark canopy on the bare ground.
+        apron = wood.lowland(v[:, :, 0], v[:, :, 1], heights)
+        litter = forest * (1.0 - .77 * apron)
+        clearing = soil * (1 - .67 * apron * forest) + .22 * apron * forest
+        attributes = np.stack((litter, clearing, slope, edge), axis=-1)
+    else:
+        attributes = np.stack((forest, soil, slope, edge), axis=-1)
     terrain_object("宜宾 · 远山与地形 GLO-30", v, f, attributes)
     if level != 2:
-        from yibin_outskirts import exclude
 
         yibin_ridge.ledges(heights, edge, terrain_object, level)
 
-        # Stratified, continuous-area scatter. A probability falloff replaces
-        # the old hard altitude threshold and keeps the horizon inexpensive.
-        r = np.random.default_rng(71809)
-        g = np.arange(-648.0, 648.0, 8.8)
-        cx, cy = np.meshgrid(g, g)
-        cx = cx.ravel() + r.uniform(-4.16, 4.16, cx.size)
-        cy = cy.ravel() + r.uniform(-4.16, 4.16, cy.size)
-        dist = np.hypot(cx, cy)
-        density = sample(forest, cx, cy)
-        dry = sample(soil, cx, cy)
-        fade = sample(edge, cx, cy)
-        weight = 0.86 / (1.0 + (dist / 1150.0) ** 3.8)
-        keep = (fade > 0.97) & (r.random(len(cx)) < weight * (0.022 + density**1.25))
-        keep &= dry < 0.84
-        cx, cy, density, dist = (p[keep] for p in (cx, cy, density, dist))
-        outside = np.array([not exclude(float(x), float(y)) for x, y in zip(cx, cy)], dtype=bool)
-        cx, cy, density, dist = (p[outside] for p in (cx, cy, density, dist))
-        cz = sample(heights, cx, cy)
-        # True branching trees in the nearest fringe. Keep the same linked
-        # mesh per seed and species. The outer stands merge into continuous canopy below.
-        near = (dist < 640.0) & (r.random(len(cx)) < 0.31) & (cz < 44.0)
         import botany
 
-        prototypes = {}
-        for no in np.flatnonzero(near):
-            seed = int(r.integers(3))
-            k = "ginkgo" if r.random() < 0.23 else "camphor"
-            if (k, seed) not in prototypes:
-                buf = Kit("郊林 · " + k + "." + str(seed), col, lod=2, uv=False)
-                proto = botany.build(buf, k, seed)
-                prototypes[k, seed] = proto.data
-                bpy.data.objects.remove(proto, do_unlink=True)
-            tree = bpy.data.objects.new("林缘 · " + k, prototypes[k, seed])
-            tree.location = (cx[no], cy[no], cz[no] - 0.49)
-            tree.rotation_euler.z = r.uniform(0.0, tau)
-            size = r.uniform(0.61, 1.12)
-            tree.scale = (size, size, size * r.uniform(0.88, 1.13))
-            col.objects.link(tree)
+        wood.plant(col, heights, forest, soil, edge, shelves, sample)
         # The forest is modelled as a continuous upper canopy. A moderately
         # nonuniform grid covers the whole campus surround, independent of any
         # shot. At the foot of a slope the spacing is about 1.8 m; it grows
@@ -448,7 +421,9 @@ def surfaces(plan,col,level):
         X += random_field() * (0.4 * spacing)
         Y += random_field() * (0.4 * spacing)
         radial = np.hypot(X, Y) / 1040.0
-        warp = 1.0 + 0.76 * radial**3
+        # Widen the coarse outer crowns gradually before they meet the
+        # low-resolution far slopes on the other side of the valley.
+        warp = 1.0 + 0.76 * radial**3 + 1.08 * np.maximum(radial - .75, 0.)**1.15
         X *= warp
         Y *= warp
         del warp
@@ -498,9 +473,10 @@ def surfaces(plan,col,level):
         fringe = ease((metric(edge) - 0.76) * 5.0) * ease((1.0 - radial) * 9.0)
         # Roads, building footprints and pylon corridors retain their clearings.
         # Only test points near the mapped apron to limit Python work.
-        tests = (cover > 0.045) & (fringe > 0.01) & (radial < 0.955)
+        tests = ((cover > .045) & (fringe > .01) &
+                 ((radial < .955) | ((Y < -1550.) & (X < -700.))))
         fringe[tests] *= np.fromiter(
-            (not exclude(x, y) for x, y in zip(X[tests].tolist(), Y[tests].tolist())),
+            (not wood.excluded(x, y, understory=True) for x, y in zip(X[tests].tolist(), Y[tests].tolist())),
             dtype=bool,
             count=int(tests.sum()),
         )
@@ -516,7 +492,14 @@ def surfaces(plan,col,level):
         vigor = np.clip(.461 + .149 * stand + .109 * grove + .371 * tint, .04, .97)
         # Pockets of taller crowns above a lower, darker understory.
         shape = 4.4 + .89 * stand + .78 * grove + 1.09 * shoots + .81 * dome
-        depth = fraction * np.clip(shape, 1.82, 14.8)
+        # The low hills have a three-dimensional understorey beneath
+        # real freestanding trees. Tall continuous canopy is retained only
+        # in the steep, dense parts of the catchment.
+        apron = wood.lowland(X, Y, altitude)
+        above = np.clip(shape, 1.82, 14.8)
+        brush = ease((cover - .41) * 1.72) * np.clip(.22 * above + .35 * grove, 0., 3.24)
+        brush *= ease((metric(edge) - .944) * 18.)
+        depth = fraction * ((1 - apron) * above + apron * brush)
         del dome, tint
         # Sink the underside of every open boundary into the surveyed
         # substrate. No triangles bridge to a clearing or a street below.

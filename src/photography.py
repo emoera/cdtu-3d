@@ -262,7 +262,7 @@ def day_cycle(scene):
     # twenty minutes of shadow travel in a seven-second take.
     sun=scene.objects[SUN]
     heading=next(n for n in scene.world.node_tree.nodes if n.bl_idname=='ShaderNodeVectorRotate')
-    for i,hour in enumerate((8.32,8.65,9.72,10.8,11.57,16.38,16.68,17.35)):
+    for i,hour in enumerate((8.32,8.65,9.72,10.8,11.57,16.38,16.68,14.28)):
         d=_sun(hour)
         for frame in (1+i*180,180+i*180):
             sun.rotation_euler=(-d).to_track_quat('-Z','Y').to_euler()

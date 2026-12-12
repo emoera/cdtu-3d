@@ -243,14 +243,35 @@ surface('滨岸','sandstone',water.buffer(.28).difference(water.buffer(-.03)).di
 junction=box(-28.7,-337,33.4,-317)
 road_finish=street.union(junction)
 apron=Poly([(-38.5,-301),(42.5,-301),(42.5,-310),(45,-314),(-41,-314),(-38.5,-310)])
-corner_walk=line([(118,-252),(125,-262),(138,-265),(147,-260),(151,-264),
-                  (153,-273),(164,-277),(170,-275),(180,-269),(191,-265),
-                  (197,-270),(199,-278),(207,-281),(216,-274),(224,-274),
-                  (230,-267),(224,-261),(224,-256)],1.95)
-corner_walk=corner_walk.union(line([(132,-264),(132,-272),(147,-278),(158,-280),
-    (170,-283),(180,-287),(190,-288),(197,-278)],1.82))
+# P18 was a coarse centreline over the same lawn. Replace that single
+# trace, preserving all overlapping road footways and the pitch perimeter.
+# Keep the old placement mask for deterministic scatter outside this lawn.
+def curve(nodes,w=1.96):
+    anchors=[nodes[0],*nodes,nodes[-1]]
+    samples=[]
+    for i in range(1,len(nodes)):
+        for j in range(10):
+            t=j/10
+            def cm(a,b,c,d):
+                return b+.5*t*((c-a)+t*((2*a-5*b+4*c-d)+t*(3*b-a-3*c+d)))
+            samples.append(tuple(cm(*axis) for axis in zip(*anchors[i-1:i+3])))
+    return line(samples+[nodes[-1]],w)
+# In the rotated aerial, separate limbs run back to the tree strip at
+# the field and a lateral link crosses the loop at the return bend.
+corner_walk=union([
+    curve([(112,-237),(117,-247),(124,-255),(136,-258),(148,-256),
+           (158,-257),(163,-264),(172,-266),(184,-266),(195,-269),
+           (219,-274),(229,-267),(240,-254),(234,-244),(230,-230),(227,-212)]),
+    curve([(158,-257),(162,-249),(168,-242),(169,-232),(169,-213)]),
+    curve([(184,-266),(184,-258),(188,-252),(194,-250),(199,-252),
+           (205,-258),(212,-260),(218,-257),(220,-249),(217,-242),
+           (209,-239),(202,-233),(202,-213)]),
+    curve([(218,-257),(224,-262),(229,-267)],1.85),
+])
+mask18=fs['P18'].buffer(1.51).difference(street.buffer(2.35)).difference(sport.buffer(1.6))
+garden_paths=walkway.difference(mask18).union(corner_walk)
 verge=box(-237,-314,245,-307).union(box(-205,-348,232,-343))
-foot_finish=walkway.union(apron).union(verge).union(corner_walk).difference(road_finish)
+foot_finish=garden_paths.union(apron).union(verge).difference(road_finish)
 surface('车行路','asphalt',road_finish,.074,-.025)
 surface('石材广场及步道','paving',foot_finish,.134,.008)
 surface('花池','grass',union(beds),.215,.01)

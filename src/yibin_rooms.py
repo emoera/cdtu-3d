@@ -514,39 +514,115 @@ class _PersonalItems:
         self.f.b.face([self.p(*p) for p in ((.098,.131,thick+.0008),
                       (.084,.131,thick+.0008),(.098,.113,thick+.0008))],'room_page')
 
-    def notebook(self,rng):
-        """Opened exercise book with curved pages, ruled lines and pencil notes."""
-        self.block(0,0,.0015,.337,.238,.003,'textbook')
-        def ink(points,width,mat):
-            width*=1.325
-            v = [self.p(x,y+d,z+.00065) for x,y,z in points for d in (-width,width)]
-            self.f.b.mesh(v,[(i,i+1,i+3,i+2) for i in range(0,len(v)-2,2)],'room_'+mat)
-        for side in (-1,1):
-            self.block(side*.082,0,.005,.159,.232,.006,'page')
-            def page(u,v):
-                t = u/.165
-                lift = .01*sin(t*pi)**.58+.003*t
-                return (side*u,v,.008+lift+.0015*sin(v*20)*t)
-            strip = [page(.165*i/12,v) for i in range(13) for v in (-.116,.116)]
-            self.f.b.mesh([self.p(*a) for a in strip],
-                          [(i,i+1,i+3,i+2) for i in range(0,24,2)],'room_paper')
-            for k in range(20):
-                v = -.089+.01*k
-                ink([page(.165*i/12,v) for i in range(1,12)],.00029,'rule')
-                if k%6==4 or rng.random()<.25:
-                    continue
-                # Small broken lines of handwriting, following the page curl.
-                for i in range(1,rng.randint(4,9)):
-                    u = .012+i*.014
-                    ink([page(u+.003*j,v-rng.uniform(.001,.006))
-                                 for j in range(4)],.00043,'ink' if k%7 else 'red')
-        self.rod((.063,.077,.024),(.144,-.029,.022),.0047,'ink',8)
-        self.rod((.144,-.029,.022),(.15,-.037,.022),.002,'latch',7)
-        self.rod((.063,.077,.024),(.081,.053,.023),.0055,'graphite',8)
+    def pen(self,body='ink'):
+        """A retractable gel pen lying along the local X axis, clip facing up."""
+        z=.0046
+        for a,b,r,mat in ((-.071,-.064,.0029,'latch'),(-.064,-.057,z,body),
+                          (-.057,-.055,z,'steel'),(-.055,.022,z,body),
+                          (.022,.055,z,'graphite'),(.055,.057,z,'latch')):
+            self.rod((a,0,z),(b,0,z),r,mat,12)
+        self.f.b.rod(self.p(.057,0,z),self.p(.069,0,z),z,'room_latch',n=12,r2=.0007)
+        self.block(-.061,0,.0096,.004,.003,.0016,body)
+        self.block(-.042,0,.0108,.041,.003,.0009,body)
+
+    def takeaway(self):
+        """Tapered tea cup with a sealed rim, paper sleeve and angled straw."""
+        for mat,profile in (
+            ('tea',((0,.029),(.003,.032),(.035,.035))),
+            ('clay',((.035,.036),(.085,.0415))),
+            ('badge',((.085,.0415),(.089,.0418))),
+            ('tea',((.089,.041),(.131,.045),(.134,.045))),
+            ('paper',((.134,.046),(.136,.047),(.139,.047),(.141,.044)))):
+            self.skin([(0,0,z,r,r) for z,r in profile],mat)
+        self.rod((.012,0,.141),(.026,.005,.223),.0048,'strap',10)
+
+    def pencil_case(self):
+        """Soft zipped canvas pouch, fuller at the tail."""
+        self.skin([(0,0,0,.087,.022),(0,0,.006,.098,.031),
+                   (.003,0,.022,.101,.032),(.006,.002,.039,.096,.021),
+                   (.006,.005,.045,.089,.006)],'canvas',32,.48,.032)
+        self.block(.006,.005,.0456,.172,.007,.0012,'zip')
+        self.block(-.062,.005,.0475,.009,.008,.0026,'steel')
+        self.block(-.068,.006,.0494,.015,.004,.0012,'latch')
+
+    def _notes(self,rng,xs,h,surface,graph=False):
+        """Ruled paper, with gaps between worked problems and a sketched curve."""
+        def mark(path,weight,mat):
+            pts=[self.p(x,y+d,surface(x,y+d)+(.00014 if mat=='rule' else .00024))
+                 for x,y in path for d in (-weight,weight)]
+            self.f.b.mesh(pts,[(i,i+1,i+3,i+2) for i in range(0,len(pts)-2,2)],'room_'+mat)
+        start,stop=xs[1],xs[-2]
+        count=int((2*h-.03)/.009)
+        used=rng.randint(count//3,count)
+        for k in range(count):
+            y=.009*k-h+.024
+            mark([(x,y) for x in xs[1:-1]],.00024,'rule')
+            if k>used or k%6==5 or (graph and 2<=k<=8):
+                continue
+            x=start+rng.uniform(.001,.009)
+            end=rng.uniform(start+.043,stop)
+            while x+.009<end:
+                n=rng.randint(4,10)
+                line=[(x+.0017*j,y-rng.uniform(.0007,.0057)) for j in range(n)
+                      if x+.0017*j<stop]
+                mark(line,.00054,'ink' if k%6 else 'red')
+                x+=n*.0017+rng.uniform(.002,.01)
+        if graph:
+            y=.081-h
+            mark([(x,y) for x in xs[2:-2]],.00041,'pencil')
+            self.rod((xs[3],y-.033,surface(xs[3],y-.033)+.00041),
+                     (xs[3],y+.016,surface(xs[3],y+.016)+.00041),.00041,'pencil')
+            mark([(x,y-.023*sin(48*(x-xs[3]))) for x in xs[3:-2]],.00068,'ink')
+
+    def spiral_pad(self,rng):
+        """A5 revision pad folded back on itself, with exposed wire loops."""
+        self.block(0,0,.0008,.151,.213,.0016,'rust')
+        self.block(0,0,.0067,.148,.210,.0102,'page')
+        self.block(0,0,.0119,.148,.210,.0002,'paper')
+        for i in range(21):
+            y=-.095+.0095*i
+            self.f.b.cylinder(self.p(-.069,y,.0121),.0017,.0002,'room_graphite',n=8)
+            arc=[(-.076+.007*cos(j*pi/6),y,.0123+.0065*sin(j*pi/6)) for j in range(10)]
+            self.stroke(arc+[(-.076,y,.0008)],.00072,'steel')
+        self._notes(rng,[-.062+.008*i for i in range(18)],.105,lambda x,y:.012,True)
+
+    def notebook(self,rng,large=False):
+        """Bound exercise book. The two page blocks meet at the stitched gutter."""
+        w,h=(.178,.125) if large else (.148,.105)
+        base=.0014
+        self.block(0,0,base/2,2*w+.006,2*h+.005,base,'canvas' if large else 'mint')
+        split=rng.uniform(.18,.82)
+        gutter=.0045 if large else .003
+        for side,fraction in ((-1,split),(1,1-split)):
+            depth=(.013 if large else .007)*fraction
+            rise=rng.uniform(.004,.011) if large else rng.uniform(.001,.004)
+            curl=rng.uniform(.004,.013) if side<0 else .001
+            corner=rng.choice((-1,1))
+            def surface(x,y):
+                u=abs(x)/w
+                fold=1-(1-u)**9
+                bow=8*u*(1-u)**2*(1+.14*y/h)
+                tip=curl*u**6*((1+corner*y/h)*.5)**5
+                return base+gutter+(depth-gutter)*fold+rise*bow+tip
+            # Generate both halves left to right. Local +Y points towards the
+            # student, so the top quads have clockwise winding in desk space.
+            xs=[w*(i/24-(side<0)) for i in range(25)]
+            ys=[h*(i/6-1) for i in range(13)]
+            pts=[self.p(x,y,surface(x,y)) for x in xs for y in ys]
+            n=len(ys)
+            faces=[(k,k+1,k+n+1,k+n) for k in range(len(pts)-n) if (k+1)%n]
+            self.f.b.mesh(pts,faces,'room_paper')
+            # Pack the leaves down to the cover, leaving no open strip of air
+            # between a curved sheet and a rectangular block of pages.
+            for edge in ([(x,-h) for x in xs],[(x,h) for x in reversed(xs)],
+                         [(side*w,side*y) for y in ys]):
+                rim=[self.p(x,y,z) for x,y in edge for z in (base,surface(x,y))]
+                self.f.b.mesh(rim,[(k,k+1,k+3,k+2) for k in range(0,len(rim)-2,2)],'room_page')
+            self._notes(rng,xs,h,surface,graph=large and side==1)
 
 
 def _in_use(f,x,y,z,row,col):
-    """Leave most surfaces free. Small groups of belongings sit together."""
+    """Leave empty seats between groups of belongings, with a fixed seed per desk."""
     rng = Random(f'classroom/{row}/{col}')
     def at(dx,dy=0.,angle=0.,dz=0.):
         return _PersonalItems(f,x+dx,y+dy,z+dz,angle)
@@ -554,27 +630,47 @@ def _in_use(f,x,y,z,row,col):
     if place in ((3,0),(2,2)):
         right = col==2
         at(-.306 if right else .325,-.012,.34 if right else -.364).backpack(right)
-    if place in ((0,1),(1,0),(2,1),(3,1),(3,2),(4,0)):
-        side = 1 if col==1 else -1
-        u = side*rng.uniform(.247,.383)
+
+    # Keep the printed covers visible. One reader has tucked an exercise
+    # book under the text, another has turned a book sideways to share.
+    books = {(0,1):(.264,-.021,'rust'), (1,0):(-.337,.012,'ink'),
+             (2,1):(.371,-.061,'textbook'), (3,1):(.364,.037,'jade'),
+             (3,2):(-.372,-.029,'ink'), (4,0):(-.281,.008,'textbook')}
+    if place in books:
+        u,v,cover = books[place]
+        height=0.
         if place==(3,1):
-            u = .325
-        height = 0.
-        covers = rng.sample(('textbook','rust','jade','ink'),3)
-        for j in range(rng.randint(2,3)):
-            thick = rng.uniform(.011,.034)
-            at(u+rng.uniform(-.023,.023),rng.uniform(-.032,.02),
-               rng.uniform(-.22,.23),height).volume(covers[j],thick)
-            height += thick+.001
-    if place in ((3,1),(4,1),(2,0),(1,2)):
-        at(-.292 if col==1 else .264,.017,rng.uniform(-.189,.185)).notebook(rng)
-    bottle = {(1,0):(.449,'cap'),(3,1):(.087,'enameled'),(1,2):(-.468,'blue'),
-              (4,1):(.337,'blue'),(2,0):(-.343,'tea'),(0,1):(-.179,'blue')}
-    if place in bottle:
-        u,style = bottle[place]
-        at(u,-.128,rng.uniform(-.52,.42)).bottle(style)
+            pad=at(u-.032,v-.008,rng.uniform(-.15,.12))
+            height=.009
+            for dz in (.0006,height-.0006):
+                pad.block(0,0,dz,.208,.282,.0012,'rust')
+            pad.block(0,0,height/2,.205,.279,height-.0024,'page')
+        if place==(2,1):
+            at(.298,.134,rng.uniform(-.15,-.06)).pencil_case()
+            angle=rng.uniform(-1.48,-1.26)
+        else:
+            angle=rng.uniform(-.31,.34)
+        at(u,v,angle,height).volume(cover,rng.uniform(.016,.032))
+
+    if place==(3,1):
+        at(-.349,.025,rng.uniform(-.22,-.109)).notebook(rng,large=True)
+        at(-.096,.041,rng.uniform(-1.43,-1.13)).pen('strap')
+        at(.109,-.102,rng.uniform(-.74,.32)).bottle('enameled')
+    elif place==(2,0):
+        angle=rng.uniform(-.34,-.15)
+        at(.272,.038,angle).spiral_pad(rng)
+        at(.272,.038,angle+1.03,.01224).pen('blue')
+    elif place==(4,1):
+        at(-.269,-.014,rng.uniform(.16,.33)).notebook(rng)
+        at(-.314,.166,rng.uniform(-.17,.07)).pen('red')
+        at(.448,-.047,rng.uniform(-.41,.86)).takeaway()
+    elif place==(1,2):
+        at(.256,.03,rng.uniform(.04,.19)).notebook(rng)
+    elif place==(1,0):
+        at(-.124,-.117,rng.uniform(-1.34,.94)).bottle('cap')
     if (row+2*col)%4==1:
-        at(-.29,.02,rng.uniform(-.093,.093),-.146).volume('jade',.024)
+        at(-.29,.02,rng.uniform(-.093,.093),-.1465).volume(
+            rng.choice(('jade','ink','rust','textbook')),rng.uniform(.014,.026))
 
 
 def _reading_desk(f,x,y,z,w,rng,row,col):

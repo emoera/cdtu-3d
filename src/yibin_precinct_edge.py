@@ -54,26 +54,28 @@ def _cover():
 def palette(b):
     colors={
         'channel':'#2a4038', 'walls':'#837b6b','kerb':'#827c6c','sand':'#918675',
-        'cedar':'#353c1f','privet':'#515a30','rust':'#4c4029','ash':'#323427',
+        'cedar':'#273320','privet':'#354327','rust':'#443922','ash':'#323427',
         'creek':'#49573b','lichen':'#696547','soil':'#4b4336','deck':'#77715f',
         'pad':'#7c7764','slab':'#a19980','stack':'#b0a38a','awning':'#56666a',
         'fill':'#685c44','pale':'#acaba3','paver':'#6a6b61',
     }
     for key,hex_ in colors.items():
         m=b.define('fringe_'+key,hex_,.35 if key=='channel' else .86)
-        if b.lod==2 or key not in ('channel','pad','slab','stack','soil','deck','fill','paver'):continue
+        foliage=key in ('cedar','privet','rust','creek')
+        if b.lod==2 or not foliage and key not in ('channel','pad','slab','stack','soil','deck','fill','paver'):continue
         from lookdev import Graph
         g=Graph(m.node_tree)
         p=next(n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
         if p.inputs['Base Color'].is_linked:continue
         geo=g.node('NewGeometry',-1450,200,'场地世界坐标').outputs['Position']
-        noise=g.noise(geo,.09,4.1,-1210,220,'场地排水与褪色')
-        grain=g.noise(geo,1.41,3.5,-1210,-83,'表面粗糙度')
-        k=g.remap(noise,.27,.72,.54,1.28,-913,257)
+        noise=g.noise(geo,1.61 if foliage else .09,4.1,-1210,220,'叶团疏密' if foliage else '场地排水与褪色')
+        grain=g.noise(geo,7.2 if foliage else 1.41,3.5,-1210,-83,'表面粗糙度')
+        k=g.remap(noise,.27,.72,.14 if foliage else .54,1.57 if foliage else 1.28,-913,257)
         l=g.remap(grain,.29,.74,.68,1.12,-913,10)
         v=g.op('MULTIPLY',k,l,-677,257)
         g.set(p.inputs['Base Color'],g.mix(m.diffuse_color,v,.89,-427,230,'MULTIPLY'))
         g.set(p.inputs['Normal'],g.bump(grain,.46,.018 if key=='channel' else .062,-353,-45))
+        if foliage:p.inputs['Specular IOR Level'].default_value=.13
         if key=='channel':
             p.inputs['Specular IOR Level'].default_value=.15
             p.inputs['IOR'].default_value=1.333
@@ -121,10 +123,11 @@ def _track(b,path,sample,rng):
 
 
 def _clump(b,rng,x,y,ground,size,height):
-    """A skewed low shrub canopy over a hummock. No additional tree meshes."""
+    """Two offset masses and broken terminal sprays on the sampled slope."""
     z=ground(x,y)
     seed=rng.uniform(0,tau)
-    center=(x+.21*size*cos(seed),y+.21*size*sin(seed),z+height)
+    # Draw the six ground contacts first, keeping tree anchors deterministic
+    # even when high-detail leaf growth changes in the future.
     ring=[]
     for i in range(6):
         t=seed+tau*i/6
@@ -132,8 +135,36 @@ def _clump(b,rng,x,y,ground,size,height):
         u,v=x+r*cos(t),y+r*sin(t)
         ring.append((u,v,ground(u,v)-rng.uniform(.092,.23)))
     mat=rng.choice(('fringe_cedar','fringe_privet','fringe_privet','fringe_creek','fringe_rust'))
+    scatter=Random(int(seed*10**10))
+    pts=list(ring)
+    faces=[]
+    for u,v,w in ring:
+        r=scatter.uniform(.67,1.03)
+        pts.append((x+(u-x)*r-(v-y)*.14,y+(v-y)*r+(u-x)*.14,
+                    z+.32*(w-z)+scatter.uniform(.48,.88)*height))
     for i in range(6):
-        b.face([ring[i-1],ring[i],center],mat)
+        j=(i+1)%6
+        faces.append((i,j,6+j,6+i))
+    # Two off-centre lobes separated by a saddle, so there is no common
+    # apex. The shoulder follows the local fall of the ground.
+    a=seed+pi/3
+    for sign in (1,-1):
+        r=sign*size*scatter.uniform(.20,.44)
+        pts.append((x+r*cos(a),y+r*sin(a),z+height*scatter.uniform(.81,1.09)))
+    faces.extend([(11,6,12),(6,7,12),(7,8,12),(8,9,13),(9,10,13),(10,11,13),
+                  (11,12,13),(12,8,13)])
+    # Folded shoots interrupt the silhouette on each side of the crown.
+    for i in range(6):
+        u,v,w=pts[6+i]
+        t=seed+tau*i/6+scatter.uniform(-.34,.42)
+        dx,dy=cos(t),sin(t)
+        r=size*scatter.uniform(.13,.42)
+        h=height*scatter.uniform(.16,.42)
+        k=len(pts)
+        pts.extend(((u-r*dy,v+r*dx,w-h*.21),(u+r*dy,v-r*dx,w-h*.14),
+                    (u+r*dx,v+r*dy,w+h*.90),(u-r*dx,v-r*dy,w+h*.51)))
+        faces.extend(((k,k+1,k+2),(k+1,k,k+3)))
+    b.mesh(pts,faces,mat)
 
 
 def _street(b,rng,ground,grade,exclude,trees):

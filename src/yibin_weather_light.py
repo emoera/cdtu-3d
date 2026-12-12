@@ -223,8 +223,6 @@ def aeration():
     g.set(crest.node.inputs['Normal'],shader.inputs['Normal'].links[0].from_socket)
     g.set(shader.inputs['Normal'],crest)
     from yibin_fountain import AERATORS,MEAN_T2,RIM
-    phase=g.noise(origin,.77,3.2,-2050,-1510,'打散落水环',.0091)
-    error=g.op('MULTIPLY',phase,.165,-1830,-1550)
     dist=None
     for j,(x,y) in enumerate(AERATORS):
         distance=g.node('VectorMath',-1990,-990-164*j,'至喷头距离')
@@ -238,13 +236,14 @@ def aeration():
     envelope=g.op('ABSOLUTE',landing,0,-1410,-572)
     inner=g.remap(envelope,.09,1.77,1.,0.,-1200,-542,'落点范围')
     inner.node.interpolation_type='SMOOTHERSTEP'
-    radius=g.op('ADD',envelope,error,-1560,-1220)
+
     # Small, short-lived aerated crests break up the reflected skyline.
     froth=g.noise(origin,2.65,2.4,-1870,-6200,'碎浪乳化',.0325)
     bubbles=g.noise(origin,14.31,2.3,-1850,-6510,'气泡破裂',.0046)
     porous=g.mix(froth,bubbles,.325,-1530,-6360)
     rms=g.remap(porous,.446,.661,.027,.85,-1290,-6310)
-    cap=g.op('MULTIPLY',rms,inner,-1040,-6160)
+    foam=g.op('MULTIPLY',rms,inner,-1040,-6160)
+    cap=g.op('MULTIPLY',foam,.535,-878,-6170)
     paint=shader.inputs['Base Color']
     original=paint.links[0].from_socket if paint.is_linked else paint.default_value[:]
     g.set(paint,g.mix(original,(.67,.79,.77,1.),cap,-770,-5990,label='曝气白沫'))
@@ -255,17 +254,45 @@ def aeration():
     local=g.bump(scatter,.91,.061,-772,-5710,'回溅扰动')
     g.set(local.node.inputs['Normal'],crest)
     g.set(shader.inputs['Normal'],local)
-    fade=g.remap(radius,1.7,9.3,1.,0.,-1370,-920,'涟漪衰减')
-    fade.node.interpolation_type='SMOOTHERSTEP'
+    # A continuous fountain is not a single impulse. Sample asymmetric
+    # groups of landings, each with independent bandwidth and lifetime.
+    # Take the nearest aerator in *world* space so transmission/reflection
+    # rays and an observer walking around the lake see the same crests.
+    nearest=None
+    for j,(x,y) in enumerate(AERATORS):
+        site=world((x+.17*MEAN_T2,y+.074*MEAN_T2,-1.58))
+        v=g.vec('SUBTRACT',origin,site,-4100,-7420-j*310)
+        d=g.vec('DOT_PRODUCT',v,v,-3900,-7420-j*310)
+        valid=g.op('LESS_THAN',d,16.**2,-3700,-7420-j*310)
+        vec=g.vec('SCALE',v,valid,-3490,-7420-j*310)
+        nearest=vec if nearest is None else g.vec('ADD',nearest,vec,-3300,-7420-j*310)
     result=None
-    for i,wavelength in enumerate((.44,.76)):
+    for i,(azimuth,r0,wavelength) in enumerate((
+            (.18,3.13,.27),(.92,4.15,.39),(1.91,2.97,.475),
+            (2.5,3.32,.288),(3.41,3.92,.53),(4.02,2.76,.346),
+            (4.72,3.87,.41),(5.54,3.61,.55),(5.96,3.51,.29))):
+        y=-8440-494*i
+        v=g.vec('SUBTRACT',nearest,(r0*cos(azimuth),r0*sin(azimuth),0.),-3170,y)
+        d2=g.vec('DOT_PRODUCT',v,v,-2950,y)
+        length=g.op('SQRT',d2,0.,-2740,y)
+        fade=g.remap(length,.38,3.52+.52*cos(i*3.),1.,0.,-2510,y+78,'局部波衰减')
+        fade.node.interpolation_type='SMOOTHERSTEP'
+        # Gusts advect individual wave packets. Their phase speed varies
+        # with wavelength and the strength of the source varies over time.
+        phase=g.noise(origin,.69,1.86,-2810,y-179,'断续波列',.018+.002*i)
+        drift=g.remap(phase,.278,.684,-.162,.165,-2520,y-194)
+        moved=g.op('ADD',length,drift,-2280,y-120)
         k=tau/wavelength
-        angle=g.op('MULTIPLY',radius,k,-1360,-1230-i*378)
-        offset=g.op('MULTIPLY',t,sqrt(k*9.81),-1360,-1415-i*378)
-        w=g.op('SUBTRACT',angle,offset,-1140,-1310-i*378)
-        s=g.op('SINE',w,0,-963,-1310-i*378)
-        result=s if result is None else g.op('ADD',result,s,-770,-1395)
-    amp=g.op('MULTIPLY',fade,result,-528,-1239)
-    normal=g.bump(amp,.69,.0081,-292,-1132,'落水扰动与扩散')
+        angle=g.op('MULTIPLY',moved,k,-2060,y-120)
+        offset=g.op('MULTIPLY',t,sqrt(k*9.81),-2060,y-294)
+        w=g.op('SUBTRACT',angle,offset,-1850,y-120)
+        sine=g.op('SINE',w,0,-1670,y-120)
+        group=g.remap(phase,.29,.62,.1,.97,-1680,y-320)
+        a=g.op('MULTIPLY',fade,group,-1490,y+43)
+        part=g.op('MULTIPLY',a,sine,-1280,y-81)
+        result=part if result is None else g.op('ADD',result,part,-1070,y)
+    live=g.remap(dist,6.,9.,1.,0.,-883,-9483)
+    amp=g.op('MULTIPLY',live,result,-677,-9432)
+    normal=g.bump(amp,.55,.0052,-292,-1132,'分簇落水与波列传播')
     g.set(normal.node.inputs['Normal'],shader.inputs['Normal'].links[0].from_socket)
     g.set(shader.inputs['Normal'],normal);g.set(shader.inputs['Coat Normal'],normal)

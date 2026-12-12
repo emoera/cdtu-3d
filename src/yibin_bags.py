@@ -278,6 +278,15 @@ class _Pack:
                 outward=Vector((.0012*side,.00088,.0003))
                 seam.append(self.shape(u,1,h)+outward)
                 stitches.append(self.shape(u-side*.038,1,h)+outward)
+            # Roll the seam over the shoulder, terminating beneath the
+            # outer lip of the main zipper instead of on the front face.
+            for j in range(18):
+                h=min(1.,.956+.023*j)
+                depth=1.-.052*max(0,j-2)
+                u=side*(.661-.003*j)
+                outward=Vector((.00055*side,.0008*depth,.00114))
+                seam.append(self.shape(u,depth,h)+outward)
+                stitches.append(self.shape(u-side*.038,depth,h)+outward)
             self.sweep(seam,'strap',.00178,sides=6)
             self.stitch(stitches,.0051,.00032)
         # Front zipper cut into the pouch follows its displacement.
