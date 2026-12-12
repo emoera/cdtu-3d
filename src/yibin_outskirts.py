@@ -89,7 +89,11 @@ def _buildings(b, d, z):
                 rng.random()  # Preserve _rural's pitch draw for the other settlements.
                 building(b,ident,ccw,base,bottom)
                 continue
-            _rural(b,g,h,base,top,rng)
+            house = kind == 'hamlet' and b.lod != 2
+            _rural(b,g,h,base,top,rng,house)
+            if house:
+                _house_walls(b,ident,ccw,n,base,bottom,wall,sample)
+                continue
             for (x,y),(u,v) in zip(ccw,ccw[1:]+ccw[:1]):
                 b.face([(x,y,bottom),(u,v,bottom),(u,v,h),(x,y,h)],wall)
         else:
@@ -104,7 +108,7 @@ def _tangent(x,y,a,u,v,h):
     return (x+cos(a)*u-sin(a)*v,y+sin(a)*u+cos(a)*v,h)
 
 
-def _rural(b, g, h, base, top, rng):
+def _rural(b, g, h, base, top, rng, house):
     # A pair of sloping roof planes and gables, with a small eave.
     i = max(range(4), key=lambda j:hypot(g[j][0]-g[(j+1)%4][0],g[j][1]-g[(j+1)%4][1]))
     (x,y),(u,v),(w,t)= [g[k%4] for k in (i,i+1,i+2)]
@@ -119,10 +123,115 @@ def _rural(b, g, h, base, top, rng):
         b.face([p(-L,0,peak),p(L,0,peak),p(L,sign*D,h-.14),p(-L,sign*D,h-.14)][::sign],top)
         b.face([p(sign*length/2,-depth/2,h),p(sign*length/2,depth/2,h),
                 p(sign*length/2,0,peak)][::sign],'yo_chalk')
-        if b.lod != 2:
+        if house:
+            # Fold the roof down at both rakes and along the eave. A soffit
+            # closes the narrow gap above the wall left by varying pitches.
+            trim = 'precinct_oak' if top == 'yo_tile' else 'precinct_basalt'
+            y1 = sign*D
+            lip = h-.14
+            b.face([p(-L,0,peak-.2),p(L,0,peak-.2),p(L,y1,lip-.2),p(-L,y1,lip-.2)][::-sign],trim)
+            b.face([p(-L,y1,lip),p(L,y1,lip),p(L,y1,lip-.2),p(-L,y1,lip-.2)][::sign],trim)
+            for end in (-1,1):
+                x1 = end*L
+                b.face([p(x1,0,peak),p(x1,0,peak-.2),p(x1,y1,lip-.2),p(x1,y1,lip)][::sign*end],trim)
+            if b.lod == 0:
+                _roof_laps(b,p,L,y1,peak,lip,top)
+        elif b.lod != 2:
             b.box(p(0,sign*(depth*.5+.035),base+1.62),(length*.55,.12,1.53),'yo_window',a)
     if b.lod == 0:
         b.box(p(0,0,peak), (length+1,.18,.24), top,a)
+
+
+def _roof_laps(b, p, half, run, peak, lip, top):
+    """Folded seams down sheet roofs, overlapping courses across tile roofs."""
+    sign = 1 if run>0 else -1
+    if top == 'yo_sky':
+        sheets = round(2*half/.96)
+        for i in range(1,sheets):
+            x = half*(2*i/sheets-1)
+            rib = [p(x+dx,y,z+dz) for y,z in ((0,peak),(run,lip))
+                   for dx,dz in ((-.047,0),(0,.054),(.047,0))]
+            b.mesh(rib, [face[::sign] for face in ((0,1,4,3),(1,2,5,4),(3,4,5))], top)
+    else:
+        courses = round(hypot(run,peak-lip)/.39)
+        for i in range(1,courses+1):
+            t = i/courses
+            lap = [p(x,run*u,peak+(lip-peak)*u+dz)
+                   for u,dz in ((t-.46/courses,0),(t,.036),(t,0))
+                   for x in (-half,half)]
+            b.mesh(lap, [face[::sign] for face in ((0,1,3,2),(2,3,5,4),(0,2,4),(1,5,3))], top)
+
+
+def _house_walls(b, ident, corners, levels, base, bottom, wall, ground):
+    """Inferred low houses on WorldCover built-up cells, in survey metres."""
+    from yibin_precinct import _local
+
+    # The footprint, storeys and roof pitch share a stream with the other
+    # settlements. Keep all opening choices local to this house.
+    rng = Random(7521-ident)
+    lengths = [hypot(u-x,v-y) for (x,y),(u,v) in zip(corners, corners[1:]+corners[:1])]
+    long_edge = lengths.index(max(lengths))
+    pitch = rng.uniform(3.42,4.18)
+    fronts, entries = [], []
+    for k, (x,y) in enumerate(corners):
+        u,v = corners[(k+1)%4]
+        a = atan2(v-y,u-x)
+        p = _local(x,y,a)
+        gable = (k-long_edge)%2
+        count = max(2,round(lengths[k]/pitch))
+        bay = lengths[k]/count
+        fronts.append((p,a,gable,count,bay))
+        # Favour an entrance near grade, usually on a long face. In the
+        # hills the low side of the same plinth can stand several metres tall.
+        for i in range(count):
+            x0 = (i+.5)*bay
+            drop = base-ground(*p(x0,-.55,0)[:2])
+            score = abs(drop-.15) + .16*gable + .035*abs(i+.5-count/2)
+            entries.append((drop<0,score,k,i))
+    _, _, front, door = min(entries)
+    for k, (p,a,gable,count,bay) in enumerate(fronts):
+        length = lengths[k]
+        b.face([p(0,0,bottom),p(length,0,bottom),p(length,0,base),p(0,0,base)],'precinct_warm')
+        width = min(bay*.6,rng.uniform(1.31,1.73) if gable else rng.uniform(1.72,2.32))
+        sill, head = rng.uniform(.82,1.07), rng.uniform(2.5,2.84)
+        for floor in range(levels):
+            z = base+floor*3.68
+            for i in range(count):
+                x = (i+.5)*bay
+                entry = (k,i,floor) == (front,door,0)
+                outer = [p(s,0,t) for s,t in ((i*bay,z),((i+1)*bay,z),
+                                               ((i+1)*bay,z+3.68),(i*bay,z+3.68))]
+                if not entry and rng.random() < (.24 if gable else .09):
+                    b.face(outer,wall)
+                    continue
+                w, lo, hi = (1.58,.045,2.55) if entry else (width,sill,head)
+                fill = ('precinct_oak' if entry else
+                        'precinct_pane'+str(rng.choice((0,1,1,2,3,4))))
+                opening = [(x-w/2,z+lo),(x+w/2,z+lo),(x+w/2,z+hi),(x-w/2,z+hi)]
+                rim = [p(s,0,t) for s,t in opening]
+                pane = [p(s,.18,t) for s,t in opening]
+                faces = [(j,(j+1)%4,(j+1)%4+4,j+4) for j in range(4)]
+                b.mesh(outer+rim,faces,wall)
+                b.mesh(rim+pane,faces,'precinct_basalt')
+                b.face(pane,fill)
+                if entry:
+                    b.box(p(x,-.51,z+hi+.21),(w+.65,1.06,.15),'precinct_flashing',a)
+                    # Stay inside the 2 m planting setback. Re-sample at
+                    # each possible foot of the stair before dividing the rise.
+                    for steps in range(1,6):
+                        edge = .55+(steps-1)*.3
+                        rise = (z+.03-ground(*p(x,-edge,0)[:2]))/steps
+                        if rise <= .18:
+                            break
+                    for j in range(steps):
+                        d = .55+j*.3
+                        step = z+.03-j*rise
+                        run = .56 if not j else .3
+                        b.box(p(x,run/2-d,(bottom+step)/2),(w+.42,run,step-bottom),'precinct_screed',a)
+                elif b.lod == 0:
+                    b.box(p(x,0,z+lo-.035),(w+.16,.34,.1),'precinct_rib',a)
+                    if w>1.6:
+                        b.box(p(x,.14,z+(hi+lo)/2),(.081,.096,hi-lo),'precinct_flashing',a)
 
 
 def _road_detail(b,d):
