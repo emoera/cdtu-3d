@@ -232,12 +232,29 @@ def review(args, item, obj, lod, window):
         for m in bpy.data.materials:
             if m.name.startswith('glass_room'):
                 photography.glass(m)
+    # A 36 mm camera on a 23/24 mm lens, metered inside. Give distant
+    # objects the same air path as the exterior. Do not reuse the animated
+    # film's camera velocities on an independent still.
+    prior_tree=getattr(sc,'compositing_node_group',None)
+    if args.assembled and hasattr(sc,'compositing_node_group'):
+        photography.optics(sc)
+        cam.animation_data_clear()
+        sc.render.use_compositing=True
+    cam.dof.use_dof=True
+    cam.dof.focus_distance=3.25 if kind=='tongbo' else 4.65
+    cam.dof.aperture_fstop=3.2
+    cam.dof.aperture_blades=9
     sc.view_settings.exposure = args.exposure
     filename = kind+('-window' if window else '')+'.png'
     sc.render.filepath = str(args.out.resolve() / filename)
     try:
         bpy.ops.render.render(write_still=True)
     finally:
+        if args.assembled and hasattr(sc,'compositing_node_group'):
+            new_tree=sc.compositing_node_group
+            sc.compositing_node_group=prior_tree
+            sc.render.use_compositing=False
+            bpy.data.node_groups.remove(new_tree)
         sc.camera = previous
         bpy.data.objects.remove(co,do_unlink=True)
         bpy.data.cameras.remove(cam)

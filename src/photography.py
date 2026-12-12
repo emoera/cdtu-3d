@@ -147,7 +147,7 @@ def optics(scene):
     cam.dof.use_dof=True
     cam.dof.aperture_fstop=8.0
     cam.dof.aperture_blades=9
-    for i,(a,b) in enumerate([(810,730),(485,418),(35,29),(35,25),(57,50),(132,108),(87,69),(249,342)]):
+    for i,(a,b) in enumerate([(810,730),(485,418),(35,29),(35,25),(57,50),(132,108),(87,69),(110,155)]):
         for frame,dist in ((1+i*180,a),(180+i*180,b)):
             cam.dof.focus_distance=dist
             cam.dof.keyframe_insert('focus_distance',frame=frame)

@@ -330,12 +330,216 @@ def _desk_leaf(f,x,y,z,w,d,thick,r,mat):
     f.b.mesh(loops,faces,mat)
 
 
-def _reading_desk(f,x,y,z,w,rng):
+def _study_finishes(b):
+    """A small shared palette for the detailed classroom only."""
+    for name,colour in {
+        'paper':'#f6f1dc','page':'#d8cbb4','rule':'#93a5ae','pencil':'#716a65',
+        'marker':'#78817e','trace':'#bac0bb','canvas':'#243345','strap':'#162338',
+        'clay':'#ac6b48','trim':'#704133','zip':'#101921','patch':'#b3936b',
+        'mint':'#88b6ad','blue':'#2777b9','cap':'#c03937','bottle':'#abc5cf',
+        'enameled':'#426d70','lid':'#28383d','tea':'#ddd3b8','tape':'#e5cc71',
+        'graphite':'#575656','textbook':'#31587b','rust':'#ac5536','jade':'#398675',
+        'tab':'#e79676','margins':'#bd827c','scuff':'#946136','edgewear':'#efd1a2'
+    }.items():
+        metal = name in ('enameled','tea')
+        m = b.define('room_'+name,colour,.249 if metal else .651,.19 if metal else 0.)
+        if not getattr(m,'node_tree',None):
+            continue
+        p = next((n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED'),None)
+        if not p:
+            continue
+        if name=='bottle':
+            p.inputs['Transmission Weight'].default_value = .78
+            p.inputs['Roughness'].default_value = .127
+            p.inputs['IOR'].default_value = 1.369
+            p.inputs['Coat Weight'].default_value = .26
+        if name in ('canvas','clay','strap','trim','zip') and not p.inputs['Normal'].is_linked:
+            from lookdev import Graph
+            g = Graph(m.node_tree)
+            pos = g.node('TexCoord',-990,30,'织物米制坐标').outputs['Object']
+            grain = g.noise(pos,334.,2.,-714,55,'帆布纹')
+            g.set(p.inputs['Normal'],g.bump(grain,.37,.00081,-395,70))
+            g.set(p.inputs['Sheen Weight'],.173)
+
+
+class _PersonalItems:
+    """Small items on one desk, in local coordinates relative to its top."""
+    def __init__(self,f,x,y,z,angle):
+        self.f,self.x,self.y,self.z = f,x,y,z
+        self.c,self.s = cos(angle),sin(angle)
+        self.angle = f.a-angle
+
+    def p(self,x,y,z):
+        return self.f.pt(self.x+self.c*x-self.s*y,self.y+self.c*y+self.s*x,self.z+z)
+
+    def block(self,x,y,z,w,d,h,mat):
+        self.f.b.box(self.p(x,y,z),(w,d,h),'room_'+mat,self.angle)
+
+    def rod(self,a,b,r,mat,n=6):
+        self.f.b.rod(self.p(*a),self.p(*b),r,'room_'+mat,n=n)
+
+    def stroke(self,points,r,mat):
+        for a,b in zip(points,points[1:]):
+            self.rod(a,b,r,mat,5)
+
+    def skin(self,profile,mat,n=24,power=1.,crease=0.):
+        """Loft elliptical sections with optional soft seams and pinches."""
+        points = []
+        for k,(u,v,z,w,d) in enumerate(profile):
+            for i in range(n):
+                angle = -i*2*pi/n
+                def signed(x):
+                    return (1 if x>=0 else -1)*abs(x)**power
+                fold = 1.+crease*(.6*sin(7*angle+k*.54)+.4*sin(12*angle-.53*k))
+                points.append(self.p(u+w*fold*signed(cos(angle)),
+                                     v+d*fold*signed(sin(angle)),z))
+        polygons = [tuple(reversed(range(n))),tuple(range(len(points)-n,len(points)))]
+        for k in range(len(profile)-1):
+            for i in range(n):
+                a,b = k*n+i,k*n+(i+1)%n
+                polygons.append((a,b,b+n,a+n))
+        self.f.b.mesh(points,polygons,'room_'+mat)
+
+    def bottle(self,style):
+        if style in ('tea','enameled'):
+            self.skin([(0,0,z,r,r) for z,r in (
+                (0,.031),(.004,.036),(.012,.037),(.164,.037),(.17,.033),(.178,.032))],style)
+            for a,b,r,mat in ((.17,.183,.033,'latch'),(.181,.219,.037,'lid'),
+                              (.219,.222,.033,'steel'),(.222,.225,.025,'lid')):
+                self.f.b.cylinder(self.p(0,0,(a+b)/2),r,b-a,'room_'+mat,n=24)
+            self.block(0,.035,.201,.023,.009,.022,'latch')
+            self.rod((0,.032,.201),(0,.041,.201),.006,'lid')
+            return
+        rings = [(0,.024),(.004,.031),(.012,.033),(.021,.032)]
+        for t in (.028,.046,.064,.141,.16):
+            rings.extend([(t,.033),(t+.005,.031),(t+.009,.033)])
+        rings.extend([(.177,.031),(.188,.027),(.192,.021),(.198,.014),(.211,.014)])
+        self.skin([(0,0,z,r,r) for z,r in rings],'bottle',20)
+        for a,b,r,mat in ((.083,.13,.0334,'paper'),(.084,.092,.0337,style),
+                          (.116,.126,.0337,style),(.199,.203,.017,'paper'),
+                          (.205,.222,.016,style)):
+            self.f.b.cylinder(self.p(0,0,(a+b)/2),r,b-a,'room_'+mat,n=20)
+        for i in range(6):
+            a = i*pi/3
+            self.f.b.sphere(self.p(.021*cos(a),.021*sin(a),.008),(.011,.011,.008),
+                            'room_bottle',n=7,rings=4)
+        self.block(0,.033,.107,.03,.002,.011,style)
+
+    def backpack(self,leather=False):
+        cloth,trim = ('clay','trim') if leather else ('canvas','strap')
+        # The bag rests on the desk. Vary the crown and shoulder lean with
+        # its contents. The main opening curves around to the back panel.
+        lean = -.029 if leather else .023
+        self.skin([(0,0,0,.123,.072),(.002,-.003,.013,.153,.085),
+                   (.004,-.002,.055,.16,.092),(.004,.004,.121,.152,.09),
+                   (0,.006,.166,.157,.09),(.006,0,.24,.147,.096),
+                   (.011,-.007,.29,.151,.081),(lean,-.016,.344,.14,.075),
+                   (lean,-.021,.381,.122,.064),(lean,-.025,.409,.073,.043),
+                   (lean,-.027,.413,.033,.029)],cloth,30,.67,.051)
+        self.skin([(0,.067,.032,.096,.023),(.002,.076,.045,.132,.039),
+                   (-.002,.085,.092,.138,.044),(-.004,.085,.164,.13,.038),
+                   (.005,.079,.187,.119,.032),(.005,.074,.2,.086,.018)],
+                  trim,24,.54,.043)
+        self.stroke([(-.121,.11,.165),(-.08,.119,.17),(.012,.125,.166),
+                     (.097,.116,.161),(.127,.096,.145)],.004,'zip')
+        self.block(-.069,.126,.148,.012,.007,.042,'latch')
+        self.block(.045,.126,.103,.047,.009,.022,'patch')
+        self.block(.045,.131,.105,.034,.002,.004,trim)
+        for s in (-1,1):
+            self.stroke([(s*.159,.012,.083),(s*.147,.036,.21),(s*.145,.015,.29),
+                         (s*.13+lean,.004,.36),(s*.092+lean,-.001,.394),
+                         (lean,.003,.408)],.005,'zip')
+            self.stroke([(s*.118,-.028,.058),(s*.163,-.104,.045),
+                         (s*.154,-.141,.145),(s*.094,-.14,.296),
+                         (s*.074,-.085,.371)],.014,trim)
+            self.block(s*.152,-.001,.111,.019,.109,.086,trim)
+            self.block(s*.147,.005,.155,.021,.101,.012,'zip')
+            self.stroke([(s*.109,-.027,.372),(s*.139,-.017,.349),
+                         (s*.156,.029,.327)],.005,'latch')
+        self.stroke([(lean-.054,-.03,.405),(lean-.042,-.038,.448),
+                     (lean+.024,-.037,.453),(lean+.052,-.022,.402)],.01,trim)
+
+    def volume(self,alt,thick):
+        """Quiet cover design, bound spine, page block and two dog-eared tabs."""
+        w,d = .197,.263
+        for h in (.001,thick-.001):
+            self.block(0,0,h,w,d,.002,alt)
+        self.block(.002,0,thick*.5,w-.007,d-.006,thick-.004,'page')
+        self.block(-w*.5+.002,0,thick*.5,.005,d,thick,alt)
+        self.block(.027,.129,thick*.59,.068,.022,.0008,'tab')
+        self.block(.018,-.066,thick+.00045,.121,.023,.0009,'paper')
+        self.block(.034,-.043,thick+.00052,.097,.004,.001,'paper')
+        for i in range(4):
+            self.block(-.019,.042+.01*i,thick+.00045,.124,.003,.0009,'mint')
+        self.block(-.088,0,thick+.0004,.001,d-.004,.0008,'graphite')
+
+    def notebook(self,rng):
+        """Opened exercise book with curved pages, ruled lines and pencil notes."""
+        self.block(0,0,.0015,.337,.238,.003,'textbook')
+        def ink(points,width,mat):
+            v = [self.p(x,y+d,z+.00043) for x,y,z in points for d in (-width,width)]
+            self.f.b.mesh(v,[(i,i+1,i+3,i+2) for i in range(0,len(v)-2,2)],'room_'+mat)
+        for side in (-1,1):
+            self.block(side*.082,0,.005,.159,.232,.006,'page')
+            def page(u,v):
+                t = u/.165
+                lift = .01*sin(t*pi)**.58+.003*t
+                return (side*u,v,.008+lift+.0015*sin(v*20)*t)
+            strip = [page(.165*i/12,v) for i in range(13) for v in (-.116,.116)]
+            self.f.b.mesh([self.p(*a) for a in strip],
+                          [(i,i+1,i+3,i+2) for i in range(0,24,2)],'room_paper')
+            for k in range(20):
+                v = -.089+.01*k
+                ink([page(.165*i/12,v) for i in range(1,12)],.00029,'rule')
+                if k%6==4 or rng.random()<.25:
+                    continue
+                # Small broken lines of handwriting, following the page curl.
+                for i in range(1,rng.randint(4,9)):
+                    u = .012+i*.014
+                    ink([page(u+.003*j,v-rng.uniform(.001,.006))
+                                 for j in range(4)],.00043,'ink' if k%7 else 'red')
+        self.rod((.063,.077,.024),(.144,-.029,.022),.0047,'ink',8)
+        self.rod((.144,-.029,.022),(.15,-.037,.022),.002,'latch',7)
+        self.rod((.063,.077,.024),(.081,.053,.023),.0055,'graphite',8)
+
+
+def _in_use(f,x,y,z,row,col):
+    """Leave most surfaces free. Small groups of belongings sit together."""
+    rng = Random(f'classroom/{row}/{col}')
+    def at(dx,dy=0.,angle=0.,dz=0.):
+        return _PersonalItems(f,x+dx,y+dy,z+dz,angle)
+    place = row,col
+    if place in ((3,0),(2,2)):
+        right = col==2
+        at(-.306 if right else .325,-.012,.34 if right else -.364).backpack(right)
+    if place in ((0,1),(1,0),(2,1),(3,1),(3,2),(4,0)):
+        side = 1 if col==1 else -1
+        u = side*rng.uniform(.247,.383)
+        if place==(3,1):
+            u = .325
+        height = 0.
+        for j in range(rng.randint(2,3)):
+            thick = rng.uniform(.011,.034)
+            at(u+rng.uniform(-.023,.023),rng.uniform(-.032,.02),
+               rng.uniform(-.22,.23),height).volume(rng.choice(('textbook','rust','jade','ink')),thick)
+            height += thick+.001
+    if place in ((3,1),(4,1),(2,0),(1,2)):
+        at(-.292 if col==1 else .264,.017,rng.uniform(-.189,.185)).notebook(rng)
+    bottle = {(1,0):(.449,'cap'),(3,1):(.087,'enameled'),(1,2):(-.468,'blue'),
+              (4,1):(.337,'blue'),(2,0):(-.343,'tea'),(0,1):(-.179,'blue')}
+    if place in bottle:
+        u,style = bottle[place]
+        at(u,-.128,rng.uniform(-.52,.42)).bottle(style)
+    if (row+2*col)%4==1:
+        at(-.29,.02,rng.uniform(-.093,.093),-.146).volume('jade',.024)
+
+
+def _reading_desk(f,x,y,z,w,rng,row,col):
     """Two separately edged tops and a braced steel bench, in the close room."""
     cuts = rng.sample(range(4),2)
     for i,s in enumerate((-1,1)):
         u = x+s*w*.25
-        _desk_leaf(f,u,y,z+.728,w*.5-.003,.423,.031,rng.uniform(.012,.021),'room_ash'+str(cuts[i]))
+        _desk_leaf(f,u,y,z+.728,w*.5-.003,.423,.031,rng.uniform(.011,.037),'room_ash'+str(cuts[i]))
     f.box(x,y,z+.722,w-.065,.143,.016,'room_steel')
     f.box(x,y-.167,z+.574,w-.104,.021,.167,'room_edge')
     f.box(x,y+.012,z+.604,w-.073,.378,.017,'room_ash'+str(cuts[1]))
@@ -361,14 +565,25 @@ def _reading_desk(f,x,y,z,w,rng):
             f.b.cylinder(f.pt(u,y+dy,z+.07),.014,.012,'room_latch',n=6)
         for dy,dz in ((.018,.699),(.396,.413)):
             f.line((u, y+dy,z+dz),(u+s*.038,y+dy,z+dz),.016,'room_latch',8)
-    # Sparse loose objects use the same per-room seed on every rebuild.
-    if rng.random()<.18:
-        u,v = x+rng.choice((-1,1))*w*.219, y+rng.uniform(-.035,.031)
-        angle = f.a+rng.uniform(-.21,.2)
-        cover = rng.choice(('room_ink','room_shade2','room_guide'))
-        for dz,t,material in ((.761,.004,cover),(.769,.012,'room_ceiling'),(.776,.002,cover)):
-            f.b.box(f.pt(u,v,z+dz),(.199,.267,t),material,angle)
-        f.line((u+.147,v-.05,z+.765),(u+.17,v+.088,z+.765),.005,'room_ink',7)
+    # Small chips in the edge band and old pencil marks, kept off the aisle.
+    for k in range(rng.randint(1,5)):
+        u = x+rng.choice((-1,1))*rng.uniform(.065,w*.5-.067)
+        width = rng.uniform(.008,.043)
+        f.sheet(u,y+.212,z+rng.uniform(.738,.75),width,rng.uniform(.001,.004),
+                rng.choice(('room_scuff','room_edgewear')))
+        if k==1:
+            for j in range(3):
+                f.line((u,y+.06+j*.011,z+.7593),(u+width,y+.093+j*.009,z+.7593),
+                       .00055,'room_pencil',4)
+    for s in (-1,1):
+        if rng.random()<.54:
+            u = x+s*(w*.5-.046)
+            f.line((u,y+.636,z+.803),(u,y+.667,z+.803),
+                   rng.uniform(.008,.011),'room_steel',6)
+        if rng.random()<.75:
+            u = x+rng.uniform(.071,.401)*s
+            f.line((u,y+.657,z+.814),(u+.028,y+.657,z+.811),.0014,'room_latch',5)
+    _in_use(f,x,y,z+.759,row,col)
 
 
 def _door_trim(f,x,y,z):
@@ -398,6 +613,109 @@ def _door_trim(f,x,y,z):
     f.box(x+.812,y+.018,z+1.283,.141,.037,.092,'room_ceiling')
     for j in (-1,0,1):
         f.box(x+.812+j*.039,y+.041,z+1.283,.035,.018,.065,'white')
+
+
+def _media_wall(f,c,y,z,bw,depth):
+    """Close classroom fittings, all in the local whiteboard plane."""
+    # Two recessed speaker grilles with a rim, a faint driver behind the
+    # perforations and the short cable returning to a painted wireway.
+    for s in (-1,1):
+        u = c+s*depth*.385
+        f.box(u,y+.279,z+2.741,.215,.009,.256,'room_marker')
+        for h,r in ((2.706,.075),(2.817,.028)):
+            f.line((u,y+.283,z+h),(u,y+.286,z+h),r,'room_graphite',20)
+            f.line((u,y+.285,z+h),(u,y+.287,z+h),r*.57,'room_marker',16)
+        for j in range(25):
+            f.sheet(u,y+.289,z+2.741+(j-12)*.0097,.207,.0046,'room_shade0')
+        for sign in (-1,1):
+            f.box(u+sign*.108,y+.283,z+2.741,.009,.017,.26,'room_ceiling')
+        f.box(u,y+.288,z+2.623,.032,.009,.012,'room_rail')
+        f.box(u,y+.082,z+2.953,.021,.027,.161,'room_ceiling')
+        f.box(u,y+.124,z+3.014,.079,.099,.081,'room_chalk_rim')
+        # Slide rail end stops, return channels, nylon bearings and fasteners.
+        u = c+s*bw*.5
+        for h in (1.103,2.348):
+            f.box(u,y+.175,z+h,.056,.146,.062,'room_steel')
+            f.line((u,y+.244,z+h),(u,y+.253,z+h),.008,'room_latch',7)
+        u = c+s*bw*.25
+        f.box(u,y+.208,z+1.714,.009,.006,1.214,'room_rail')
+        for h in (1.148,2.301):
+            f.box(u,y+.213,z+h,.045,.037,.036,'room_latch')
+            f.line((u,y+.231,z+h),(u,y+.237,z+h),.007,'room_rail',7)
+    f.box(c,y+.23,z+2.336,bw-.04,.021,.013,'room_rail')
+    f.box(c,y+.249,z+1.121,bw-.02,.023,.011,'room_chalk_rim')
+    # Short-throw unit, slotted inlet, controls and tilt joint.
+    f.box(c,y+.113,z+2.61,.177,.081,.243,'room_chalk_rim')
+    f.box(c,y+.421,z+2.622,.107,.337,.045,'room_ceiling')
+    f.line((c-.062,y+.527,z+2.607),(c+.062,y+.527,z+2.607),.037,'steel',12)
+    f.box(c,y+.55,z+2.566,.409,.333,.038,'room_ceiling')
+    f.box(c,y+.711,z+2.498,.365,.007,.071,'room_chalk_rim')
+    for j in range(17):
+        f.box(c-.164+j*.011,y+.716,z+2.497,.004,.006,.051,'room_gasket')
+    f.box(c+.105,y+.715,z+2.497,.115,.012,.066,'white')
+    f.box(c+.121,y+.723,z+2.49,.023,.005,.011,'room_jade')
+    for j in range(8):
+        f.box(c-.197,y+.449+j*.023,z+2.501,.008,.013,.053,'room_steel')
+    f.line((c+.104,y+.548,z+2.448),(c+.104,y+.548,z+2.424),.041,'room_steel',16)
+    f.line((c+.104,y+.548,z+2.424),(c+.104,y+.548,z+2.422),.031,'room_ink',16)
+    lead = [(c-.09,y+.391,z+2.539),(c-.126,y+.315,z+2.501),
+            (c-.117,y+.202,z+2.498),(c-.056,y+.13,z+2.559)]
+    for a,b in zip(lead,lead[1:]):
+        f.line(a,b,.008,'room_rail',6)
+    # A clipped, partly filled timetable is a scale cue. There is no verified
+    # room number, instructor name or course assignment for this particular bay.
+    u = c+2.429
+    f.box(u,y+.087,z+1.572,.361,.025,.445,'room_latch')
+    f.sheet(u,y+.102,z+1.568,.343,.414,'room_paper')
+    f.sheet(u,y+.104,z+1.729,.307,.043,'room_guide')
+    for i in range(8):
+        f.sheet(u-.153+i*.0437,y+.107,z+1.539,.002,.32,'room_pencil')
+    for j in range(12):
+        f.sheet(u,y+.108,z+1.379+j*.029,.306,.002,'room_pencil')
+        for i in (j%4,6-j%3):
+            f.sheet(u-.132+i*.044,y+.106,z+1.393+j*.029,.038,.021,
+                    'room_shade2' if j%3 else 'room_tape')
+    f.box(u,y+.112,z+1.782,.085,.023,.044,'room_steel')
+    # Marker remains on the right-hand panel after a partially erased plot.
+    # Piecewise strokes sit on the board, preserving the gap between leaves.
+    def mark(points,mat='room_marker',r=.0033):
+        for a,b in zip(points,points[1:]):
+            f.line((c+a[0],y+.164,z+a[1]),(c+b[0],y+.164,z+b[1]),r,mat,4)
+    mark([(1.153,1.48),(1.143,1.988),(1.122,1.95)])
+    mark([(1.143,1.988),(1.168,1.95)])
+    mark([(1.058,1.713),(1.873,1.718),(1.839,1.742)])
+    mark([(1.873,1.718),(1.839,1.694)])
+    mark([(1.15+k*.022,1.72+.204*sin(.226*k)*(.997-.012*k)) for k in range(31)],
+         'room_ink',.0042)
+    for k in range(5):
+        mark([(1.30,1.75+k*.032),(1.30,1.764+k*.032)],'room_margins',.003)
+    mark([(1.81,1.661),(1.85,1.614)])
+    mark([(1.851,1.657),(1.808,1.617)])
+    mark([(1.068,1.979),(1.091,1.939),(1.116,1.976),(1.079,1.903)])
+    # Discontinuous residue on the left panel above the tray.
+    rng = Random(55)
+    for v in (1.492,1.663,1.915,2.061):
+        for k in range(7):
+            if rng.random()<.41:
+                continue
+            u = -1.837+.091*k
+            mark([(u+j*.012,v+rng.uniform(-.009,.026)) for j in range(5)],
+                 'room_trace',rng.uniform(.002,.004))
+
+
+def _blind(f,floor,top):
+    """A neighbouring roller, bottom bar, narrow fabric seams and pull chain."""
+    # Between the two existing shades on the fourth floor Zaoqing A glazing.
+    u = 5.88675
+    bottom = floor+2.962
+    f.sheet(u,-.514,(bottom+top)/2,2.112,top-bottom,'room_shade3')
+    f.box(u,-.514,bottom,2.111,.044,.036,'room_guide')
+    f.box(u,-.519,top-.093,2.136,.137,.125,'room_ceiling')
+    for s in (-1,1):
+        f.sheet(u+s*1.042,-.521,(bottom+top)/2,.008,top-bottom,'room_shade1')
+        f.line((u+1.061+s*.013,-.548,top-.116),(u+1.061+s*.014,-.548,floor+1.486),
+               .003,'room_shade1',5)
+    f.box(u+1.061,-.548,floor+1.482,.037,.017,.057,'room_latch')
 
 
 def _classroom(f,x,w,start,depth,floor,rng,detailed=False):
@@ -445,6 +763,7 @@ def _classroom(f,x,w,start,depth,floor,rng,detailed=False):
         # The board floats a little proud of a painted partition. The rail
         # ends, holders and clips interrupt its contact shadow.
         f.sheet(center,front+.074,floor+1.996,depth-.03,3.94,'room_wash')
+        _media_wall(f,center,front,floor,bw,depth)
         for sign in (-1,1):
             u = center+sign*(bw*.5-.064)
             for v in (1.134,2.314):
@@ -476,7 +795,7 @@ def _classroom(f,x,w,start,depth,floor,rng,detailed=False):
             tx = center+depth*.901*((j+.5)/cols-.5)
             span = min(depth*.653/cols,1.62)
             if detailed:
-                _reading_desk(f,tx,y,floor,span,rng)
+                _reading_desk(f,tx,y,floor,span,rng,i,j)
             else:
                 _table(f,tx,y,floor,span,not f.lod,rng)
 
@@ -518,7 +837,9 @@ def room(f,x,w,start,depth,z0,pitch,rng,office=False,detailed=False):
     door_x = x-w*.32
     if detailed:
         _laminates(f.b)
+        _study_finishes(f.b)
         _door_trim(f,door_x,rear,floor)
+        _blind(f,floor,top)
     else:
         f.box(door_x,rear+.053,floor+1.135,1.12,.137,2.27,'room_base')
         f.box(door_x,rear+.142,floor+1.127,.975,.063,2.16,'room_timber')
@@ -989,7 +1310,8 @@ def activity_hall(f,w,h,back):
     f.box(0,-back+.129,h*.5,width,.277,h,'room_paint')
     for sign in (-1,1):
         f.box(sign*(width*.5+.21),-back*.5,h*.5,.514,back,h,'cdtuf_panel')
-    f.box(0,-back*.5,floor-.133,width,back,.269,'room_stone')
+    import yibin_lobby
+    yibin_lobby.stonework(f,width,back,floor)
     # Two voids interrupt the deck. One is over the lobby stair, the
     # second follows the external stair through the opening in the facade.
     edge = width*.5
@@ -1020,6 +1342,7 @@ def activity_hall(f,w,h,back):
     left = -.071*w-.706*.24*h
     _aperture_trim(f,w,h)
     _external_soffit(f,w,h,left,low,deck)
+    yibin_lobby.fittings(f,width,back,floor,deck,left,low)
     risers = 16
     for j in range(risers):
         t = -2.407-3.982*(j+.5)/risers
