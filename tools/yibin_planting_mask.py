@@ -27,10 +27,28 @@ def outside(plan):
     # original samples outside the lot is retained, including wetland reeds.
     changed=iter(p for p in plan['props'] if inside(p))
     keep=[]
+    # The Blender pass also draws random variations for each tree or shrub.
+    # Each original dry-land planting here used one pair of random numbers.
+    # Group the missing slots so neither the old points nor their geometry
+    # have to be shipped with the scene.
+    local_rows, gaps, pairs = [], {}, {}
     for item in old['props']:
         if inside(item):
-            item=next(changed,None)
-        if item:
-            keep.append(item)
-    keep.extend(changed)
+            i = len(keep)
+            if item[0] in ('sapling', 'camphor', 'ginkgo', 'plum', 'shrub'):
+                assert 0 <= item[3] <= .24
+                pairs[i] = pairs.get(i, 0) + 1
+            else:
+                assert item[0] in ('bike','scooter','lamp','rack','bamboo',
+                                   'car','bench','bin','notice'), item
+            item = next(changed, None)
+            if item is None:
+                gaps[i] = gaps.get(i, 0) + 1
+                continue
+            local_rows.append(i)
+        keep.append(item)
+    for item in changed:
+        local_rows.append(len(keep))
+        keep.append(item)
+    plan['nursery'] = dict(local=local_rows, pairs=list(pairs.items()), gaps=list(gaps.items()))
     return keep

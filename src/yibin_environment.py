@@ -4,7 +4,7 @@ from random import Random
 from campuskit import material,Kit
 from yibin_shore import Bank, ROOT, boulder, stair_returns
 
-def _group_planting(plan, *, detailed=False):
+def _group_planting(plan, *, detailed=False, offsets=None):
     """Vary the existing survey placements without losing path clearances.
 
     Swap the uniform shoreline hedge for patches of shrubs, grasses and breaks.
@@ -68,9 +68,21 @@ def _group_planting(plan, *, detailed=False):
             contains(x + dx * radius, y + dy * radius) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
         )
 
-    rng = Random(23156)
+    # Preserve the original sequence even when the southwest lot loses
+    # anchors. The new plot has its own variations. Track gaps *after*
+    # expansion into clusters, as build.py uses those ordinals for crowns.
+    nursery = plan.get("nursery", {})
+    local = set(nursery.get("local", ()))
+    pairs = dict(nursery.get("pairs", ()))
+    gaps = dict(nursery.get("gaps", ()))
+    campus, plot = Random(23156), Random(48126)
     res = []
-    for item in plan["props"]:
+    for i, item in enumerate(plan["props"]):
+        for _ in range(2 * pairs.get(i, 0)):
+            campus.random()
+        if offsets is not None and i in gaps:
+            offsets[len(res)] = offsets.get(len(res), 0) + gaps[i]
+        rng = plot if i in local else campus
         k, x, y, z, a, s, l, v = item
         if z > 0.24:
             res.append(item)
@@ -265,7 +277,8 @@ def _group_planting(plan, *, detailed=False):
 
 def surfaces(plan,col,level):
     import yibin_turning
-    plan["props"] = _group_planting(plan, detailed=level<2)
+    plan["planting_gaps"] = {}
+    plan["props"] = _group_planting(plan, detailed=level<2, offsets=plan["planting_gaps"])
     for k,c in [('kerb','#bbb6ac'),('mountain','#425d39'),('sandstone','#a69b80'),('slate','#787d7e'),('roadpaint','#e1ded4'),('yellowline','#ebbb57')]:
         material(k,c,.86,0)
     for item in plan['surfaces']:

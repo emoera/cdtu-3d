@@ -130,8 +130,12 @@ def asset(kind,level,seed):
             b.flush()
         cache[key]=b.objects
     return cache[key]
-for i,(kind,x,y,z,a,s,level,seed) in enumerate(plan['props']):
-    if i in cycle_seeds:seed=cycle_seeds[i]
+planting_gaps = plan.get('planting_gaps', {})
+skipped = 0
+for row,(kind,x,y,z,a,s,level,seed) in enumerate(plan['props']):
+    if row in cycle_seeds:seed=cycle_seeds[row]
+    skipped += planting_gaps.get(row, 0)
+    i = row + skipped
     if not pidu and kind in botany.KINDS:
         if z>4 and kind in botany.TREES:continue
         if not web:seed=(i*5+seed)%7
