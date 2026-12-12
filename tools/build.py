@@ -65,6 +65,11 @@ if pidu:
 else:
     site.axis(plan,cols[0],lod)
     yibin_outskirts.build(plan,cols[9],lod)
+    import yibin_roadside
+    yibin_roadside.build(plan,cols[9],lod)
+    if not web:
+        import yibin_weather_light as cloud_light
+        cloud_light.rootbeds(plan,cols[6],lod)
 report('Terrain and material coordinates')
 for j,part in enumerate(plan['buildings']):
     label=part['name'];what=part['kind'];x,y,a=part['pose'];w,d,h=part['size'];n=part['floors']
@@ -126,6 +131,9 @@ for i,(kind,x,y,z,a,s,level,seed) in enumerate(plan['props']):
         obj=bpy.data.objects.new(kind+' · %04d'%i,template.data)
         if template.type=='MESH':
             obj.location=(x,y,z);obj.rotation_euler.z=math.radians(a);obj.scale=(s,)*3
+            if not pidu and kind in botany.TREES and not web:
+                # Same ground positions, individual growth and branch spread.
+                obj.scale=(s*(1+.169*math.sin(i*8.613)),s*(1+.176*math.sin(i*.363)),s*(1+.104*math.cos(i*7.115)))
         else:
             obj.matrix_world=Matrix.Translation((x,y,z))@Matrix.Rotation(math.radians(a),4,'Z')@Matrix.Scale(s,4)@Matrix.LocRotScale(template.location,template.rotation_euler,template.scale)
         cols[cc].objects.link(obj)
@@ -145,6 +153,10 @@ if not web:
     if not pidu:
         import photography
         photography.apply(sc,quality=args.quality,hour=args.hour)
+        cloud_light.install(sc)
+        if args.quality=='movie':
+            import yibin_shutter
+            yibin_shutter.install(sc)
     sc.frame_set(271)
     for area in (bpy.context.screen.areas if bpy.context.screen else ()):
         if area.type=='VIEW_3D':

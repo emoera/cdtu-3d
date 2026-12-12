@@ -932,6 +932,8 @@ def library(b, w=54.0, d=58.0, h=40.2, floors=8):
     if b.lod<2:
         _entrance(f,ledge)
         _court_gardens(b)
+    import yibin_landscape
+    yibin_landscape.build(b)
 
 
 # Brush centrelines measured against the front stone. Each tuple is x,y,width

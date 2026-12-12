@@ -321,6 +321,9 @@ class Plant:
             # Branching is more open on the ornamental flowering specimens.
             groups = (4, 3, 2)[l] if young else (5, 3, 2)[l]
             number = (4, 3, 2)[l] if young else (6, 4, 3)[l]
+            if l < 2 and self.kind in ("ginkgo","camphor","sapling","topiary"):
+                groups += 1
+                number += 2
             if self.kind == "plum":
                 number -= 1
             for g in range(groups):
@@ -393,6 +396,8 @@ class Plant:
                     az = a1 + k * 2.4 + r.uniform(-0.22, 0.22)
                     v = axis(az)
                     size = radius * (0.35, 0.54, 0.88)[l] * r.uniform(0.67, 1.24)
+                    if l < 2 and self.kind in ("ginkgo","camphor","sapling","topiary"):
+                        size *= .675
                     if slim and not young:
                         size *= 1.14
                     if willow:

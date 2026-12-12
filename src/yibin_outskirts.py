@@ -305,6 +305,10 @@ def _ground(z,lod):
 def _verge(b,d,z):
     """Foot-of-hill access tracks and narrow broken banks along the water."""
     ground=_ground(z,b.lod)
+    bank=Random(1139)
+    for key,tint in [('trackweeds','#49512a'),('trackwear','#5f503b'),('trackloam','#4b4935')]:
+        from campuskit import material
+        material('yo_'+key,tint,.96,0)
     for path in d['paths']:
         previous=None
         for i,(x,y) in enumerate(path):
@@ -312,12 +316,22 @@ def _verge(b,d,z):
             q=path[min(i+1,len(path)-1)]
             a=atan2(q[1]-p[1],q[0]-p[0])
             row=[]
-            for shift in (-1.17,0,1.17):
+            width=.87+.118*sin(i*.17)+bank.uniform(-.09,.09)
+            for shift in (-width-.58,-width,0,width,width+.64):
                 u,v,_=_tangent(x,y,a,0,shift,0)
-                row.append((u,v,ground(u,v)+.15))
+                edge=abs(shift)>width
+                row.append((u,v,ground(u,v)+(-.082 if edge else .118)))
             if previous:
-                for j in range(2):
-                    b.face([previous[j],row[j],row[j+1],previous[j+1]],'yo_trackearth')
+                for j in range(4):
+                    band=('yo_trackearth','yo_trackwear','yo_trackloam') if j in (1,2) else ('yo_trackweeds','yo_trackloam')
+                    b.face([previous[j],row[j],row[j+1],previous[j+1]],bank.choice(band))
+                if b.lod!=2:
+                    for _ in range(bank.randint(0,4)):
+                        shift=bank.choice((-1,1))*bank.uniform(.75,2.81)
+                        u,v,_=_tangent(x,y,a,bank.uniform(-1.,1.),shift,0)
+                        h=ground(u,v)
+                        e=bank.uniform(.21,.69)
+                        b.sphere((u,v,h+.1),(1.27*e,e,.84*e),'yo_trackweeds',5,3)
             previous=row
     rng=Random(685190062)
     for shore in d['waterlines']:

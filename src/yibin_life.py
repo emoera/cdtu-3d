@@ -340,6 +340,29 @@ def _badge(b):
               (x-.161*cos(a),y-.161*sin(a),.596),.117,'light',n=10)
     if b.lod == 2:
         return
+    # Tufts in the recess beneath the stonework, flush collars on all
+    # adjustable lamps. Leave a maintenance ring around every housing.
+    scatter = Random(83941)
+    blades = [b.define('校徽草叶%02d'%j, c, .86) for j,c in enumerate(
+        ('#4f702d','#597238','#6a7a3b','#364920','#8e934e','#72763a'))]
+    for j in range(7):
+        a=(j+.17)*tau/7
+        x,y=cx+5.13*cos(a),cy+5.13*sin(a)
+        b.cylinder((x,y,.351),.187,.028,'life_damp',n=12)
+        for h in range(3):
+            t=h*tau/3
+            b.cylinder((x+.149*cos(t),y+.149*sin(t),.371),.017,.023,'steel',n=6)
+    for _ in range(9700):
+        t=scatter.random()*tau
+        d=6.9*sqrt(scatter.uniform(.044,1.))
+        if abs(d-5.13)<.23 and abs((t*7/tau-.17+.5)%1-.5)<.047:continue
+        x,y=cx+d*cos(t),cy+d*sin(t)
+        n=int((2+sin(2*x+1.8*y)+cos(d*3)+scatter.random()*2)*.84)
+        h=scatter.uniform(.043,.127) * (.9+.172*sin(x+3*y))
+        for j in range(3):
+            a=t+2.21*j+scatter.random()
+            i,k=cos(a)*.017,sin(a)*.017
+            b.face([(x-k,y+i,.338),(x+k,y-i,.338),(x+3*i,y+3*k,.342+h)], blades[n])
     for _ in range(392):
         angle = rng.uniform(pi*1.03,pi*1.94)
         radius = 10.42+7.3*rng.random()**4
