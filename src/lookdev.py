@@ -365,6 +365,27 @@ def _surface(g, p, uv, name, base, quality):
                 bump_value = g.mix(grain, tiles.outputs["Color"], 0.69, -610, 40)
             height = 0.007 if turf else 0.005 if asphalt else 0.003 if paving or stone else 0.00046
             g.set(p.inputs["Normal"], g.bump(bump_value, 0.23, height, -365, 20))
+    if quality == "final" and name in {
+        "plaster", "concrete", "stone", "cdtuf_panel", "yb_lime", "yb_ivory",
+        "yb_sand", "yb_marble", "brick", "darkbrick", "paving", "tile",
+    }:
+        # World-space rain traces stay continuous between adjacent prefabs.
+        geometry = g.node("NewGeometry", -2060, -830)
+        pos = geometry.outputs["Position"]
+        xyz = g.node("SeparateXYZ", -1780, -1170)
+        g.set(xyz.inputs[0], pos)
+        streaks = g.vec("MULTIPLY", pos, (2.27, 2.27, 0.185), -1810, -830)
+        mark = g.noise(streaks, 1.75, 4.2, -1500, -830, "雨水流痕")
+        patch = g.remap(mark, .44, .72, 0, 1, -1200, -870)
+        foot = g.remap(xyz.outputs["Z"], .16, 1.37, .29, 0., -1190, -1270, "墙脚水迹")
+        factor = g.op("ADD", foot, .095, -975, -1010)
+        amount = g.op("MULTIPLY", patch, factor, -745, -1010)
+        colour = g.mix(colour, (.25, .196, .124, 1), amount, -258, -764, "MULTIPLY", "积尘")
+    if quality == "final" and name in ("paving", "asphalt", "stone"):
+        ao = g.node("AmbientOcclusion", -740, -1420, "接缝积灰")
+        ao.samples = 3
+        ao.inputs["Distance"].default_value = .39
+        colour = g.mix(colour, ao.outputs["Color"], .32, -45, -920, "MULTIPLY")
     g.set(p.inputs["Base Color"], colour)
 
 

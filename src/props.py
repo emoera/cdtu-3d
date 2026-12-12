@@ -283,12 +283,26 @@ def _notice(b, seed):
                 continue
             b.box((x,-.092,z),(.249,.012,.364), rng.choice(colors))
             b.box((x,-.1,z+.117),(.194,.007,.034),rng.choice(['sign','glass_dark','frame']))
-            if not b.lod:
-                for k in range(5):
-                    w = rng.uniform(.117,.203)
-                    b.box((x-.102+w*.5,-.102,z+.052-k*.039),(w,.007,.007),'steel')
+            if b.lod < 2:
+                # Small ink marks and monochrome graphic blocks. These do not
+                # represent actual event dates, contact details or announcements.
+                paper=Random(seed*100+13*i+j)
+                ink=_paint(b,'64635c',.86,0)
+                tone=_paint(b,paper.choice(['305866','ba744f','996047','638f90']),.78,0)
+                if (i+j)%3==1:
+                    b.box((x,-.101,z+.024),(.202,.003,.125),tone)
+                    for k in range(6):
+                        h=paper.uniform(.014,.082)
+                        b.box((x-.071+k*.028,-.104,z-.019+h/2),(.012,.002,h),'white')
+                for k in range(8 if (i+j)%3==1 else 17):
+                    w=paper.uniform(.104,.179) if k%6==0 else paper.uniform(.18,.208)
+                    b.box((x-.102+w*.5,-.103,z-.140+k*.013),(w,.003,.0038),ink)
+                if i%3==0:
+                    b.rod((x+.075,-.106,z-.115),(x+.075,-.110,z-.115),.013,'sign',n=12)
     if b.lod < 2:
-        b.text('公 告 栏',(0,-.118,1.937),.193,'white',depth=.004)
+        b.text('公  告  栏',(0,-.118,1.937),.233,'white',depth=.003)
+        b.text('手脑并用  学做合一',(.862,-.118,1.93),.101,'white',depth=.002)
+        b.text('CDTU   /   1913',(-.89,-.118,1.93),.104,'white',depth=.002)
 
 
 def _hoop(b, seed):
