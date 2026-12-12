@@ -67,7 +67,7 @@ def _tuft(b, rng, x, y, z, height, count, damp=False):
             py = y+v*reach*(.12+t*t*.72)
             pz = z+h*t-droop*t*t*t
             w = width*(1-.22*t)
-            verts.extend([(px+w*v,py-w*u,pz), (px-w*v,py+w*u,pz+w*.3)])
+            verts.extend([(px+w*v,py-w*u,pz), (px-w*v,py+w*u,pz+(w*.3 if j else 0.))])
             if j:
                 k = base+2*j
                 faces.append((k-2,k-1,k+1,k))
@@ -123,7 +123,9 @@ def _wateredge(b, plan):
                     sx,sy = v+tangent[1], -u-tangent[0]
                     edge = .203*winding/max(1.45,1.+u*tangent[0]+v*tangent[1])
                     px, py = x0+t*u+edge*sx, y0+t*v+edge*sy
-                    points.extend([(px,py,-1.647), (px,py,-1.25+variation)])
+                    # Taper into the masonry above and the ledge below.
+                    points.extend([(px,py,ROOT),
+                                   (px-.92*edge*sx,py-.92*edge*sy,-1.25+variation)])
                 faces = [(i,i+2,i+3,i+1) for i in range(0,2*n,2)]
                 b.mesh(points, faces if winding == 1 else [q[::-1] for q in faces], 'life_wet')
             while next_patch < dist+length:
@@ -141,6 +143,7 @@ def _wateredge(b, plan):
                 for _ in range(1 if b.lod == 2 else rng.randrange(2,6)):
                     a, c, _ = pt(t+rng.uniform(-1.28,1.28), rng.uniform(.21,1.28), 0.)
                     r = size*rng.uniform(.135,.67)
+                    a, c = bank.seat(a,c,.12)
                     _gravel(b, rng, a, c, r)
                 if rng.random() > .8:
                     continue
@@ -465,20 +468,17 @@ def build(plan,col,lod):
     """Install once with the Yibin site layout, before assigning lookdev."""
     axis = (*plan['origin'],0.)
     yaw = radians(plan['yaw'])
-    def part(title,proc,origin=axis,angle=yaw):
+    def part(title,proc,origin=axis,angle=yaw,smooth=False):
         b = Kit('校园生活 · '+title, col, lod=lod, uv=False)
         _palette(b)
-        if proc is _wateredge:
-            proc(b,plan)
-        else:
-            proc(b)
+        proc(b)
         o = b.flush()
-        if proc is _wateredge:
+        if smooth:
             for face in o.data.polygons:
                 face.use_smooth = True
         o.location = origin
         o.rotation_euler.z = angle
-    part('岸石与水草', _wateredge, (0.,0.,0.), 0.)
+    part('岸石与水草', lambda b:_wateredge(b,plan), (0.,0.,0.), 0., smooth=True)
     stage = next(q for q in plan['buildings'] if q['kind']=='activity')
     x,y,a = stage['pose']
     part('临水台阶',_stairs,(x,y,.134),radians(a))

@@ -247,8 +247,15 @@ def _group_planting(plan):
             setback = radius + (.62+.26*sin(1.7*x+.92*y) if z > -1 else .14)
             row[1], row[2] = bank.seat(x, y, setback)
             row[3] = ROOT
-        elif k == "sward" and not clear(x, y, 1.04*s):
-            row[5] *= .62
+        elif k == "sward":
+            # Offset clover shoots may cross a diagonal quay edge even if
+            # the original four clearance probes all hit dry ground.
+            for _ in range(4):
+                radius = 1.075*row[5]
+                if not any(contains(x+radius*cos(j*tau/16), y+radius*sin(j*tau/16))
+                           for j in range(16)):
+                    break
+                row[5] *= .81
     return res + extra
 
 
@@ -692,6 +699,16 @@ def axis(plan,col,level):
     bank.shelf(b)
     b.flush()
     b = Kit('博翠湖 · 岸石',col,lod=level)
+    _shore_stones(b, bank)
+    stones = b.flush()
+    if stones:
+        for face in stones.data.polygons:
+            face.use_smooth = True
+    import yibin_fountain
+    yibin_fountain.build(plan,col,level)
+
+
+def _shore_stones(b, bank):
     rng = Random(710)
     for ring in bank.rings:
         for x,y,u,v,length,nx,ny in ring:
@@ -705,10 +722,5 @@ def axis(plan,col,level):
                 height = .23+radius*rng.uniform(.50,1.02)+.13*sin(a*.48)
                 # Vary submergence and move the centre out of the wall.
                 offset = radius*(.49+.28*cos(c*1.7+a*.7))
-                boulder(b,a+nx*offset,c+ny*offset,radius,height,'sandstone')
-    stones = b.flush()
-    if stones:
-        for face in stones.data.polygons:
-            face.use_smooth = True
-    import yibin_fountain
-    yibin_fountain.build(plan,col,level)
+                px,py = bank.seat(a+nx*offset,c+ny*offset,.09)
+                boulder(b,px,py,radius,height,'sandstone')
