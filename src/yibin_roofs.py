@@ -636,10 +636,38 @@ def _tower_plant(b,w,d,high,ident):
             _flue(b,-17.738+j*1.347,-.17,1.791-.228*(j%2),True)
 
 
+def _north_fan(b,top):
+    """Zhonghong north court. Y22 shows low pale metalwork against a
+    darker base. The coil face, return folds and split covers are inferred.
+    The cabinet starts at .29 m, the fan rim .0295 m above its top.
+    """
+    # Sleeper, waterproof curb and pressed rail under the existing chassis.
+    b.box((0,-.085,.048),(1.213,1.628,.087),'yroof_waterproof')
+    b.box((0,-.078,.104),(1.147,1.531,.094),'yroof_base')
+    b.box((0,0,.327),(1.052,1.124,.068),'yroof_grille')
+    b.box((0,0,top-.021),(1.036,1.119,.062),'yroof_hood')
+    # Finned intake on the return. Keep the top discharge open.
+    lo,hi = .408,top-.116
+    z,h = (lo+hi)*.5,hi-lo
+    b.box((-.507,0,z),(.045,.887,h),'yroof_grille')
+    for j in range(6):
+        b.box((-.533,0,z+h*((j+.5)/6-.5)),(.042,.845,.028),'yroof_tin')
+    for s in (-1,1):
+        b.box((-.521,s*.449,z),(.062,.046,h+.029),'yroof_hood')
+    # Two removable service panels along the pipe side.
+    for x in (-.224,.224):
+        b.box((x,-.542,z),(.425,.029,h+.026),'yroof_duct')
+        b.box((x-.134,-.566,z+.211*h),(.086,.027,.042),'yroof_grille')
+
+
 def _service_side(b):
     """A lower louvred cabinet against the west side of the stair riser.
     The original door and vent face away from this connection.
     """
+    # Seat the access step and the cabinet on the same deck as the fans.
+    b.box((0,-2.454,.096),(1.798,.665,.184),'yroof_base')
+    b.box((-4.954,0,.046),(3.874,3.819,.086),'yroof_waterproof')
+    b.box((-4.932,0,.227),(3.663,3.59,.066),'yroof_tin')
     b.box((-4.906,0,.127),(3.624,3.543,.229),'yroof_base')
     b.box((-4.941,0,.778),(3.527,3.33,1.186),'yroof_edge')
     b.box((-4.942,0,1.409),(3.732,3.512,.146),'yroof_cap')
@@ -648,8 +676,13 @@ def _service_side(b):
     for j in range(3):
         x = -5.854+j*.932
         b.box((x,0,1.49),(.066,3.508,.091),'yroof_tin')
-    # Existing core parapet is 1.904 m above the roof slab.
+    # Folded standing seams and edge trim on the existing core cap.
     b.box((0,0,1.927),(6.588,4.509,.067),'yroof_tin')
+    for i in range(-2,3):
+        b.box((1.105*i,0,1.977),(.041,4.478,.045),'yroof_zinc')
+    for s in (-1,1):
+        b.box((s*3.277,0,1.928),(.067,4.536,.142),'yroof_edge')
+        b.box((0,s*2.246,1.928),(6.542,.07,.142),'yroof_edge')
     b.box((-.887,-.35,2.038),(3.065,1.13,.237),'yroof_grille')
     b.box((-.887,-.35,2.197),(3.219,1.222,.087),'yroof_hood')
 
@@ -778,6 +811,8 @@ def _fan_grilles(b,w,d,hole,kind,seed):
         if abs(x)>w*.5-1:
             continue
         y,z = d*.5-margin*.53,.3195+rng.uniform(.77,1.25)
+        if kind=='waterside' and hole:
+            _north_fan(_Frame(b,x,y),z-.0295)
         # Two raised cross members and the centre cap, with finer
         # wirework on the close LOD alone.
         for k in range(2):

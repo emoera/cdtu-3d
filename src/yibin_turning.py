@@ -1,14 +1,13 @@
 """Zhonghong Hall turnout, at OSM node 11521180406.
 
 The oblique in Y22 (Sichuan Online, 2023-04-26) shows a clear turning
-area, approaching dashes and rounded returns. The existing footway limits
-the radius here to the kerb itself. Block lengths, surface wear and the
-positions of individual inlets are estimates.
+area, approaching dashes and rounded returns. The radii, block lengths, surface
+wear and the positions of individual inlets are estimates.
 """
 import json
 from functools import lru_cache
 from itertools import pairwise
-from math import atan2, cos, dist, radians, sin
+from math import atan2, cos, dist, pi, radians, sin
 from pathlib import Path
 from random import Random
 
@@ -51,30 +50,120 @@ def mend_walk(plan):
         return
 
 
-def _rim(b, front, back, bends, height, bottom, rng):
-    """Replace a straight prism by jointed stone with a rolled front arris."""
-    a, c = front
-    length = dist(a, c)
-    count = max(1, round(length / 1.01))
+def _cut(item, node, count):
+    """Extract the triangles on the four old corner vertices and their seam."""
+    v = list(map(tuple, item['v']))
+    corners = {p for p in v if dist(node, p) < 6.}
+    keep, seam = [], {}
+    for face in item['f']:
+        tri = [v[i] for i in face]
+        if corners.isdisjoint(tri):
+            keep.append(tri)
+        else:
+            # The only edges left after taking out the old fronts and
+            # backs are the seams to the unchanged neighbouring triangles.
+            for a, b in pairwise(tri+tri[:1]):
+                if a not in corners and b not in corners:
+                    seam[a] = b
+    if len(item['f'])-len(keep) != count:
+        raise ValueError('Check the Zhonghong junction on '+item['label'])
+    return keep, seam
+
+
+def _arc(a, b, c, d, radius):
+    """Tangent to the two existing road edges, with a concentric 190 mm back."""
+    a, b, c, d = np.asarray([a, b, c, d])
+    approach = (b-a)/dist(a, b)
+    departure = (d-c)/dist(c, d)
+    n, m = np.array([approach, departure])[:, ::-1] * [1., -1.]
+    centre = np.linalg.solve([n, m], [n@b+radius, m@c+radius])
+    start = atan2(n[1], n[0])
+    sweep = (start - atan2(m[1], m[0])) % (2*pi)
+    # Four chords per nominal metre of stone. Every stone joint is a
+    # vertex on both sides, including in the simplified web mesh.
+    count = round(radius*sweep/1.01)
+    angles = np.linspace(start, start-sweep, count*4+1)
+    radial = -np.column_stack((np.cos(angles), np.sin(angles)))
+    return [list(map(tuple, centre+r*radial)) for r in (radius, radius-.19)]
+
+
+def round_returns(plan):
+    """Replace just the three approaches after the seeded planting pass."""
+    from yibin_junctions import rebuild
+    if plan.get('_zhonghong_returns'):
+        return
+    node = tuple(_axes()[1])
+    layers = {s['label']: s for s in plan['surfaces']}
+    asphalt, paving, rim = (layers[k] for k in ('车行路', '石材广场及步道', '路缘石'))
+    road, mouth = _cut(asphalt, node, 8)
+    walk, inside = _cut(paving, node, 15)
+    kerb, ends = _cut(rim, node, 14)
+    ends.update({b: a for a, b in ends.items()})
+    road.extend((node, a, b) for a, b in mouth.items())
+
+    # Each tuple follows the old clockwise walk boundary between two
+    # untouched kerb sections. The last point is inside the new walk fan.
+    # The near corner is partly hidden in Y22. Keep its return modest.
+    profiles = []
+    for a, b, c, d, radius, hub in (
+        ((-98.92, -69.508), (-89.861, -28.295), (-89.861, -28.295),
+         (-42.906, -29.59), 4.5, (-88.55, -29.93)),
+        ((-127.198, -11.743), (-97.435, -25.488), (-97.435, -25.488),
+         (-106.695, -67.609), 3.6, (-99.16, -26.31)),
+        ((-42.701, -21.593), (-92.948, -20.207), (-94.177, -20.384),
+         (-124.605, -6.332), 19., (-94.03, -18.92)),
+    ):
+        front, back = _arc(a, b, c, d, radius)
+        front = [a, *front, d]
+        back = [ends[a], *back, ends[d]]
+        profiles.append((front, back))
+        for (p, u), (q, v) in pairwise(zip(front, back)):
+            road.append((node, p, q))
+            walk.append((hub, q, p))
+            kerb.extend(((p, u, q), (q, u, v)))
+        p = a
+        while p != d:
+            q = inside.pop(p)
+            walk.append((hub, p, q))
+            p = q
+    assert not inside
+    for item, triangles in ((asphalt, road), (paving, walk), (rim, kerb)):
+        rebuild(item, triangles)
+    # Move the lamp and bench on the right past the new curve. The two
+    # other lamp feet would narrow the clear walk. Seat them closer to
+    # the grass, preserving the seeded rows and all planting coordinates.
+    moves = {
+        ('lamp', -88.351, -28.643): (-90.14, -32.35),
+        ('bench', -88.186, -29.892): (-85.15, -30.2),
+        ('lamp', -99.192, -26.26): (-99.98, -26.49),
+        ('lamp', -94.782, -18.398): (-94.75, -18.),
+    }
+    for row in plan['props']:
+        target = moves.get(tuple(row[:3]))
+        if target:
+            row[1:4] = [*target, paving['z']]
+    plan['_zhonghong_returns'] = profiles
+
+
+def _rim(b, front, back, height, bottom, rng):
+    """Chamfer the stones along the same chords as the pavement edges."""
+    count = (len(front)-1)//4 if len(front) > 2 else max(1, round(dist(*front)/1.01))
+    length = sum(dist(p, q) for p, q in pairwise(front))
     previous = None
 
     def section(s, drop, material):
         nonlocal previous
-        t = s / length
-        toe = a + (c-a)*t
-        heel = back[0] + (back[1]-back[0])*t
-        # A quadratic tangent return. At the shared apex both runs use
-        # exactly the same bisector, staying within the existing stone.
-        turn = sum(bend * max(0., .5-d)**2 / 2.
-                   for bend, d in zip(bends, (s, length-s)))
-        lip = toe + turn
+        t = s*(len(front)-1)/length
+        i = min(int(t), len(front)-2)
+        toe = front[i] + (front[i+1]-front[i])*(t-i)
+        heel = back[i] + (back[i+1]-back[i])*(t-i)
         z = height - drop
-        profile = [(*toe, bottom), (*toe, .09), (*lip, z-.016),
-                   (*(lip + .085*(heel-lip)), z), (*(heel + .045*(lip-heel)), z),
+        profile = [(*toe, bottom), (*toe, z-.016),
+                   (*(toe + .085*(heel-toe)), z), (*(heel + .045*(toe-heel)), z),
                    (*heel, z-.009), (*heel, bottom)]
         if previous is not None:
-            for i in range(len(profile)-1):
-                b.face([previous[i], previous[i+1], profile[i+1], profile[i]], material)
+            for k in range(len(profile)-1):
+                b.face([previous[k], previous[k+1], profile[k+1], profile[k]], material)
         previous = profile
 
     section(0., 0., 'kerb')
@@ -84,9 +173,9 @@ def _rim(b, front, back, bends, height, bottom, rng):
         if i:
             section(x+.006, .006, 'yb_rim_bed')
             section(x+.013, 0., material)
-        if not i or i == count-1:
-            for j in range(1, 10):
-                section(x+(y-x)*j/10, 0., material)
+        if len(front) > 2:
+            for j in range(1, 4):
+                section(x+(y-x)*j/4, 0., material)
         if i+1 == count:
             section(y, 0., material)
         else:
@@ -95,54 +184,27 @@ def _rim(b, front, back, bends, height, bottom, rng):
 
 
 def stones(plan, item, b):
-    """Substitute only the seven kerb strips incident on this node.
-
-    Match by coordinates since the off-campus junction patch renumbers
-    vertices. Keep the site's original surfaces for all samplers.
-    """
-    _, node, _, _ = _axes()
-    road = next(it for it in plan['surfaces'] if it['label'] == '车行路')
-    edge = set(map(tuple, road['v']))
-    v = np.array(item['v'])
-    corners = {i for i, p in enumerate(v) if dist(p, node) < 7.}
-    walls = [(i, j) for ring in item['rings'] for i, j in pairwise(ring)]
-    runs = [(i, j) for i, j in walls if (i in corners or j in corners)
-            and tuple(v[i]) in edge and tuple(v[j]) in edge]
-    if not runs:
+    """Replace the local web strips with dressed stone at film resolutions."""
+    profiles = plan.get('_zhonghong_returns')
+    if not profiles:
         return item
-    faces = [t for t in item['f'] if corners.isdisjoint(t)]
-    sides = [(i, j) for i, j in walls if i not in corners and j not in corners]
-    if len(runs) != 7 or len(item['f'])-len(faces) != 2*len(runs):
-        raise ValueError('Check the kerb section at OSM node 11521180406')
     for name, colour in (('light', '#b7b4ab'), ('mid', '#a8a59c'),
                          ('dark', '#989791'), ('bed', '#564e45')):
         b.define('yb_rim_'+name, colour, .82)
-    rear = {}
-    bends = np.zeros_like(v)
-    for i, j in runs:
-        d = (v[j]-v[i])/dist(v[i], v[j])
-        if i in corners:
-            bends[i] += d
-        if j in corners:
-            bends[j] -= d
-        for k in (i, j):
-            if k not in rear:
-                r = np.linalg.norm(v-v[k], axis=1)
-                r[k] = np.inf
-                rear[k] = int(r.argmin())
-                assert .16 < r.min() < .26 and tuple(v[rear[k]]) not in edge
-    for i, j in rear.items():
-        # On the small reverse bend, a tangent fillet would project over
-        # the asphalt. Keep that single joint square at pavement level.
-        if bends[i] @ (v[j]-v[i]) < 0.:
-            bends[i] = 0.
     rng = Random(11521180406)
-    for i, j in runs:
-        _rim(b, v[[i, j]], v[[rear[i], rear[j]]], bends[[i, j]],
-             item['z'], item['bottom'], rng)
-    keep = {k: i for i, k in enumerate(j for j in range(len(v)) if j not in corners)}
-    return dict(item, v=v[list(keep)], f=[[keep[i] for i in t] for t in faces],
-                rings=[(keep[i], keep[j]) for i, j in sides])
+    replaced = set()
+    for profile in profiles:
+        for side in profile:
+            replaced.update(side[1:-1])
+        for span in (slice(2), slice(1, -1), slice(-2, None)):
+            front, back = np.asarray(profile)[:, span]
+            _rim(b, front, back, item['z'], item['bottom'], rng)
+    keep = {j: i for i, j in enumerate(k for k, p in enumerate(item['v'])
+                                       if tuple(p) not in replaced)}
+    return dict(item, v=[item['v'][i] for i in keep],
+                f=[[keep[i] for i in t] for t in item['f'] if all(i in keep for i in t)],
+                rings=[(keep[i], keep[j]) for r in item['rings'] for i, j in pairwise(r)
+                       if i in keep and j in keep])
 
 
 def _inlets():
@@ -243,7 +305,7 @@ def wear(plan):
     v = np.array(road['v'])
     for ring in road['rings']:
         for i, j in pairwise(ring):
-            if min(dist(v[i], node), dist(v[j], node)) < 7.:
+            if min(dist(v[i], node), dist(v[j], node)) < 9.:
                 strip(v[i], v[j], 1, 1.1, lambda r, t:
                       .61*np.exp(-(r/.215)**2) + .29*np.exp(-((r-.392)/.056)**2))
     drains = list(_inlets()) + [(np.array([x, y]), radians(a))

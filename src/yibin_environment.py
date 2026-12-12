@@ -281,6 +281,7 @@ def surfaces(plan,col,level):
     plan["planting_gaps"] = {}
     plan["props"] = _group_planting(plan, detailed=level<2, offsets=plan["planting_gaps"])
     yibin_parking.apply(plan)
+    yibin_turning.round_returns(plan)
     for k,c in [('kerb','#bbb6ac'),('mountain','#425d39'),('sandstone','#a69b80'),('slate','#787d7e'),('roadpaint','#e1ded4'),('yellowline','#ebbb57')]:
         material(k,c,.86,0)
     for item in plan['surfaces']:
