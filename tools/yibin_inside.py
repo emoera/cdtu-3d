@@ -4,7 +4,9 @@
 
     blender -b -P tools/yibin_inside.py -- /tmp/inside --assembled build/r10/CDTU-Yibin-movie.blend --angle both
 
-Use --metal for Apple Silicon. The assembled review preserves the complete
+Use --view library --angle both for the library hall and the view up through
+the roof lantern. The default pair of rooms remains compatible with previous
+campus builds. Use --metal for Apple Silicon. The assembled review preserves the complete
 campus and temporarily replaces only the tested wing mesh with its latest
 local build. --saved-wing keeps the original movie mesh and lighting.
 Only PNG files are written. No scene is saved.
@@ -45,7 +47,18 @@ def check_interior(obj, item, lod, level):
         m = obj.data.materials[obj.data.polygons[face].material_index]
         return loc, m.get('inside_source',m.name)
 
-    if item['kind']=='tongbo':
+    if item['kind']=='library':
+        from yibin_atrium import levels
+        # Six annular floor edges. All must be open on the hall side, and
+        # the skylight must be visible through the full height of the void.
+        for i,z in enumerate(levels(h)[1:],2):
+            for side in (-1.,1.):
+                p, mat = probe((0.,0.,z+.3),(side,0.,0.),15.)
+                assert 10.1<abs(p.x)<10.6 and mat=='lib_honey', (i,p,mat)
+        for x in (-2.039,2.039):
+            p, mat = probe((x,-2.13,1.81),(0.,0.,1.),h+4)
+            assert p.z>h-.2, ('occluded roof',p,mat)
+    elif item['kind']=='tongbo':
         # The middle bay on the fourth floor has three banks of two seats.
         # Sample off-centre to miss the joint in the writing surface.
         for j in (-1,0,1):
@@ -100,7 +113,11 @@ class InteriorKit(campuskit.Kit):
 
 
 def build_wing(b, item, seed):
-    yibin_facades.build(b, item['kind'], *item['size'], item['floors'], seed=seed,
+    if item['kind']=='library':
+        from yibin_landmarks import library
+        library(b,*item['size'],item['floors'])
+    else:
+        yibin_facades.build(b, item['kind'], *item['size'], item['floors'], seed=seed,
                         entrance=item['entry'], courtyard=item['court'])
     obj = b.flush()
     assert not obj.data.validate(), item['name']
@@ -181,7 +198,13 @@ def configure(sc, args):
 
 def camera_pose(item, window):
     _,d,h = item['size']
-    if item['kind']=='tongbo':
+    if item['kind']=='library':
+        from yibin_atrium import GROUND
+        level=GROUND
+        eye,target=((.08,-4.31,level+1.60),(.08,0.,25.)) if window else (
+            (.08,-6.30,level+1.60),(.08,2.,3.4))
+        lens=16
+    elif item['kind']=='tongbo':
         level = 3*h/item['floors'] + .092
         if window:
             eye = (7.26, -d/2+5.79, level+1.60)
@@ -246,7 +269,8 @@ def review(args, item, obj, lod, window):
     cam.dof.aperture_fstop=3.2
     cam.dof.aperture_blades=9
     sc.view_settings.exposure = args.exposure
-    filename = kind+('-window' if window else '')+'.png'
+    suffix = '-skylight' if kind=='library' else '-window'
+    filename = kind+(suffix if window else '')+'.png'
     sc.render.filepath = str(args.out.resolve() / filename)
     try:
         bpy.ops.render.render(write_still=True)
@@ -276,7 +300,10 @@ def main(args):
             sc.frame_set(args.frame)
         print('Campus',path,'frame',sc.frame_current,len(sc.objects),'objects',flush=True)
     for i, item in enumerate(plan['buildings']):
-        if item['kind'] not in ('tongbo','activity') or (args.view and args.view!=item['kind']):
+        if item['kind'] not in ('tongbo','activity','library') or (args.view and args.view!=item['kind']):
+            continue
+        if item['kind']=='library' and args.view!='library':
+            # Pre-atrium saved projects can still be checked unchanged.
             continue
         with wing(args,item,100+i) as (obj,lod):
             configure(bpy.context.scene,args)
@@ -299,7 +326,7 @@ if __name__ == '__main__':
     parser.add_argument('--check-only',action='store_true')
     parser.add_argument('--width',type=int,default=1024)
     parser.add_argument('--lod',type=int,choices=(0,1),default=0)
-    parser.add_argument('--view',choices=('tongbo','activity'))
+    parser.add_argument('--view',choices=('tongbo','activity','library'))
     parser.add_argument('--exposure',type=float,default=2.25)
     args = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else sys.argv[1:])
     if args.saved_wing and not args.assembled:

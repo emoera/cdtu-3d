@@ -328,7 +328,9 @@ def _library(b,w,d,blocked,rng):
     """Tie the two existing condenser banks together behind the glass cap."""
     # The actual library deck is 0.79 m below its parapet. The low cap
     # has a drum radius of 0.168*min(w,d)+0.37, clear of both risers.
-    _flats(b,rng,w-.57,d-.57,None,'library')
+    from yibin_atrium import skylight_radius
+    # The structural slab fills the four corners around the round drum.
+    _flats(b,rng,w-.57,d-.57,(2*skylight_radius(w,d),)*2,'library')
     if b.lod == 2:
         return
     _perimeter(b,w-.57,d-.57,None,'library',blocked)

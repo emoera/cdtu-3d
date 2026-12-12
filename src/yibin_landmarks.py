@@ -1,6 +1,6 @@
 """Yibin campus landmarks, modelled in metres around each asset's centre.
 
-The camera-independent library is made of a glazed core, an offset podium, a
+The library is made of an open seven-storey atrium, an offset podium, a
 pierced rainscreen with deep returns and two discontinuous ribbons of glass.
 See docs/yibin/landmarks.md for the photo key and limits of the reconstruction.
 """
@@ -27,7 +27,6 @@ _PALETTE = {
     'glass_yb_pale': ('#99afbc', .17, .28),
     'yb_fins': ('#758389', .34, .45),
     'glass_yb_smoke': ('#1d3542', .14, .41),
-    'yb_glasscap': ('#507178', .16, .41),
     'yb_frame': ('#273a40', .32, .62),
     'yb_sedge': ('#728244', .86, 0),
     'yb_hedge': ('#42591e', .87, 0),
@@ -300,10 +299,11 @@ def _perimeter(f,a,c,z0,z1,depth):
 
 
 def _ribbon(side,a,b,z0,z1,step=1.33,recess=.22,tint='glass_yb_blue',
-            doors=(),lit=False,office=False):
+            doors=(),lit=False,office=False,lobby=False):
     """Glazed openings. Keep web bands opaque, use single panes in movie views."""
     atrium=z1-z0>7.1
-    if side.b.lod>=2:
+    entry=3. if lobby and doors else None
+    if side.b.lod>=2 and not lobby:
         side.extents(a,b,recess+.06,z0,z1,.12,'glass_yb_lake' if atrium else tint)
     for x in (a,b):
         side.box(x,recess*.5,(z0+z1)/2,.102,recess+.1,z1-z0,'yb_frame')
@@ -311,7 +311,7 @@ def _ribbon(side,a,b,z0,z1,step=1.33,recess=.22,tint='glass_yb_blue',
         side.box((a+b)/2,recess*.5,z,b-a,recess+.08,.12,'yb_shadow')
     if lit:
         side.box((a+b)/2,.065,z1-.085,b-a,.10,.046,'yb_warm')
-    if side.b.lod>=2:
+    if side.b.lod>=2 and not lobby:
         return
     count=max(2,round((b-a)/step))
     bays=max(1,round((z1-z0)/3.9))
@@ -324,16 +324,19 @@ def _ribbon(side,a,b,z0,z1,step=1.33,recess=.22,tint='glass_yb_blue',
         frames=sorted(set([a,b,*frames]))
     for i,x in enumerate(frames):
         mullion=(.155 if i%4==0 else .111) if atrium else .078
-        side.box(x,recess-.07,(z0+z1)/2,mullion,.244 if atrium else .17,z1-z0,'yb_frame')
-        side.box(x,recess-(.193 if atrium else .161),(z0+z1)/2,
-                 mullion*.32,.021,z1-z0,'yb_fins')
+        sill=z0+2.81 if x==entry else z0
+        side.box(x,recess-.07,(sill+z1)/2,mullion,.244 if atrium else .17,z1-sill,'yb_frame')
+        if side.b.lod<2:
+            side.box(x,recess-(.193 if atrium else .161),(sill+z1)/2,
+                     mullion*.32,.021,z1-sill,'yb_fins')
     if atrium:
         _perimeter(side,a,b,z0,z1,recess)
     for i in range(bays):
         bottom=z0+(z1-z0)*i/bays
         height=(z1-z0)/bays
         top=bottom+height
-        _reading(side,a,b,bottom,top,recess,office=office)
+        if not lobby:
+            _reading(side,a,b,bottom,top,recess,office=office)
         transom=min(bottom+2.81,top-.241) if doors else bottom+height*.786
         for z,th in ((transom,.082),(top-.073,.114)):
             side.box((a+b)/2,recess-.04,z,b-a,.159,th,'yb_frame')
@@ -343,7 +346,14 @@ def _ribbon(side,a,b,z0,z1,step=1.33,recess=.22,tint='glass_yb_blue',
                 t=0
             # Very slight variations in glazing normals break repeated highlights.
             delta=rng.uniform(-.013,.013)
-            if atrium:
+            if lobby:
+                # Two parked sliding leaves leave the same opening in the
+                # film and Web meshes, including the central mullion above.
+                pane='room_lobby_door_library' if side.b.lod<2 else 'glass_room0_library'
+                if entry is None or abs((lo+hi)/2-entry)>1.13:
+                    _pane(side,lo,hi,bottom,transom,recess,pane,delta)
+                _pane(side,lo,hi,transom,top,recess,pane,delta*.7)
+            elif atrium:
                 tint=rng.choice(('yb_coat0','yb_coat0','yb_coat1','yb_coat2'))
                 _pane(side,lo,hi,bottom,transom,recess,tint,delta*2.81)
                 if rng.random() < (.19,.0,.472,.022)[min(3,i)]:
@@ -359,6 +369,14 @@ def _ribbon(side,a,b,z0,z1,step=1.33,recess=.22,tint='glass_yb_blue',
         if i:
             side.box((a+b)/2,recess-.026,bottom+.04,b-a,.092,.458,'glass_yb_tea')
     for x in doors:
+        if x==entry:
+            side.box(x,recess-.16,z0+2.741,3.76,.12,.13,'silver')
+            for sign in (-1,1):
+                side.box(x+sign*1.13,recess-.15,z0+1.378,.093,.12,2.735,'silver')
+                side.box(x+sign*1.51,recess-.149,z0+1.432,.75,.022,.092,'yb_pale')
+            continue
+        if side.b.lod>=2:
+            continue
         for dx in (-1.88,-1.13,0,1.13,1.88):
             if not a<=x+dx<=b:
                 continue
@@ -514,7 +532,8 @@ def _seal(side, z, size):
 
 def _roof(b, w, d, h):
     """Ribbed roof lantern and parapet over the reading atrium."""
-    b.box((0, 0, h-.94), (w-.34, d-.34, .3), 'yb_shadow')
+    import yibin_atrium
+    yibin_atrium.skylight(b,w,d,h)
     for i in (-1,1):
         for j in range(-2,3):
             v = j*3.5
@@ -522,27 +541,6 @@ def _roof(b, w, d, h):
     for i in (1,-1):
         b.box((0, i*(d/2-.32), h-.4), (w-.35, .35, .82), 'yb_ivory')
         b.box((i*(w/2-.32), 0, h-.4), (.35, d-.32, .82), 'yb_ivory')
-    r = min(w,d)*.168
-    # Low cap. A high hemisphere breaks the straight parapet in the 2023
-    # main-axis aerial view, even after accounting for the camera's pitch.
-    rise = r*.15
-    b.cylinder((0, 0, h-.35), r+.37, .91, 'yb_sand', 40)
-    b.cylinder((0, 0, h+.093), r+.23, .12, 'yb_frame', 40)
-    n, m = ((32,8) if b.lod < 2 else (20,5))
-    def pt(i,j,delta=0):
-        u,v = 2*pi*i/n, j/m*pi/2
-        return ((r+delta)*cos(u)*cos(v), (r+delta)*sin(u)*cos(v), h+.15+(rise+delta)*sin(v))
-    for i in range(n):
-        for j in range(m):
-            ring = [pt(i,j), pt(i+1,j), pt(i+1,j+1)]
-            if j < m-1:
-                ring.append(pt(i,j+1))
-            b.face(ring, 'yb_glasscap' if i%4 else 'glass_yb_tea')
-            if b.lod < 2:
-                b.rod(pt(i,j,.04), pt(i,j+1,.04), .044, 'silver', 5)
-                if j and j%2:
-                    b.rod(pt(i,j,.05), pt(i+1,j,.05), .037, 'yb_frame', 5)
-    b.cylinder((0,0,h+.16+rise), .46, .10, 'silver', 12)
     for x in (-w*.34, w*.34):
         for y in (-d*.235, 0, d*.235):
             b.box((x,y,h-.47), (6.3,10,.65), 'stone')
@@ -811,7 +809,7 @@ def _entrance(f,ledge):
             b.rod(f.pt(xx,-2.24,h),f.pt(xx,.485,h),.043,'steel',8)
 
 
-def library(b, w=54.0, d=58.0, h=40.2, floors=8):
+def library(b, w=54.0, d=58.0, h=40.2, floors=7):
     """Build around the centre of the tall block. The podium extends to its left.
 
     Bay courses come from the elevations. 'floors' is a compatibility argument
@@ -836,15 +834,14 @@ def library(b, w=54.0, d=58.0, h=40.2, floors=8):
     right = _Side(b,(c,0),pi/2)
     rear = _Side(b,(0,back),pi)
     baseleft = _Side(b,(west,0),-pi/2)
-    # Shadowed masses close the envelope even at grazing angles.
-    b.box(((west+c)/2,0,(z1-.16)/2), (c-west-(12 if b.lod<2 else 2.95),d-(12 if b.lod<2 else 3.1),z1-.16), 'yb_frame')
-    b.box((0,0,(z1+h-1.1)/2), (w-(13.8 if b.lod<2 else 5.2),d-(13.8 if b.lod<2 else 4.9),h-1.1-z1), 'yb_frame')
+    # Only the service wing under the planted terrace remains closed.
+    b.box(((west+6+a)/2,0,(z1-.55)/2),(a-west-6,d-12,z1-.55),'yb_frame')
     b.box(((west+c)/2,0,.095), (c-west-.14,d-.14,.19), 'yb_sand')
     b.box(((west+c)/2,0,-.077), (c-west-.25,d-.25,.17), 'concrete')
     b.box((west-2.17,-back+15.72,-.077), (4.25,28.61,.17),'concrete')
     # Main entrance and the separate side door behind the upper pedestrian deck.
     ledge = 7.5*u
-    _ribbon(f,-5,c-.27,.11,ledge,1.48,1.11,doors=(-2,3,8,16))
+    _ribbon(f,-5,c-.27,.11,ledge,1.48,1.11,doors=(-2,3,8,16),lobby=True)
     fill(f,-17.75,-5,0,ledge)
     for j in range(1,8):
         f.box(-11.38,-.008,ledge*j/8,12.73,.016,.024,'yb_shadow')
@@ -904,7 +901,7 @@ def library(b, w=54.0, d=58.0, h=40.2, floors=8):
     # separate the curtain wall from the checkerboard skin.
     for s,p,q,opening,upper_slot in (
         (right,-back,back,8.9,True), (rear,a,c,4.75,False)):
-        _ribbon(s,p,q,0,ledge,1.38,.57)
+        _ribbon(s,p,q,0,ledge,1.38,.57,lobby=True)
         if upper_slot:
             fascia(s,p,q,ledge,plinth,10,1,1.3)
             fascia(s,p,opening,z1,z3,19,1,2.5)
@@ -929,6 +926,8 @@ def library(b, w=54.0, d=58.0, h=40.2, floors=8):
     _terrace(b,west,back,a,-back,plinth)
     _annex(b,w,d,plinth)
     _roof(b,w,d,h)
+    import yibin_atrium
+    yibin_atrium.build(b,w,d,h)
     if b.lod<2:
         _entrance(f,ledge)
         _court_gardens(b)
