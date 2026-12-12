@@ -399,13 +399,15 @@ def _ground(z,lod):
     return elevation
 
 
-def _verge(b,d):
+def _verge(b,d,lingang_shore):
     """Broken banks along the water. The hillside paths share the ridge mesh shader."""
     rng=Random(685190062)
     for shore in d['waterlines']:
         last=None
         for (x,y),(u,v) in zip(shore,shore[1:]):
-            detailed = east_bank.meadow_bank((x,y),(u,v))
+            # Keep the original random draws even on replaced banks, so
+            # meadows and waterways elsewhere retain their exact geometry.
+            detailed = shore is lingang_shore or east_bank.meadow_bank((x,y),(u,v))
             a=atan2(v-y,u-x)
             n=max(1,round(hypot(u-x,v-y)/5.4))
             for k in range(n+1):
@@ -460,7 +462,9 @@ def build(plan,col,lod):
     _layers(b,d)
     _fields(b,d)
     if lod!=2:
-        _verge(b,d)
+        import yibin_lingang_bank
+        shore = yibin_lingang_bank.waterline(d['waterlines'])
+        _verge(b,d,shore)
     b.flush()
     import yibin_precinct as precinct
     b = Kit('邻校 · 院落与水道',col,lod=lod)
@@ -478,6 +482,8 @@ def build(plan,col,lod):
         # Match field margins to the final lowland cover and lawn perimeter.
         import yibin_meadow
         yibin_meadow.build(plan,col,lod,d['waterlines'])
+        if shore:
+            yibin_lingang_bank.build(col,lod,shore,ground)
     b = Kit('邻校 · 临港一期校园与看台',col,lod=lod)
     lingang.grounds(b,_grade,ground,exclude,extra)
     b.flush()
