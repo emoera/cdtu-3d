@@ -377,6 +377,75 @@ def _gallery(b,level,z):
             b.box((s*10.46,13.4,z-.905),(10.035,.061,.031),'lib_cove')
 
 
+# The exposed plywood edges are inferred. A narrow dark bed below the
+# overhanging cap continues around the turn towards the second-floor ring.
+_STAIR_CAP = ((-.012,.977),(.132,.977),(.136,.981),(.136,1.014),
+              (.126,1.024),(-.006,1.024),(-.016,1.014),(-.016,.981))
+_STAIR_BED = ((.005,.963),(.115,.963),(.115,.977),(.005,.977))
+_STAIR_FOOT = ((.002,-.306),(.118,-.306),(.126,-.298),(.126,-.277),
+               (-.006,-.277),(-.006,-.298))
+
+
+def _stair_panels(b,edge,route,turn):
+    """Separate the sloped leaves from the level ones at each pitch change."""
+    face = ((.007,-.277),(.113,-.277),(.12,-.270),(.12,.959),
+            (.116,.963),(.004,.963),(0.,.959),(0.,-.270))
+
+    def sweep(points,profile,mat):
+        sections = [[_polar(a,edge+u,z+h) for u,h in profile]
+                    for a,z in reversed(points)]
+        if turn and points[-1]==route[-1] and profile is not face:
+            # Shared 45-degree cut with the radial return across the head.
+            sections[0] = [turn(edge+u,u-.12,h) for u,h in profile]
+        _sweep(b,sections,mat,False)
+
+    def inset(p,q,d):
+        # Follow the actual slope on each side of a 6 or 10 mm mitre.
+        f = d/((edge+.06)*PITCH)
+        return p[0]+(q[0]-p[0])*f,p[1]+(q[1]-p[1])*f
+
+    def leaf(points):
+        sweep(points,face,'lib_honey')
+        sweep(points,_STAIR_BED,'yb_stacks')
+        sweep(points,_STAIR_CAP,'lib_ash')
+
+    cuts = [route[0]]
+    for i in range(1,len(route)-1):
+        p = route[i]
+        bend = (p[1]==route[i-1][1]) != (p[1]==route[i+1][1])
+        # Three panels per ten risers and a single leaf per landing.
+        if bend or i%14 in (3,7):
+            d = .005 if bend else .003
+            left = inset(p,route[i-1],d)
+            right = inset(p,route[i+1],d)
+            cuts.append(left)
+            leaf(cuts)
+            sweep([left,p,right],((.005,-.277),(.115,-.277),(.115,1.02),
+                                  (.005,1.02)),'yb_stacks')
+            cuts = [right]
+        else:
+            cuts.append(p)
+    cuts.append(route[-1])
+    leaf(cuts)
+    sweep(route,_STAIR_FOOT,'lib_inlay')
+
+
+def _grip(b,centres):
+    """One continuous tube, including the change of slope at each landing."""
+    from mathutils import Vector
+    pts = [Vector(p) for p in centres]
+    tangents = [(c-a).normalized() for a,c in pairwise(pts)]
+    sections = []
+    n = 12 if not b.lod else 9
+    up = Vector((0,0,1))
+    for i,p in enumerate(pts):
+        axis = (tangents[max(0,i-1)]+tangents[min(i,len(tangents)-1)]).normalized()
+        u = axis.cross(up).normalized()
+        v = u.cross(axis)
+        sections.append([p+.037*(u*cos(j*tau/n)+v*sin(j*tau/n)) for j in range(n)])
+    _sweep(b,sections,'yb_brown',False)
+
+
 def _stair(b,z0,z1):
     """Three clockwise flights of ten risers, with two level rest platforms."""
     lo,hi = EXIT
@@ -395,6 +464,9 @@ def _stair(b,z0,z1):
         b.face([_polar(a,r,h),_polar(c,r,h),_polar(c,outer,h),_polar(a,outer,h)],'lib_step')
         b.face([_polar(a,outer,z-.27),_polar(c,outer,h-.27),
                 _polar(c,r,h-.27),_polar(a,r,z-.27)],'yb_marble')
+        if b.lod<2 and i in (10,24,38,40):
+            # Transverse closing strips between the flat soffit panels.
+            b.box(_polar(a,(r+outer)/2,z-.273),(outer-r-.24,.018,.006),'yb_edge',a)
         if b.lod<2 and up:
             # Stone nosing, two fine antislip grooves and a recessed riser joint.
             for offset in (.026,.042):
@@ -403,52 +475,60 @@ def _stair(b,z0,z1):
             b.box(_polar(a,(r+t)/2,h-.046),(t-r-.236,.009,.009),'yb_fins',a)
     # The upper landing exits sideways. Continue the inner cheek around the
     # head of the stair while leaving the outer side open to the gallery.
-    for edge,route in ((r,path),(t-.12,path[:39])):
-        # Mitred solid panel returns. Keep the inner face of the two
-        # cheeks at the original walking width even at the landings.
-        profile = ((0.,-.28),(.12,-.28),(.12,1.),(0.,1.))
-        if b.lod<2:
-            profile = ((.01,-.28),(.11,-.28),(.12,-.27),(.12,.989),
-                       (.109,1.),(.011,1.),(0.,.989),(0.,-.27))
-        _sweep(b,[[_polar(a,edge+u,z+h) for u,h in profile]
-                  for a,z in reversed(route)],'lib_honey',False)
-        if b.lod<2:
-            _sweep(b,[[_polar(a,edge+u,z+h) for u,h in (
-                (0.,1.),(.12,1.),(.12,1.015),(.111,1.024),(.009,1.024),(0.,1.015))]
-                for a,z in reversed(route)],'lib_beech',False)
-            # Bent shadow reveal on the stair string, below the plywood
-            # returns and cap. The lower rail tracks both flat landings.
-            _sweep(b,[[_polar(a,edge+u,z+h) for u,h in (
-                (.003,-.294),(.117,-.294),(.117,-.281),(.003,-.281))]
-                for a,z in reversed(route)],'lib_inlay',False)
-            _sweep(b,[[_polar(a,edge+u,z+h) for u,h in (
-                (-.003,.936),(.123,.936),(.123,.943),(-.003,.943))]
-                for a,z in reversed(route)],'lib_inlay',False)
-            radius = edge+.185 if edge==r else edge-.065
-            for i,((a,z),(c,h)) in enumerate(pairwise(route)):
-                b.rod(_polar(a,radius,z+.884),_polar(c,radius,h+.884),.037,'yb_brown',9)
-                if i%4==0:
-                    anchor = _polar(a,radius,z+.802)
-                    b.rod(_polar(a,radius,z+.86),anchor,.014,'steel',7)
-                    b.rod(anchor,_polar(a,edge+.06,z+.802),.014,'steel',7)
-                if i and (i%3==0 or i in (10,14,28,38)):
-                    b.box(_polar(a,edge+.06,z+.35),(.124,.004,1.258),'lib_beech',a)
-            for a,z in (route[0],route[-1]):
-                b.rod(_polar(a,radius,z+.884),_polar(a,edge+.06,z+.884),.037,'yb_brown',9)
     angle = lo*PITCH
+    def joint(radius,v,z):
+        x,y,h = _polar(angle,radius,z1+z)
+        return x-v*sin(angle),y+v*cos(angle),h
+
+    for edge,route in ((r,path),(t-.12,path[:39])):
+        if b.lod==2:
+            profile = ((0.,-.28),(.12,-.28),(.12,1.),(0.,1.))
+            _sweep(b,[[_polar(a,edge+u,z+h) for u,h in profile]
+                      for a,z in reversed(route)],'lib_honey',False)
+            continue
+        _stair_panels(b,edge,route,joint if edge==r else None)
+        radius = edge+.185 if edge==r else edge-.065
+        for i,(a,z) in enumerate(route[:-1]):
+            if i%4==0:
+                anchor = _polar(a,radius,z+.802)
+                b.rod(_polar(a,radius,z+.86),anchor,.014,'steel',7)
+                b.rod(anchor,_polar(a,edge+.06,z+.802),.014,'steel',7)
+        rail = [_polar(a,radius,z+.884) for a,z in route]
+        b.rod(rail[0],_polar(route[0][0],edge+.06,z0+.884),.037,'yb_brown',9)
+        if edge==r:
+            # A quarter turn instead of disconnected ends over the top step.
+            rail.pop()
+            for j in range(7):
+                phi = j*pi/12
+                rail.append(joint(radius+.1*(1-cos(phi)),.165-.1*sin(phi),.884))
+            rail.append(joint(RADIUS-.096,.065,.884))
+            for u in (r+.83,RADIUS-.64):
+                b.rod(joint(u,.065,.862),joint(u,.065,.802),.014,'steel',7)
+                b.rod(joint(u,.065,.802),joint(u,0,.802),.014,'steel',7)
+            b.rod(rail[-1],joint(RADIUS-.096,-.06,.884),.037,'yb_brown',9)
+        else:
+            b.rod(rail[-1],_polar(route[-1][0],edge+.06,z1+.884),.037,'yb_brown',9)
+        _grip(b,rail)
     if b.lod==2:
         b.box(_polar(angle,(r+RADIUS)/2,z1+.36),(RADIUS-r,.125,1.28),'lib_honey',angle)
-    else:
-        # The underside deepens into the ring beam across the stair head.
-        # Keep the outer side of this landing open.
-        def joint(radius,v,z):
-            x,y,h = _polar(angle,radius,z1+z)
-            return x-v*sin(angle),y+v*cos(angle),h
-        sections = [[joint(u,v,h) for u,h in (
-            (r,-.28),(RADIUS,-.75),(RADIUS,.98),(r,1.))]
-            for v in (-.12,0.)]
-        _sweep(b,sections,'lib_honey',False)
-        b.rod(joint(r+.19,.065,.884),joint(RADIUS-.04,.065,.884),.037,'yb_brown',9)
+        return
+
+    # Return the same cap, recessed bed and lower lipping across the head.
+    # Match both the height and the depth of the gallery fascia at its end.
+    end = RADIUS-.04
+    sections = [[joint(u,v,h) for u,h in (
+        (r,-.277),(end,-.72),(end,.94),(r,.963))] for v in (-.12,0.)]
+    _sweep(b,sections,'lib_honey',False)
+    for profile,mat,drop in ((_STAIR_CAP,'lib_ash',.023),(_STAIR_BED,'yb_stacks',.023),
+                             (_STAIR_FOOT,'lib_inlay',.443)):
+        _sweep(b,[[joint(r+.12-v,-v,h) for v,h in profile],
+                  [joint(end,-v,h-drop) for v,h in profile]],mat,False)
+    # Fill the short gap between the outer cheek and the gallery wall
+    # on the flight side, keeping the whole landing open to the aisle.
+    a = hi*PITCH
+    x,y,_ = _polar(a,(t+end)/2,0)
+    for low,top,mat in ((-.27,.963,'lib_honey'),(.963,.977,'yb_stacks'),(.977,1.001,'lib_ash')):
+        b.box((x-.06*sin(a),y+.06*cos(a),z1+(low+top)/2),(end-t,.12,top-low),mat,a)
 
 
 def _returns(b,floors,roof):

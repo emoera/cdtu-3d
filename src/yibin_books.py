@@ -1,6 +1,6 @@
 """Inside the library. Inclined exhibition books and rows of spine-out copies."""
 from itertools import pairwise
-from math import cos, pi, radians, sin
+from math import atan2, cos, pi, radians, sin
 from pathlib import Path
 from random import Random
 
@@ -103,20 +103,21 @@ def _rest(b, pt, t, foot, empty=False):
         b.face([pt(u,t+.001,v) for u,v in ((-w,0),(w,0),(w,h),(-w,h))],'silver')
 
 
-def _group(b, a, base, slot, rng, level):
+def _group(b, base, slot, rng, level):
     """Face-out copy, occasional exposed rest, loose copies behind or beside it."""
-    height = rng.uniform(.226,.315)
-    width = height*rng.uniform(.65,.732)
-    t = rng.uniform(.014,.042)
-    angle = a+rng.uniform(-.084,.084)
+    # Y30 at 00:16.5 shows slim volumes among larger course books. Build
+    # each shoe on the X axis first, then fit the whole row between uprights.
+    height = rng.uniform(.212,.332)
+    width = height*rng.uniform(.584,.768)
+    t = .011+.043*rng.random()**1.55
+    angle = rng.uniform(-.246,.246)
     c,s = cos(angle),sin(angle)
-    r = rng.uniform(13.353,13.421)
-    x,y = cos(a)*r,sin(a)*r
-    lean = rng.uniform(.105,.255)
+    r = _FRONT+rng.uniform(.041,.166)
+    lean = rng.uniform(.073,.335)
     ct,st = cos(lean),sin(lean)
 
     def pos(u,d,z):
-        return (x+s*u+c*d,y-c*u+s*d,base+z)
+        return (r+s*u+c*d,-c*u+s*d,base+z)
     def pt(u,j,v):
         return pos(u,j*ct+v*st,.002+(t-j)*st+v*ct)
 
@@ -127,6 +128,8 @@ def _group(b, a, base, slot, rng, level):
         t = 0
         _rest(b,pt,t,base,True)
         return
+    if mode<.39:
+        r = min(r,_FRONT+.069)
     if mode>=.108:
         _book(b,pt,slot,width,height,t)
         if b.lod<2:
@@ -136,7 +139,8 @@ def _group(b, a, base, slot, rng, level):
         # Keep the lower rear edge clear of the support. Stack against the
         # heel with enough setback that even the top copy clears the lean.
         front = 0 if mode<.108 else (t+copies*t*st)/ct+.008
-        length = min(height,_BACK-r-front-.025)
+        # Reserve depth for the corner swung towards the chordal back panel.
+        length = min(height,_BACK-r-front-.020-(width/2+.013)*abs(s))
         lift = .002 if mode>=.108 else 0
         for i in range(copies):
             shift = rng.uniform(-.013,.013)
@@ -234,6 +238,36 @@ def _case(b, a, base, ceiling):
                 _band(b,lo,hi,_FRONT,_BACK,z-_BOARD,z,'lib_beech',1,.0018)
 
 
+def _spread(b, start, bay, cuts, weights):
+    """Distribute the spare arc between groups, including their flat copies."""
+    spans = []
+    for lo,hi in pairwise(cuts):
+        angles = [atan2(y,x) for x,y,z in b.v[lo:hi]]
+        spans.append((min(angles),max(angles)))
+    left = (.038 if not bay else .012)/_FRONT
+    right = (.038 if bay==_BAYS-1 else .012)/_FRONT
+    free = _PITCH-left-right-sum(hi-lo for lo,hi in spans)
+    if free<=0:
+        raise ValueError('Exhibition books do not fit the curved shelf')
+    unit = free/sum(weights)
+    cursor = start+left
+    # Keep the final share of the clearance against the right upright.
+    for (i,j),(lo,hi),weight in zip(pairwise(cuts),spans,weights[:-1]):
+        angle = cursor+weight*unit-lo
+        c,s = cos(angle),sin(angle)
+        b.v[i:j] = [(x*c-y*s,x*s+y*c,z) for x,y,z in b.v[i:j]]
+        cursor = angle+hi
+
+
+# Cover families in the original 8 x 8 atlas, classified by printed area.
+# Y30 shows occasional runs of red on the lower tiers and mostly light
+# stock above, with blue, ochre and green interspersed among those titles.
+_RED = {2,6,9,10,11,12,13,17,28,33,36,39,50,58,61}
+_BAND = {0,4,8,15,19,26,30,32,41,43,52,57,63}
+_TINT = {1,3,14,21,22,23,25,35,44,45,47,51,54,62}
+_PAPER = set(range(64))-_RED-_BAND-_TINT
+
+
 def _contents(b, a, base, wing):
     rng = Random(1650+wing)
     # Exclude titles already exhibited in the preceding bay. Different
@@ -254,19 +288,21 @@ def _contents(b, a, base, wing):
             # conspicuously if adjacent cells do not use the same design.
             nearby = styles[level] | (styles[level-1] if level else set())
             styles[level] = set()
-            for k in range(count):
-                offset = (k+rng.uniform(.43,.57))/count
-                # Clear the thicker end cheeks even when a copy is laid
-                # flat with its rear corners swung towards the partition.
-                offset = max(.20 if not i else .164,offset)
-                offset = min(.80 if i==_BAYS-1 else .836,offset)
-                t = a+_PITCH*(i+offset)
-                available = (j for j,slot in enumerate(deck) if slot%11 not in nearby)
-                slot = deck.pop(next(available,-1))
+            cuts = [len(b.v)]
+            gaps = []
+            weights = (37,19,15,29) if level<3 else (9.4,11.6,30,49)
+            for _ in range(count):
+                gaps.append(rng.uniform(.48,1.52)**2)
+                family = titles.choices((_RED,_BAND,_TINT,_PAPER),weights)[0]
+                slot = min(deck,key=lambda s: (s%11 in nearby,s not in family))
+                deck.remove(slot)
                 styles[level].add(slot%11)
                 nearby.add(slot%11)
                 previous.add(slot)
-                _group(b,t,base+_DECK+level*_STEP,slot,rng,level)
+                _group(b,base+_DECK+level*_STEP,slot,rng,level)
+                cuts.append(len(b.v))
+            gaps.append(titles.uniform(.48,1.52)**2)
+            _spread(b,a+i*_PITCH,i,cuts,gaps)
 
 
 def _portal(b, base):
