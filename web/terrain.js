@@ -208,14 +208,21 @@ const vegetation = /* glsl */ `
 `;
 
 const mineral = /* glsl */ `
-  vec2 q = wp.xz + vec2(.81, .47) * wp.y;
+  // The height offset can run parallel to a bank, collapsing its grain into
+  // stripes. Map upright faces on the wider of their XY and ZY projections.
+  // Keep the continuous ground projection across slopes and rounded stones.
+  vec3 faceAxis = abs(normal * mat3(viewMatrix));
+  bool wall = faceAxis.y < .0001;
+  bool useZY = faceAxis.x > faceAxis.z + .0001;
+  vec2 grainPlane = wall ? (useZY ? wp.zy : wp.xy) : wp.xz;
+  vec2 q = wall ? grainPlane : grainPlane + vec2(.81, .47) * wp.y;
   vec4 coarse = patchAt(q/21.);
   vec4 fine = patchAt(q/2.45);
   float specks = .3*(fine.a-.5) + .39*(fine.r-.5) + .39*(coarse.r-.5);
   vec2 pitch = (fine.gb-.5)*.16;
   #ifdef CAMPUS_PAVING
     // 800 x 400 mm modules within the model's 8 x 3.2 m expansion grid.
-    vec2 axis = mat2(.35184, -.93606, -.93606, -.35184) * (wp.xz - vec2(111.,-1.70));
+    vec2 axis = mat2(.35184, -.93606, -.93606, -.35184) * (grainPlane - vec2(111.,-1.70));
     vec2 uv = (axis - vec2(2.,-268.)) / vec2(.80,.40);
     vec2 footprint = max(fwidth(uv), vec2(.0001));
     vec2 delta = fract(uv)-.5;
@@ -239,7 +246,9 @@ const mineral = /* glsl */ `
     diffuseColor.rgb *= .88 + specks;
     diffuseColor.rgb *= .69 + .31 * smoothstep(-1.68, -.73, wp.y + .47*(coarse.r-.5));
   #endif
-  normal = normalize(normal + mat3(viewMatrix) * vec3(pitch.x, 0., pitch.y));
+  vec3 grainSlope = wall ? (useZY ? vec3(0., pitch.yx) : vec3(pitch, 0.))
+                         : vec3(pitch.x, 0., pitch.y);
+  normal = normalize(normal + mat3(viewMatrix) * grainSlope);
 `;
 
 const lake = lakeSteps => /* glsl */ `
