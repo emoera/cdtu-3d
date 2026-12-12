@@ -402,6 +402,23 @@ def _cut_stone(g, tile, uv, albedo):
     return colour, fleck, dirt
 
 
+def _lawn_scan(g, uv, coord, amplitude=.68):
+    """Break up the repeating lawn scan without cuts at cell boundaries.
+
+    The three material maps must travel together. Work in metric UV and use
+    just the low octave so the small clumps retain their shape. Offset Z to
+    avoid sampling a lattice plane on the flat lawn. No camera or frame input.
+    """
+    pos = g.vec('ADD', uv, (0., 0., 19.71), -3010, -1980)
+    patch = g.node('TexNoise', -2800, -1980, '草皮疏密 · 米制缓变')
+    patch.inputs['Scale'].default_value = .31
+    patch.inputs['Detail'].default_value = 0.
+    g.set(patch.inputs['Vector'], pos)
+    shift = g.vec('SUBTRACT', patch.outputs['Color'], (.5, .5, .5), -2550, -2070)
+    shift = g.vec('MULTIPLY', shift, (amplitude, amplitude, 0.), -2340, -2070)
+    return g.vec('ADD', coord, shift, -2120, -1890)
+
+
 def scans(m):
     key,metres,boost,strength,bump=_SCANS[m.name]
     tree=m.node_tree
@@ -411,6 +428,8 @@ def scans(m):
         return s.links[0].from_socket if s.is_linked else s.default_value[:]
     uv=g.node('TexCoord',-2400,-1350,'米制展开').outputs['UV']
     coord=g.vec('SCALE',uv,1/metres,-2170,-1350)
+    if key=='grass_ground':
+        coord=_lawn_scan(g,uv,coord)
     def texture(kind,y):
         im=bpy.data.images.load(str(ASSETS/f'{key}_{kind}_2k.jpg'),check_existing=True)
         if kind!='diff':im.colorspace_settings.name='Non-Color'
