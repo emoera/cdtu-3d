@@ -343,5 +343,57 @@
     "md5": "816340c969d2e60d659051d13ac3c4dc",
     "sun_azimuth_4k": -34.23,
     "sun_elevation_4k": 47.86
+  },
+  {
+    "asset": "white_oak_veneer",
+    "usage": "宜宾教室桌面浅色木纹",
+    "filename": "white_oak_veneer_diff_1k.jpg",
+    "map": "diff",
+    "colourspace": "sRGB",
+    "metres_width": 0.5,
+    "metres_height": 0.5,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_oak_veneer/white_oak_veneer_diff_1k.jpg",
+    "official": "https://polyhaven.com/a/white_oak_veneer",
+    "source": "https://api.polyhaven.com/files/white_oak_veneer",
+    "license": "CC0-1.0",
+    "license_url": "https://polyhaven.com/license",
+    "author": "Jenelle van Heerden",
+    "md5": "4ac6f031704bdc243f71cc61d692f823",
+    "notes": "白橡木饰面扫描。只借用纹理和表面变化，浅黄基色依据校方照片推定，木种未经现场核实。",
+    "sha256": "8fdec14fd3c06de907693c9c3241037dc93327ad907296371a2f74a0becd8187",
+    "bytes": 595257,
+    "pixels_width": 1024,
+    "pixels_height": 1024,
+    "mean_rgb_0_255": [
+      143.9,
+      121.08,
+      98.45
+    ]
+  },
+  {
+    "asset": "white_oak_veneer",
+    "usage": "宜宾教室桌面浅色木纹",
+    "filename": "white_oak_veneer_rough_1k.jpg",
+    "map": "rough",
+    "colourspace": "Non-Color",
+    "metres_width": 0.5,
+    "metres_height": 0.5,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_oak_veneer/white_oak_veneer_rough_1k.jpg",
+    "official": "https://polyhaven.com/a/white_oak_veneer",
+    "source": "https://api.polyhaven.com/files/white_oak_veneer",
+    "license": "CC0-1.0",
+    "license_url": "https://polyhaven.com/license",
+    "author": "Jenelle van Heerden",
+    "md5": "ae2a746fc106f6eb0f90c92d49bd7643",
+    "notes": "白橡木饰面扫描。只借用纹理和表面变化，浅黄基色依据校方照片推定，木种未经现场核实。",
+    "sha256": "a8670e80f203bd031ac3c80f0f606383be51a0ee108e016fa19cad6b9bd373e7",
+    "bytes": 520649,
+    "pixels_width": 1024,
+    "pixels_height": 1024,
+    "mean_rgb_0_255": [
+      187.03,
+      187.03,
+      187.03
+    ]
   }
 ]

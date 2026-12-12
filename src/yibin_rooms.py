@@ -6,6 +6,7 @@ here depends on the camera, screen coordinates or the rendering engine.
 """
 from math import pi, cos, sin
 from random import Random
+from pathlib import Path
 
 # The five glazing grades are thin panes. lookdev applies their view-dependent
 # reflection/throughput. LOD2 uses the sealed solid web representation instead.
@@ -13,7 +14,7 @@ _TINTS = ('#8aa8af','#73969f','#62838e','#486978','#365766')
 _FINISH = {
     'paint':'#e0ddd3', 'chalk':'#e6e9e7', 'chalk_rim':'#96a59e',
     'ceiling':'#dfdbcf', 'tile':'#c3c0b4', 'timber':'#e8b370',
-    'column':'#dedcda', 'stone':'#999793', 'veneer':'#d5b99b', 'rail':'#282a30', 'orange':'#df7629', 'oak':'#966549',
+    'column':'#dcdcd9', 'stone':'#85817d', 'skirt':'#a6a6a4', 'wash':'#e5e1d8', 'veneer':'#d5b99b', 'rail':'#282a30', 'orange':'#df7629', 'oak':'#966549',
     'chair':'#59636b', 'pinboard':'#757064', 'base':'#615e58',
     'shade0':'#a4adac', 'shade1':'#b6ae9f', 'shade2':'#9babae',
     'shade3':'#d3caba', 'gasket':'#2d363a', 'panel0':'#d9d6cf',
@@ -23,6 +24,66 @@ _FINISH = {
     'membrane0':'#898984','membrane1':'#898883','membrane2':'#97958d',
     'membrane3':'#868780','membrane4':'#93928d','patch':'#696963',
 }
+
+
+def _scan(g, key, coords, y, *, rough=False, box=False):
+    """Use existing local scans when available. No network calls at build time."""
+    import bpy
+    path = Path(__file__).resolve().parents[1]/'assets/realism'/key
+    img = bpy.data.images.get(key)
+    if img is None:
+        if not path.is_file():
+            return None
+        img = bpy.data.images.load(str(path),check_existing=True)
+    if rough:
+        img.colorspace_settings.name = 'Non-Color'
+    n = g.node('TexImage',-1010,y,key)
+    n.image = img
+    if box:
+        n.projection = 'BOX'
+        n.projection_blend = .45
+    g.set(n.inputs['Vector'],coords)
+    return n.outputs['Color']
+
+
+def _wear(m, name):
+    """Thin paint, polished skirting and whiteboard wipe marks in metres."""
+    if not getattr(m,'node_tree',None):
+        return
+    p = next((n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED'),None)
+    if not p or p.inputs['Base Color'].is_linked:
+        return
+    from lookdev import Graph
+    g = Graph(m.node_tree)
+    uv = g.node('TexCoord',-1510,330,'墙体米制坐标')
+    if name=='chalk':
+        strokes = g.vec('MULTIPLY',uv.outputs['UV'],(1.6,14.,1.),-1240,410)
+        wipe = g.noise(strokes,2.13,3.,-1030,320,'板擦残迹')
+        trace = g.noise(uv.outputs['UV'],3.24,2.,-970,-72,'未擦净的边缘')
+        strength = g.op('MULTIPLY',trace,wipe,-699,236)
+        fade = g.remap(strength,.21,.57,0.,.174,-426,308)
+        colour = g.mix(m.diffuse_color,(.34,.385,.398,1.),fade,-183,378)
+        rough = g.remap(wipe,.15,.84,.23,.51,-440,-76)
+    else:
+        coords = g.vec('SCALE',uv.outputs['Object'],.55,-1270,370)
+        grain = _scan(g,'concrete_wall_009_diff_2k.jpg',coords,378,box=True)
+        if grain is None:
+            grain = g.noise(coords,48.,3.,-1000,380,'涂料颗粒')
+        fleck = g.noise(coords,183.,2.,-928,-53,'细微磨痕')
+        satin = name=='skirt'
+        colour = g.mix(m.diffuse_color,grain,.28 if satin else .16,-660,372,'MULTIPLY')
+        rough = g.remap(fleck,.24,.81,.165 if satin else .49,.46 if satin else .78,-505,42)
+        g.set(p.inputs['Normal'],g.bump(fleck,.17,.00019,-447,-164))
+        if satin:
+            g.set(p.inputs['Metallic'],.72)
+    if name!='column':
+        ao = g.node('AmbientOcclusion',-955,-477,'接缝及面板周边')
+        ao.samples = 3
+        ao.inputs['Distance'].default_value = .174
+        contact = g.remap(ao.outputs['AO'],.23,1.,.63,1.,-632,-410)
+        colour = g.mix(colour,contact,.68,11,325,'MULTIPLY')
+    g.set(p.inputs['Base Color'],colour)
+    g.set(p.inputs['Roughness'],rough)
 
 
 def _finish(m, name):
@@ -48,16 +109,23 @@ def _finish(m, name):
         grain = g.noise(uv, 39., 2., -1180, -110, '细颗粒')
         albedo = g.mix(tile.outputs[0], grain, .17, -740, 400, 'MULTIPLY')
         relief = g.op('SUBTRACT', 1., tile.outputs['Fac'], -735, -130)
-        smooth = .112 if name=='stone' else .245
-        rough = g.remap(grain, .22, .82, smooth, smooth+.10, -460, 160)
+        if name=='stone':
+            scan = _scan(g,'concrete_tiles_02_rough_2k.jpg',uv,-593,rough=True)
+            mottling = g.noise(uv,2.05,3.,-1180,-393,'抛光不均')
+            variation = g.mix(mottling,grain,.36,-797,-358)
+            if scan is not None:
+                variation = g.mix(variation,scan,.24,-534,-388)
+            rough = g.remap(variation,.34,.77,.047,.206,-302,105)
+            g.set(p.inputs['Coat Weight'],.18)
+            g.set(p.inputs['Coat Roughness'],.087)
+        else:
+            rough = g.remap(grain, .22, .82, .245, .345, -460, 160)
         g.set(p.inputs['Normal'], g.bump(relief, .35, .0008, -410, -110))
     else:
-        wood = name!='chalk'
-        if wood:
-            uv = g.vec('MULTIPLY',uv,(1.,13.,1.),-1210,300)
-        grain = g.noise(uv, 4.8 if wood else 2.3, 3., -940, 280, '木纹' if wood else '擦痕')
-        albedo = g.mix(m.diffuse_color, grain, .42 if wood else .081, -550, 420, 'MULTIPLY')
-        rough = g.remap(grain, .19, .86, .29 if wood else .45, .49 if wood else .72, -510, 120)
+        uv = g.vec('MULTIPLY',uv,(1.,13.,1.),-1210,300)
+        grain = g.noise(uv, 4.8, 3., -940, 280, '木纹')
+        albedo = g.mix(m.diffuse_color, grain, .42, -550, 420, 'MULTIPLY')
+        rough = g.remap(grain, .19, .86, .29, .49, -510, 120)
     g.set(p.inputs['Base Color'], albedo)
     g.set(p.inputs['Roughness'], rough)
 
@@ -83,8 +151,10 @@ def palette(b):
     for name,c in _FINISH.items():
         metal = .37 if name in ('flash','guide','grout') else 0.
         m = b.define('room_'+name,c,.528 if metal else .752,metal)
-        if b.lod<2 and name in ('tile','stone','timber','veneer','oak','chalk'):
+        if b.lod<2 and name in ('tile','stone','timber','veneer','oak'):
             _finish(m, name)
+        if b.lod<2 and name in ('column','skirt','wash','chalk'):
+            _wear(m,name)
 
 
 def glass(u):
@@ -194,14 +264,14 @@ def _table(f,x,y,z,w,full,rng):
 
 
 def _laminates(b):
-    """Lacquered ash and the powder coat on the prototype classroom fixtures."""
+    """Lacquered light timber and the powder coat on the prototype classroom fixtures."""
     b.define('room_steel','#494d51',.291,.414)
     b.define('room_latch','#a1a2a0',.218,.72)
     b.define('room_edge','#c58b56',.395)
     b.define('room_reveal','#745541',.505)
     b.define('room_ink','#444f74',.513)
     b.define('room_red','#903831',.418)
-    for i,colour in enumerate(('#dca468','#edbd7e','#e5b271','#dfae72')):
+    for i,colour in enumerate(('#e2ad70','#e9b979','#e6b573','#e2af6d')):
         m = b.define('room_ash'+str(i),colour,.37)
         if not getattr(m,'node_tree',None):
             continue
@@ -218,18 +288,24 @@ def _laminates(b):
         g.set(rotate.inputs['Vector'],uv)
         g.set(rotate.inputs['Angle'],(.026,-.041,.073,-.015)[i])
         coord = g.vec('ADD',rotate.outputs[0],(3.782*i,.56*i,0.),-1340,330)
-        grain_uv = g.vec('MULTIPLY',coord,(11.+2*i,1.,1.),-1140,280)
-        pattern = g.noise(grain_uv,4.72,3.,-970,340,'旋切纹')
-        fine = g.noise(grain_uv,19.2,2.,-970,40,'纤维')
-        variation = g.noise(coord,5.64,3.,-970,-260,'磨耗')
-        texture = g.op('MULTIPLY',pattern,fine,-704,340)
-        tint = g.mix(m.diffuse_color,texture,.276,-476,330,'MULTIPLY')
-        g.set(p.inputs['Base Color'],tint)
-        gloss = (.236,.324,.298,.353)[i]
-        g.set(p.inputs['Roughness'],g.remap(variation,.26,.72,gloss,gloss+.183,-529,12))
-        g.set(p.inputs['Normal'],g.bump(texture,.25,.00026,-470,-183))
-        g.set(p.inputs['Coat Weight'],.198-i*.028)
-        g.set(p.inputs['Coat Roughness'],.238+i*.037)
+        # White oak is a grain reference only. Preserve the school photo's
+        # pale honey hue. The scan is 500 mm across and the lacquer is smooth.
+        tex_uv = g.vec('SCALE',coord,2.,-1190,240)
+        pattern = _scan(g,'white_oak_veneer_diff_1k.jpg',tex_uv,438)
+        wear = _scan(g,'white_oak_veneer_rough_1k.jpg',tex_uv,14,rough=True)
+        if pattern is not None and wear is not None:
+            variance = g.remap(pattern,.117,.341,.84,1.19,-665,391)
+            gloss = g.remap(wear,.667,.824,.258+i*.018,.411+i*.013,-654,33)
+        else:
+            grain = g.vec('MULTIPLY',coord,(24.,1.,1.),-1080,223)
+            pattern = g.noise(grain,7.2,2.,-933,300,'细纹')
+            variance = g.remap(pattern,.18,.79,.94,1.08,-675,382)
+            gloss = g.remap(pattern,.18,.79,.267,.409,-653,40)
+        g.set(p.inputs['Base Color'],g.mix(m.diffuse_color,variance,.674,-330,390,'MULTIPLY'))
+        g.set(p.inputs['Roughness'],gloss)
+        g.set(p.inputs['Normal'],g.bump(pattern,.16,.00012,-388,-144))
+        g.set(p.inputs['Coat Weight'],.14-i*.014)
+        g.set(p.inputs['Coat Roughness'],.24+i*.024)
 
 
 def _desk_leaf(f,x,y,z,w,d,thick,r,mat):
@@ -366,6 +442,24 @@ def _classroom(f,x,w,start,depth,floor,rng,detailed=False):
         f.box(u,front+1.422,floor+1.063,.562,.021,.144,'room_orange')
         f.box(u,front+1.11,floor+.049,.924,.555,.098,'room_base')
     if detailed:
+        # The board floats a little proud of a painted partition. The rail
+        # ends, holders and clips interrupt its contact shadow.
+        f.sheet(center,front+.074,floor+1.996,depth-.03,3.94,'room_wash')
+        for sign in (-1,1):
+            u = center+sign*(bw*.5-.064)
+            for v in (1.134,2.314):
+                f.line((u,front+.146,floor+v),(u,front+.18,floor+v),.011,'room_latch',7)
+            f.box(u,front+.117,floor+1.031,.068,.09,.091,'room_latch')
+        if w>5.8 and depth>4:
+            u = center-.303*bw
+            f.box(u,front+1.363,floor+.518,.691,.015,.625,'room_gasket')
+            f.box(u,front+1.379,floor+.518,.677,.022,.609,'room_chair')
+            f.box(u+.258,front+1.397,floor+.711,.081,.018,.022,'room_latch')
+            for k in range(6):
+                f.sheet(u-.124,front+1.391,floor+.312+.024*k,.306,.008,'room_gasket')
+            f.box(u,front+1.413,floor+.928,.813,.029,.041,'room_gasket')
+            f.box(u,front+1.106,floor+1.168,1.045,.635,.039,'room_edge')
+            f.b.cylinder(f.pt(u+.323,front+1.073,floor+1.191),.046,.012,'room_gasket',n=12)
         for i,cap in enumerate(('room_ink','room_red','room_rail')):
             u = center+bw*.254+i*.181
             f.line((u,front+.234,floor+1.137),(u+.11,front+.234,floor+1.137),.01,'white',8)
@@ -710,6 +804,55 @@ def lakeside(f,side,z0,step,n,seed,exposed=None):
         riser(f,-length*.451,top,step)
 
 
+def _aperture_trim(f,w,h):
+    """Recessed continuous return around the curved cut-out seen in Y03.
+
+    Follow the surveyed aperture in yibin_facades._activity_aperture. The
+    inner metal jamb laps the faceted cut edge without changing its opening.
+    """
+    radius = min(h*.24,w*.071)
+    n = 256 if not f.lod else 128
+    rings = []
+    for dr,out in ((.063,-.348),(.047,-.385),(-.043,-.385),(-.055,-.368),(-.055,-.047)):
+        loop = []
+        for j in range(n):
+            a = j*2*pi/n
+            r = radius*(1+.118*cos(3*a-.553))+dr
+            loop.append(f.pt(-.071*w+r*1.395*cos(a),out,.642*h+r*sin(a)))
+        rings.append(loop)
+    for i,mat in enumerate(('room_gasket','room_rail','steel','room_gasket')):
+        faces = [(k,(k+1)%n,n+(k+1)%n,n+k) for k in range(n)]
+        f.b.mesh(rings[i]+rings[i+1],faces,mat)
+
+
+def _partition(f,x,y,z,bay,seed):
+    """A shallow glazed return with recessed jambs and closed paired doors."""
+    width = bay-.36
+    pitch = width/5
+    # The solid core remains at the back of this reveal. Independent panes
+    # angle by a few millimetres in their frames, breaking the long reflection.
+    rng = Random('partition'+str(seed))
+    f.box(x,y+.069,z+1.49,width,.021,2.98,'room_gasket')
+    for i in range(5):
+        u = x+(i-2)*pitch
+        grade = rng.choice((0,1,1,2))
+        f.sheet(u,y+.081,z+1.48,pitch-.076,2.918,
+                rng.choice(('room_rail','room_gasket','room_lead')))
+        f.sheet(u,y+.144,z+1.487,pitch-.034,2.912,glass(grade),rng.uniform(-.008,.008))
+        f.box(u,y+.166,z+.083,pitch-.039,.062,.112,'room_skirt')
+        if not f.lod:
+            f.sheet(u,y+.177,z+1.091,pitch-.072,.012,'room_flash')
+            f.sheet(u,y+.177,z+1.116,pitch-.072,.005,'room_flash')
+    f.grid(x,y+.156,z+1.49,width,2.98,5,1,'room_rail',.056)
+    door = x+(-.5 if seed%2 else .5)*pitch
+    for s in (-1,1):
+        u = door+s*.121
+        for k in (-1,1):
+            f.line((u,y+.165,z+1.188+k*.247),(u,y+.264,z+1.188+k*.247),.019,'silver',7)
+        f.line((u,y+.264,z+.864),(u,y+.264,z+1.512),.022,'silver',9)
+    f.box(door,y+.167,z+2.632,pitch*2,.061,.054,'room_rail')
+
+
 def _hall_lining(f,width,back,low,high,stair,fore):
     """Timber panels, shadow gaps, black framing and paired lights (Y03)."""
     y = -back+.30
@@ -727,10 +870,7 @@ def _hall_lining(f,width,back,low,high,stair,fore):
             for s in (-1,1):
                 f.box(x+s*.091,y+.248,low+1.161,.031,.07,.615,'silver')
         else:
-            # The corridor behind the partition remains a solid core.
-            f.box(x,y+.087,low+1.49,bay-.36,.038,2.98,'room_gasket')
-            f.sheet(x,y+.122,low+1.49,bay-.39,2.94,'glass_room0')
-            f.grid(x,y+.144,low+1.49,bay-.37,2.98,5,1,'room_rail',.052)
+            _partition(f,x,y,low,bay,j)
     f.box(0,y+.098,low+.059,width,.081,.118,'silver')
     for j in range(1,12):
         f.sheet(0,y+.057,low+height*j/12,width,.009,'room_base')
@@ -826,7 +966,14 @@ def _hall_column(f,x,y,low,tall,main):
     """A finer circular profile avoids broad bands on the cylindrical piers."""
     n = (160 if main else 48) if not f.lod else 24
     f.b.cylinder(f.pt(x,y,low+tall*.5),.241,tall,'room_column',n=n)
-    f.b.cylinder(f.pt(x,y,low+.079),.247,.158,'silver',n=n)
+    f.b.cylinder(f.pt(x,y,low+.079),.247,.158,'room_skirt',n=n)
+    if main and not f.lod:
+        f.b.cylinder(f.pt(x,y,low+.014),.253,.027,'room_gasket',n=n)
+        f.b.cylinder(f.pt(x,y,low+.156),.25,.009,'room_flash',n=n)
+        for i in range(6):
+            a = i*pi/3
+            f.line((x+.244*cos(a),y+.244*sin(a),low+.12),
+                   (x+.249*cos(a),y+.249*sin(a),low+.12),.006,'room_gasket',6)
     if main:
         f.b.cylinder(f.pt(x,y,low+.162),.244,.009,'room_gasket',n=n)
         f.b.cylinder(f.pt(x,y,low+tall-.501),.257,.068,'room_flash',n=n)
@@ -871,6 +1018,7 @@ def activity_hall(f,w,h,back):
     # Return flight from the sheltered lower landing into the lobby.
     low = h*(.642-.624*.24)
     left = -.071*w-.706*.24*h
+    _aperture_trim(f,w,h)
     _external_soffit(f,w,h,left,low,deck)
     risers = 16
     for j in range(risers):

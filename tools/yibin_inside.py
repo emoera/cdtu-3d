@@ -2,19 +2,26 @@
 
     blender -b -t 2 --python-exit-code 1 -P tools/yibin_inside.py -- /tmp/inside
 
+    blender -b -P tools/yibin_inside.py -- /tmp/inside --assembled build/r10/CDTU-Yibin-movie.blend --angle both
+
+Use --metal for Apple Silicon. The assembled review preserves the complete
+campus and temporarily replaces only the tested wing mesh with its latest
+local build. --saved-wing keeps the original movie mesh. No file is saved.
+
 With --check-only, run clearance and surface probes on the selected --view
 without rendering. The default uses both wings with the project's sky and
 glass, local daylight orientation and an indoor exposure. No cutaway walls,
 hidden camera lights, other buildings or landscaping. Does not save a .blend.
 """
 import argparse
+from contextlib import contextmanager
 import json
 import math
 from pathlib import Path
 import sys
 
 import bpy
-from mathutils import Vector, Matrix
+from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
@@ -34,7 +41,8 @@ def check_interior(obj, item, lod, level):
         ok, loc, _, face = obj.ray_cast(start, direction, distance=distance)
         assert ok, (item['name'], 'miss', start)
         count += 1
-        return loc, obj.data.materials[obj.data.polygons[face].material_index].name
+        m = obj.data.materials[obj.data.polygons[face].material_index]
+        return loc, m.get('inside_source',m.name)
 
     if item['kind']=='tongbo':
         # The middle bay on the fourth floor has three banks of two seats.
@@ -65,81 +73,216 @@ def check_interior(obj, item, lod, level):
     print(item['name'], count, 'interior surface checks passed', flush=True)
 
 
-def render(args, item, seed):
-    bpy.ops.wm.read_factory_settings(use_empty=True)
+class InteriorKit(campuskit.Kit):
+    """Give the selected wing private finishes, including its diffuser power.
+
+    In an assembled movie file the same LED material also lights other wings.
+    Never rewire those materials while building the temporary detailed mesh.
+    """
+    def __init__(self, name, lod):
+        super().__init__(name, lod=lod)
+        self.private = {}
+
+    def define(self, name, hexcolor, rough=.62, metal=0.):
+        if not name.startswith('room_'):
+            return super().define(name, hexcolor, rough, metal)
+        if name not in self.private:
+            m = super().define(name+' · interior review', hexcolor, rough, metal)
+            m['inside_source'] = name
+            self.private[name] = m
+        return self.private[name]
+
+    def mat(self, name):
+        if isinstance(name,str) and name in self.private:
+            return self.private[name]
+        return super().mat(name)
+
+
+def build_wing(b, item, seed):
+    yibin_facades.build(b, item['kind'], *item['size'], item['floors'], seed=seed,
+                        entrance=item['entry'], courtyard=item['court'])
+    obj = b.flush()
+    assert not obj.data.validate(), item['name']
+    return obj
+
+
+@contextmanager
+def wing(args, item, seed):
+    if not args.assembled:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        sc = bpy.context.scene
+        sc.world = bpy.data.worlds.new('Daylight')
+        if bpy.app.version < (5, 0, 0):
+            sc.world.use_nodes = True
+        campuskit.base_palette()
+        obj = build_wing(campuskit.Kit(item['name'], lod=args.lod), item, seed)
+        obj.rotation_euler.z = math.radians(item['pose'][2])
+        yield obj, args.lod
+        return
+
     sc = bpy.context.scene
+    obj = sc.objects.get(item['name'])
+    if not obj or obj.type!='MESH' or not obj.parent or obj.parent.get('source_id')!=item['id']:
+        raise ValueError('Missing assembled Yibin wing '+item['name'])
+    if args.saved_wing:
+        detailed = any(m.name.startswith('room_ash') for m in obj.data.materials)
+        yield obj, 0 if detailed else 1
+        return
+
+    # Preserve the surveyed transform, roof objects, trees, lights and the rest
+    # of the campus. Only swap mesh data for this one local camera check.
+    old = obj.data
+    b = InteriorKit('Review '+item['name'], args.lod)
+    replacement = build_wing(b, item, seed)
+    obj.data = replacement.data
+    bpy.data.objects.remove(replacement, do_unlink=True)
+    print('Reviewing', item['name'], len(old.loop_triangles), 'saved triangles, LOD', args.lod,
+          'temporary mesh', flush=True)
+    try:
+        yield obj, args.lod
+    finally:
+        temporary = obj.data
+        obj.data = old
+        bpy.data.meshes.remove(temporary)
+        for m in b.private.values():
+            if m.users==0:
+                bpy.data.materials.remove(m)
+
+
+def configure(sc, args):
     sc.render.engine = 'CYCLES'
+    sc.render.threads_mode = 'FIXED'
+    sc.render.threads = args.threads
+    sc.cycles.device = 'CPU'
+    if args.metal:
+        prefs = bpy.context.preferences.addons['cycles'].preferences
+        prefs.compute_device_type = 'METAL'
+        prefs.refresh_devices()
+        for device in prefs.devices:
+            device.use = device.type=='METAL'
+        if not any(d.use for d in prefs.devices):
+            raise RuntimeError('No Metal device for Cycles')
+        sc.cycles.device = 'GPU'
     sc.cycles.samples = args.samples
     sc.cycles.use_denoising = True
     sc.cycles.max_bounces = 6
     sc.cycles.diffuse_bounces = 4
+    sc.cycles.glossy_bounces = 3
+    sc.cycles.sample_clamp_direct = 0.
     sc.render.resolution_x = args.width
     sc.render.resolution_y = round(args.width * .625)
     sc.render.resolution_percentage = 100
-    sc.world = bpy.data.worlds.new('Daylight')
-    if bpy.app.version < (5, 0, 0):
-        sc.world.use_nodes = True
-    campuskit.base_palette()
-    b = campuskit.Kit(item['name'], lod=args.lod)
-    kind = item['kind']
-    w, d, h = item['size']
-    yibin_facades.build(b, kind, w, d, h, item['floors'], seed=seed,
-                        entrance=item['entry'], courtyard=item['court'])
-    obj = b.flush()
-    assert not obj.data.validate(), item['name']
-    turn = Matrix.Rotation(math.radians(item['pose'][2]), 3, 'Z')
-    obj.rotation_euler = turn.to_euler()
-    if kind == 'tongbo':
+    sc.render.image_settings.file_format = 'PNG'
+    sc.render.use_compositing = False  # animated aerial shutter is for the movie camera
+    sc.render.use_motion_blur = False
+    sc.render.use_persistent_data = bool(args.assembled)
+
+
+def camera_pose(item, window):
+    _,d,h = item['size']
+    if item['kind']=='tongbo':
         level = 3*h/item['floors'] + .092
-        eye = (7.26, -d/2+3.09, level+1.60)
-        target = (0.12, -d/2+3.49, level+1.40)
+        if window:
+            eye = (7.26, -d/2+5.79, level+1.60)
+            target = (2.13, -d/2+1.24, level+1.42)
+        else:
+            eye = (7.26, -d/2+3.09, level+1.60)
+            target = (0.12, -d/2+3.49, level+1.40)
         lens = 24
     else:
         level = h*.31+.0015
-        eye = (4.13, -d/2+5.32, level+1.60)
-        target = (-6.32, -d/2+4.08, level+1.89)
+        if window:
+            eye = (1.92, -d/2+6.22, level+1.60)
+            target = (-3.94, -d/2+.21, level+2.03)
+        else:
+            eye = (4.13, -d/2+5.32, level+1.60)
+            target = (-6.32, -d/2+4.08, level+1.89)
         lens = 23
-    # Object-space probes avoid numerical loss from georeferenced coordinates.
-    # An eye over a table, stair tread or threshold must fail this test.
+    return eye, target, lens, level
+
+
+def review(args, item, obj, lod, window):
+    sc = bpy.context.scene
+    kind = item['kind']
+    eye, target, lens, level = camera_pose(item, window)
     bpy.context.view_layer.update()
     hit, point, _, face = obj.ray_cast(eye, (0.,0.,-1.), distance=2.)
     assert hit and abs(eye[2]-point.z-1.60)<.002, (kind, eye, point)
     surface = obj.data.materials[obj.data.polygons[face].material_index].name
+    origin = obj.matrix_world @ Vector(eye)
+    aim = obj.matrix_world @ Vector(target)
     print(kind, len(obj.data.loop_triangles), 'triangles', 'eye', eye, 'target', target,
-          'standing on', surface, flush=True)
+          'standing on', surface, 'world', tuple(origin), flush=True)
     if args.check_only:
-        check_interior(obj, item, args.lod, level)
+        check_interior(obj, item, lod, level)
         return
+    previous = sc.camera
     cam = bpy.data.cameras.new(kind)
-    co = bpy.data.objects.new('Eye', cam)
+    co = bpy.data.objects.new('Interior review', cam)
     sc.collection.objects.link(co)
-    co.location = turn @ Vector(eye)
-    co.rotation_euler = (turn @ Vector(target)-co.location).to_track_quat('-Z','Y').to_euler()
+    co.location = origin
+    co.rotation_euler = (aim-origin).to_track_quat('-Z','Y').to_euler()
     sc.camera = co
     cam.lens = lens
-    cam.clip_start = .025
-    lookdev.apply(sc, 'final', 10.1)
-    photography.daylight(sc, 10.1)
-    for m in bpy.data.materials:
-        if m.name.startswith('glass_room'):
-            photography.glass(m)
+    cam.clip_start,cam.clip_end = .025,8500
+    if not args.assembled:
+        lookdev.apply(sc, 'final', 10.1)
+        photography.daylight(sc, 10.1)
+        for m in bpy.data.materials:
+            if m.name.startswith('glass_room'):
+                photography.glass(m)
     sc.view_settings.exposure = args.exposure
-    sc.render.filepath = str(args.out.resolve() / (kind+'.png'))
-    bpy.ops.render.render(write_still=True)
+    filename = kind+('-window' if window else '')+'.png'
+    sc.render.filepath = str(args.out.resolve() / filename)
+    try:
+        bpy.ops.render.render(write_still=True)
+    finally:
+        sc.camera = previous
+        bpy.data.objects.remove(co,do_unlink=True)
+        bpy.data.cameras.remove(cam)
+
+
+def main(args):
+    args.out = args.out.resolve()
+    args.out.mkdir(parents=True,exist_ok=True)
+    plan = json.loads((ROOT/'data/yibin/site.json').read_text(encoding='utf-8'))
+    if args.assembled:
+        path = args.assembled.resolve()
+        if Path(bpy.data.filepath).resolve()!=path:
+            bpy.ops.wm.open_mainfile(filepath=str(path),load_ui=False,use_scripts=False)
+        sc = bpy.context.scene
+        if sc.get('campus')!='yibin':
+            raise ValueError('Expected the Yibin campus scene')
+        if args.frame is not None:
+            sc.frame_set(args.frame)
+        print('Campus',path,'frame',sc.frame_current,len(sc.objects),'objects',flush=True)
+    for i, item in enumerate(plan['buildings']):
+        if item['kind'] not in ('tongbo','activity') or (args.view and args.view!=item['kind']):
+            continue
+        with wing(args,item,100+i) as (obj,lod):
+            configure(bpy.context.scene,args)
+            for window in ((False,True) if args.angle=='both' else (args.angle=='window',)):
+                review(args,item,obj,lod,window)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('out', type=Path)
-    parser.add_argument('--samples', type=int, default=24)
-    parser.add_argument('--check-only', action='store_true')
-    parser.add_argument('--width', type=int, default=1024)
-    parser.add_argument('--lod', type=int, choices=(0,1), default=0)
-    parser.add_argument('--view', choices=('tongbo', 'activity'))
-    parser.add_argument('--exposure', type=float, default=2.25)
+    parser.add_argument('--assembled', type=Path, nargs='?',
+                        const=ROOT/'build/r10/CDTU-Yibin-movie.blend',
+                        help='use a saved campus, defaulting to the R10 movie file')
+    parser.add_argument('--saved-wing',action='store_true',help='use the untouched mesh in --assembled')
+    parser.add_argument('--frame',type=int,help='optional campus lighting and animation frame')
+    parser.add_argument('--angle',choices=('original','window','both'),default='original')
+    parser.add_argument('--threads',type=int,default=2)
+    parser.add_argument('--metal',action='store_true')
+    parser.add_argument('--samples',type=int,default=24)
+    parser.add_argument('--check-only',action='store_true')
+    parser.add_argument('--width',type=int,default=1024)
+    parser.add_argument('--lod',type=int,choices=(0,1),default=0)
+    parser.add_argument('--view',choices=('tongbo','activity'))
+    parser.add_argument('--exposure',type=float,default=2.25)
     args = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else sys.argv[1:])
-    args.out.mkdir(parents=True, exist_ok=True)
-    plan = json.loads((ROOT/'data/yibin/site.json').read_text(encoding='utf-8'))
-    for i, item in enumerate(plan['buildings']):
-        if item['kind'] in ('tongbo','activity') and (not args.view or args.view==item['kind']):
-            render(args, item, 100+i)
+    if args.saved_wing and not args.assembled:
+        parser.error('--saved-wing requires --assembled')
+    main(args)
