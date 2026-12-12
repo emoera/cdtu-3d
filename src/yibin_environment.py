@@ -666,11 +666,8 @@ def stone_bridge(p,col,level):
 def axis(plan,col,level):
     b=Kit('旗台与广场地景',col,lod=level)
     for i in range(4):b.box((0,-46,.19+.105*i),(15.2-i*.67,5.55-i*.61,.106),'stone')
-    for x in [0]:
-        b.cylinder((x,-46,9.6),.125,18,'silver',20,.068)
-        b.cylinder((x,-46,.95),.27,.85,'steel',16,.16)
-        b.sphere((x,-46,18.69),.12,'gold')
-        b.rod((x+.13,-46,.85),(x+.08,-46,18.54),.009,'silver')
+    from yibin_flag import mast
+    mast(b)
     # Raised stone planters and linear drains sit on the paved square.
     c=Kit('入口花箱与排水',col,lod=level)
     for side in (-1,1):

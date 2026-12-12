@@ -11,6 +11,55 @@ from campuskit import Kit
 _WIDTH, _HEIGHT = 2.88, 1.92  # metres of cloth before draping
 
 
+def _satin(kit, name, colour, rough):
+    """Object-space polishing avoids the old repeated planar-UV seam."""
+    mat = kit.define(name, colour, rough, .86)
+    mat["soft_fabric"] = True  # kit flag for interpolated vertex normals
+    shader = mat.node_tree.nodes.get("Principled BSDF")
+    if kit.lod < 2 and not shader.inputs["Roughness"].is_linked:
+        from lookdev import Graph
+        g = Graph(mat.node_tree)
+        pos = g.node("TexCoord", -1600, 40, "局部米制坐标").outputs["Object"]
+        pull = g.vec("MULTIPLY", pos, (8., 8., .47), -1330, 94)
+        grain = g.noise(pull, 6.1, 2.6, -1080, 60, "轴向拉丝")
+        age = g.noise(pos, 1.86, 3.3, -1050, 411, "氧化色差")
+        tint = g.remap(age, .24, .78, .92, 1.045, -785, 514)
+        g.set(shader.inputs["Base Color"], g.mix(tuple(mat.diffuse_color), tint, 1., -490, 482, "MULTIPLY"))
+        g.set(shader.inputs["Roughness"], g.remap(grain, .24, .76, rough-.046, rough+.066, -610, 166))
+        g.set(shader.inputs["Normal"], g.bump(grain, .08, .000086, -527, -188, "细磨痕"))
+    return name
+
+
+def mast(kit):
+    """Retain the observed taper and assumed height. Collar details are inferred."""
+    count = (64, 40, 16)[kit.lod]
+    ring = [(cos(i*tau/count), sin(i*tau/count)) for i in range(count)]
+
+    def turn(profile, mat):
+        vertices = [(r*u, -46+r*v, z) for r, z in profile for u, v in ring]
+        quads = []
+        for k in range(0, len(vertices)-count, count):
+            for i in range(count):
+                a, b = k+i, k+(i+1)%count
+                quads.append((a, b, b+count, a+count))
+        quads += [tuple(reversed(range(count))), tuple(range(len(vertices)-count, len(vertices)))]
+        kit.mesh(vertices, quads, mat)
+
+    shell = _satin(kit, "yb_mast_shell", "#b7babc", .264)
+    skirt = _satin(kit, "yb_mast_collar", "#919798", .329)
+    turn([(.125, .60), (.12494, .62), (.06807, 18.58), (.068, 18.60)], shell)
+    if kit.lod < 2:
+        # Four terrace tops end at z=.558. Keep the shoe seated in the stone.
+        turn([(.267,.548),(.267,.579),(.264,.586),(.256,.590),(.231,.590)], skirt)
+        turn([(.249,.587),(.249,.603),(.246,.608),(.237,.614),(.157,1.339),
+              (.155,1.348),(.148,1.355),(.133,1.357)], skirt)
+        turn([(.139,1.351),(.139,1.37),(.135,1.375),(.121,1.377)], shell)
+    else:
+        turn([(.267,.548),(.16,1.375)], skirt)
+    kit.sphere((0,-46,18.69),.12,"gold", 24 if kit.lod < 2 else 12, 12 if kit.lod < 2 else 6)
+    kit.rod((.13,-46,.85),(.08,-46,18.54),.009,shell)
+
+
 def _pattern(level):
     # Use the 30 x 20 construction grid. Each small star points at the
     # centre of the larger one. The constrained triangulation keeps a shared

@@ -83,6 +83,17 @@ def check(level):
     campuskit.base_palette()
     campuskit.material('slate','#787d7e')
     sc = bpy.context.scene
+    kit = campuskit.Kit("旗杆", lod=level)
+    yibin_flag.mast(kit)
+    post = kit.flush()
+    assert not post.data.validate()
+    support = bmesh.new()
+    support.from_mesh(post.data)
+    assert all(e.is_manifold and e.is_contiguous for e in support.edges)
+    assert all(f.calc_area() > 1.e-11 for f in support.faces)
+    assert abs(max(v.co.z for v in support.verts) - 18.81) < .0001
+    assert min(v.co.z for v in support.verts) < .558
+    support.free()
     points, faces, tags = yibin_flag._pattern(level)
     area = [0.]*5
     for face, tag in zip(faces,tags):
