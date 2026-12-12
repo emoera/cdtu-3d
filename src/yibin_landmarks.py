@@ -1007,26 +1007,12 @@ def _brush(side, x, z, size, strokes, bevel=False):
             r = max(1.5,width)*.60
             edges.append([(x+(px-47-sign*r*sin(angle))*size/100,
                            z+(50-py-sign*r*cos(angle))*size/100) for sign in (1,-1)])
+        if bevel and side.b.lod<2:
+            from yibin_gatework import letter
+            letter(side.b,side.pt,edges,-.082-j*.00083)
+            continue
         verts = []
         faces = []
-        if bevel and side.b.lod<2:
-            # Slightly rolled front and foot of each metal stroke. At glancing
-            # angles their highlights remain independent of the stone behind.
-            for i,(p,q) in enumerate(edges):
-                t=-.082-j*.00083
-                k=i*8
-                for u,v in ((.074,t),(.926,t),(1,t+.008),(1,-.008),
-                            (.945,.008),(.055,.008),(0,-.008),(0,t+.008)):
-                    verts.append(side.pt(p[0]+u*(q[0]-p[0]),v,p[1]+u*(q[1]-p[1])))
-                if i==0:
-                    faces.append(tuple(reversed(range(8))))
-                else:
-                    for a in range(8):
-                        c=(a+1)%8
-                        faces.append((k-8+a,k-8+c,k+c,k+a))
-            faces.append(tuple(range(k,k+8)))
-            side.b.mesh(verts,[tuple(reversed(f)) for f in faces],'yb_brass')
-            continue
         for i,(p,q) in enumerate(edges):
             t = -.076-j*.00061
             for point,depth in ((p,t),(q,t),(q,.004),(p,.004)):
@@ -1048,7 +1034,7 @@ def _hedge(b,x,y,w,d,side=0):
         _web_hedge(b,x,y,w,d,side)
         return
     rng=Random(4101+side)
-    b.box((x,y,.062),(w-.226,d-.227,.151),'soil')
+    b.box((x,y,.045),(w-.226,d-.227,.119),'soil')
     # Individual kerbstones around the lowered planting bed.
     for s in (-1,1):
         n=round(w/.77)
@@ -1060,74 +1046,14 @@ def _hedge(b,x,y,w,d,side=0):
         for j in range(n):
             py=y+(d-.226)*((j+.5)/n-.5)
             b.box((x+s*(w/2-.056),py,.052),(.106,(d-.23)/n-.009,.133),'stone')
-    def leaf(px,py,z,theta,rise,size,tone):
-        c,s=cos(theta),sin(theta)
-        q=size*.294
-        a=(px,py,z)
-        e=(px+size*c,py+size*s,z+rise)
-        m=(px+size*.5*c,py+size*.5*s,z+rise*.5+size*.168)
-        p=(m[0]-q*s,m[1]+q*c,m[2]+size*.084)
-        t=(m[0]+q*s,m[1]-q*c,m[2]+size*.12)
-        b.mesh([a,e,m,p,t],[(0,2,3),(2,1,3),(0,4,2),(2,4,1)],tone)
-    def flower(px,py,z,rg):
-        hue=rng.choice(('red','yb_clay','yb_petal') if side else (
-            'yb_marigold','yb_marigold','yb_yellow','yb_petal','yb_petal'))
-        a0=rng.uniform(0,6.283)
-        if not side or b.lod==0:
-            verts=[(px,py,z+.012)]
-            faces=[]
-            for k in range(10):
-                a=a0+pi*.2*k
-                r=rg*(1 if k%2 else .64)
-                verts.append((px+r*cos(a),py+r*sin(a),z+(.021 if k%2 else -.001)))
-                faces.append((0,k+1,1+(k+1)%10))
-            b.mesh(verts,faces,hue)
-            if not b.lod:
-                b.sphere((px,py,z+.017),(.012,.012,.011),'yb_bud',5,2)
-        else:
-            b.sphere((px,py,z),(rg,rg,.027),hue,5,2)
-    # Dense staggered cores are screened by folded, twisted leaves.
-    nx=max(3,round(w/.221))
-    ny=max(3,round(d/.209))
-    for i in range(nx):
-        for j in range(ny):
-            px=x+(w-.55)*(i/(nx-1)-.5)+rng.uniform(-.042,.042)
-            py=y+(d-.56)*(j/(ny-1)-.5)+rng.uniform(-.04,.04)
-            edge=min(i,nx-i-1,j,ny-j-1)<2
-            h=.236+.039*sin(i*.72+j*.36)+rng.uniform(-.039,.041)
-            tone=rng.choice(('yb_hedge','yb_hardy','yb_leaf') if edge else
-                            ('yb_leaf','yb_hardy','yb_olive','yb_hedge'))
-            b.sphere((px,py,h),(.196,.188,.137),tone,6,3)
-            for _ in range((11 if b.lod==0 else 6)+(3 if edge else 0)):
-                a=rng.random()*2*pi
-                colour=rng.choice((tone,'yb_leaf','yb_hedge','yb_olive',
-                                   'yb_leaftip' if edge else 'yb_chartreuse'))
-                r=rng.uniform(.039,.159)
-                dz=rng.uniform(-.006,.124)
-                leaf(px+r*cos(a),py+r*sin(a),h+dz,a,rng.uniform(.03,.128),
-                     rng.uniform(.067,.161),colour)
-            if j==0:
-                for _ in range(13):
-                    theta=-pi*.5+rng.uniform(-.96,.96)
-                    leaf(px+rng.uniform(-.101,.101),py-.098,h-.028,theta,
-                         rng.uniform(-.078,.118),rng.uniform(.081,.182),
-                         rng.choice(('yb_leaf','yb_hardy','yb_hedge','yb_olive')))
-            if edge or rng.random()<.046:
-                continue
-            for k in range(3 if b.lod==0 else 2):
-                angle=rng.uniform(0,2*pi)
-                fx=px+rng.uniform(.019,.142)*cos(angle)
-                fy=py+rng.uniform(.04,.15)*sin(angle)
-                top=h+.219+rng.uniform(-.042,.123)
-                b.rod((px,py,h+.056),(fx,fy,top),.007,'yb_leaf',4)
-                leaf(fx,fy,top-.062,angle+.362,.065,.093,'yb_leaftip')
-                flower(fx,fy,top,rng.uniform(.036,.061))
+    from yibin_parterre import gate as plant_border
+    plant_border(b, x, y, w, d, side)
     if not side:
         # Low adjustable floodlights, visible in the white gate reference.
         for i in range(6):
             px=x+(i-2.5)*w*.124
             py=y+d*.29
-            b.cylinder((px,py,.355),.028,.452,'yb_frame',8)
+            b.cylinder((px,py,.339),.028,.484,'yb_frame',8)
             b.box((px,py,.548),(.326,.143,.143),'yb_frame')
             b.box((px,py+.071,.56),(.287,.018,.083),'yb_warm')
             for s in (-1,1):
@@ -1289,6 +1215,7 @@ def _wicket(b, center, direction, width, d, h, rng):
 
 def _concertina(b, s, length):
     """Scissor links, fixed rim and wheeled drive. Leave one vehicle lane clear."""
+    from yibin_gatework import wheel
     origin = 7.28
     count = 14
     spacing = length/count
@@ -1299,9 +1226,10 @@ def _concertina(b, s, length):
         for k in (-1,1):
             y = .237*k
             b.box((x,y,.764),(.058,.059,1.30),'silver')
-            b.rod((x,y,.113),(x,y+.081*k,.113),.108,'rubber',10)
-            if b.lod < 2:
-                b.rod((x,y+.082*k,.113),(x,y+.090*k,.113),.057,'steel',8)
+            if b.lod >= 2:
+                b.rod((x,y,.113),(x,y+.081*k,.113),.108,'rubber',10)
+            else:
+                wheel(b,x,y,k)
                 b.box((x,y,1.12),(.051,.054,.067),'yb_frame')
             if j < count:
                 nextx = x+s*spacing
@@ -1318,7 +1246,10 @@ def _concertina(b, s, length):
         b.box((xx,.311*k,.843),(.272,.028,1.29),'steel')
         b.box((xx,.331*k,1.043),(.208,.022,.51),'black')
         b.box((xx,.348*k,1.157),(.15,.014,.065),'yb_brass')
-        b.rod((xx,k*.257,.118),(xx,k*.342,.118),.112,'rubber',10)
+        if b.lod >= 2:
+            b.rod((xx,k*.257,.118),(xx,k*.342,.118),.112,'rubber',10)
+        else:
+            wheel(b,xx,k*.257,k,drive=True)
     b.box((xx,0,1.52),(.34,.64,.065),'silver')
     b.cylinder((xx,0,1.588),.073,.107,'yb_marigold',12,.067)
 

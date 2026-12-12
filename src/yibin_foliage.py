@@ -386,6 +386,7 @@ def apply(scene):
     """Keep avenue specimens separate from the surrounding linked tree library."""
     from yibin_grove import apply as groves
     from yibin_lakeside import apply as lakeside
+    from yibin_parterre import apply as parterre
 
     stock = {}
     counts = {}
@@ -424,6 +425,7 @@ def apply(scene):
     planted = groves(scene)
     return {
         "grove": planted,
+        "parterre": parterre(scene),
         "lakeside": lakeside(scene),
         "instances": counts,
         "unique_meshes": len(stock),

@@ -231,6 +231,9 @@ def _stairs(b):
 
 
 def _cone(b,x,y,a):
+    if b.lod < 2:
+        from yibin_gatework import cone
+        return cone(b,x,y,a)
     b.box((x,y,.159),(.406,.407,.052),'rubber',a)
     b.cylinder((x,y,.466),.158,.579,'life_safety',n=14,r2=.029)
     for i in range(2):
@@ -304,11 +307,12 @@ def _badge(b):
         u, v = cos(a), sin(a)
         b.box((cx+r*u,cy+r*v,.207+rng.uniform(-.004,.003)),
               (.17,r*tau/n-.004,.153), 'stone' if i % 7 else 'concrete', a)
-    for i in range(62 if b.lod < 2 else 29):
+    # Film accents use the same linked crowns as the full border.
+    for i in range(29 if b.lod == 2 else 0):
         a = rng.uniform(0,tau)
         x, y = cx+10.05*cos(a), cy+10.05*sin(a)
-        _tuft(b,rng,x,y,.195,rng.uniform(.23,.49),11 if b.lod < 2 else 6)
-        for _ in range(2 if b.lod == 2 else 5):
+        _tuft(b,rng,x,y,.195,rng.uniform(.23,.49),6)
+        for _ in range(2):
             t = a+rng.uniform(-.044,.044)
             q = 9.94+rng.uniform(-.19,.13)
             p, k = cx+q*cos(t), cy+q*sin(t)

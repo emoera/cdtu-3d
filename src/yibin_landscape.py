@@ -253,20 +253,27 @@ def _avenue(b,nursery):
             # between the axial route and the existing serpentine flowerbed.
             x=1.8+side*(12.03+rng.uniform(-.63,.49))
             y=-213.036+j*13.41
-            nursery.plant('topiary',x,y,-.13,rng.uniform(1.,1.42),1.22,variant=j%2)
-            nursery.plant('shrub',x+side*1.31,y-.795,-.132,1.16,variant=1)
-            nursery.plant('shrub',x-side*1.552,y-.447,-.136,1.04)
+            # The first group sits on the paved apron around the seal.
+            # Give the three root fans a shared raised bed. Its soil is
+            # 112 mm above paving, the remaining stations are on lawn.
+            if not j:
+                _bed(b,x-side*.121,y-.397,4.39,2.067,.114)
+            nursery.plant('topiary',x,y,-.13 if j else .100,rng.uniform(1.,1.42),1.22,variant=j%2)
+            nursery.plant('shrub',x+side*1.31,y-.795,-.132 if j else .100,1.16,variant=1)
+            nursery.plant('shrub',x-side*1.552,y-.447,-.136 if j else .100,1.04)
         # Long low terracotta planters and side shrubs seen from the road.
         # Keep the surveyed tree row at y=-223 behind these copings.
         x=1.8+side*20.72
         _bed(b,x,-224.834,12.327,1.39,.547,brick=True)
         nursery.row('hedge',x,-224.846,.542,11.96,.69)
         for j in range(4):
-            nursery.plant('shrub',x+side*(j*2.807-4.124),-224.79,.54,
+            nursery.plant('shrub',x+side*(j*2.807-4.124),-224.79,.534,
                           rng.uniform(.776,1.03),variant=j%2)
+        # Only the first two shrubs fall inside the 17 m paved circle.
+        _bed(b,1.8+side*15.392,-218.834,2.385,2.04,.114)
         for j in range(6):
             x=1.8+side*(14.782+1.22*j)
-            nursery.plant('shrub',x,-218.834+rng.uniform(-.47,.47),-.124,
+            nursery.plant('shrub',x,-218.834+rng.uniform(-.47,.47),.100 if j<2 else -.147,
                           rng.uniform(.77,1.366),variant=j%2)
         for j in range(9):
             y=-137.18+j*8.86
