@@ -83,7 +83,7 @@ def check_stair_cut(plan):
     rows = [(START-.13,HIGH),*(tread(i) for i in range(STEPS)),
             ((MAIN_END+LOWER_START)*.5,LANDING)]
     for t,z in rows:
-        for u in (-28.6,-27.8):
+        for u in (-27.1,-26.6):
             p = local @ Vector((u,-d/2-t,3.))
             assert abs(elevation(mesh,p.x,p.y)-.134-z)<.01, ('site',u,t,z)
     # Vertical holes near either coping would show the original concrete

@@ -44,14 +44,18 @@ def check(plan, lod):
     # probe below each overhang must hit its timber apron before the riser.
     assert (MAIN_STEPS,LOWER_STEPS,STEPS)==(27,4,31)
     assert sorted(SEATS)==[1,5,11,17,23]
-    assert .57 < (right(MAIN_END)-LEFT)/(right(START)-LEFT) < .61
+    for t,width,centre in ((START,20.10,-17.60),(MAIN_END,12.34,-21.48)):
+        assert abs(right(t)-LEFT-width)<.001
+        assert abs((right(t)+LEFT)*.5-centre)<.001
+    assert min(x-width*.5-LEFT for x,width in SEATS.values())>1.4
     assert LOWER_START-MAIN_END > 1.5
     for i in range(STEPS):
         t,z = tread(i)
         # Compare actual slab tops against a full independent interpolation.
         assert abs(z-(1.70-2.69*(i+1)/31)) < 1e-6
         y = -d/2-t
-        for x in (-28.6,-27.8,right(t)-.81):
+        # Use the flat field of the last slab, away from its bevelled joint.
+        for x in (-27.1,-26.6,right(t)-.55):
             hit,n,_ = cast((x,y,4))
             assert abs(hit.z-z)<.01 and n.z>.99, ('route',lod,i,hit)
         if i in SEATS:
@@ -79,8 +83,16 @@ def check(plan, lod):
             for offset in (-.097,.097):
                 cap,_,_ = cast((u+offset,-d/2-t,grade(t)+.214))
                 assert abs(cap.z-grade(t)-.167)<.002, ('coping',lod,u,t,cap)
+    # The upper landing still connects to both the door and the right
+    # terrace. Its inner rail follows the slope of the main flight in plan.
+    for u,t in ((-24.6,3.85),(-6.1,4.45),(-6.1,9.5)):
+        hit,n,_ = cast((u,-d/2-t,4))
+        assert abs(hit.z-HIGH)<.005 and n.z>.99, ('upper landing',lod,u,t,hit)
+    for t in (4.5,6.,8.,9.4):
+        rail,_,mat = cast((right(t)+.641,-d/2-t,4))
+        assert mat=='silver' and rail.z>HIGH+1.08, ('terrace rail',lod,t,rail)
     # The lower paving extends into the recess under the upper terrace.
-    for u in (-9.5,-8.,-6.):
+    for u in (-10.5,-9.5,-8.,-6.):
         for t in (12.21,13.,14.):
             inside = (u,-d/2-t,0.)
             floor,_,_ = cast(inside)

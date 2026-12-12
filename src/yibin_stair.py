@@ -137,7 +137,8 @@ def cladding(f, left, start, end, low, deck, floor):
     _panel(f,cheek,1.197,1.212,-.751,.145,.0018,'room_lobby_reveal',bevel=.0006)
     def gallery(u,v,d):
         return end+u,-.05+v,deck-.728-d
-    _clad(f,gallery,1.92,7.267,0.,'gallery')
+    from yibin_lake_section import GALLERY_END
+    _clad(f,gallery,1.92,GALLERY_END-end,0.,'gallery')
     # The returning flight is narrower than the outer landing. Its underside
     # meets the existing side cheeks at +/-955 mm. Carry the joints around.
     def back(u,v,d):

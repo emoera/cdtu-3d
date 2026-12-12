@@ -129,7 +129,7 @@ def _choose(tree, candidates, samples, assigned, delta):
 
 def apply(scene):
     """Spread related forms apart, favouring open space for one-sided crowns."""
-    stock, bank = defaultdict(set), []
+    stock, bank, end_row = defaultdict(set), [], []
     c, s = cos(radians(69.4)), sin(radians(69.4))
     for tree in scene.objects:
         if tree.type != "MESH":
@@ -141,14 +141,23 @@ def apply(scene):
         if tree.data.get("habit") == kind:
             stock[kind].add(tree.data)
         x, y = tree.location.x - 111.0, tree.location.y - 1.7
-        if -20 < c * x + s * y < 96 and 74 < c * y - s * x < 238:
+        u, v = c * x + s * y, c * y - s * x
+        if -20 < u < 96 and 74 < v < 238:
             bank.append((x, y, kind, tree))
+        elif kind == "topiary" and 42 < u < 75 and 238 <= v < 247:
+            # The bank curves past the white end of the activity centre.
+            # Four clipped crowns beyond the straight section still used
+            # broad transparent sprigs against the facade.
+            end_row.append((x, y, kind, tree))
+    # Maintain assignments on the original bank. On the bend, give the
+    # tallest tree first choice among the crowns its neighbours don't use.
+    bank.sort(key=lambda p: p[:2])
+    bank.extend(sorted(end_row, key=lambda p: (-p[3].scale.z, *p[:2])))
     counts = Counter(item[2] for item in bank)
     extra = [mesh for kind in counts for mesh in _prototypes(kind)]
     for mesh in extra:
         stock[mesh["habit"]].add(mesh)
     # Only the small group by the lake participates in the spacing test.
-    bank.sort(key=lambda p: p[:2])
     sites = np.array([p[:2] for p in bank])
     samples = {m: _crown(m) for kind in counts for m in stock[kind]}
     assigned = defaultdict(list)

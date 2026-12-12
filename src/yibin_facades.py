@@ -730,8 +730,20 @@ def _bridge(b,w,d,h,n):
     b.box((0,0,h),(w,d,.33),'stone')
 
 
+class _GalleryWall(_Wall):
+    """Upper room and curtain wall share the entrance level, not the site datum."""
+    def __init__(self,b,w,r,axis=0.):
+        from yibin_lake_section import SILL
+        super().__init__(b,w,r)
+        self.axis,self.sill = axis,SILL
+
+    def pt(self, u, out, z):
+        return super().pt(u+self.axis, out, z+self.sill)
+
+
 def _activity_aperture(f,w,h):
     """An asymmetric open portal cut through the continuous glass grid, Y03."""
+    from yibin_lake_section import GALLERY_END, DOOR_BAY, upper_door
     cx,cz = -.071*w,.642*h
     radius = min(h*.24,w*.071)
     half = radius*1.344
@@ -776,20 +788,18 @@ def _activity_aperture(f,w,h):
         width = (end-start)/cols
         for j in range(cols):
             x = start+(j+.5)*width
-            grade = rng.choice((1,1,2,2,2,3))
             for i,(low,high) in enumerate(zip(grid_rows,grid_rows[1:])):
-                if thin and s==1 and j in (1,2) and i in (4,5):
+                if thin and s==1 and j in (DOOR_BAY,DOOR_BAY+1) and i in (4,5):
                     if i==4:
                         z = grid_rows[4]
                         height = grid_rows[6]-z
                         f.sheet(x,-.04,z+height*.5,width,height,'glass_room0')
                         f.box(x,.038,z+height,width,.081,.089,'frame')
-                        f.box(x+width*(.4 if j==1 else -.4),.103,z+1.023,.029,.066,.565,'silver')
+                        f.box(x+width*(.4 if j==DOOR_BAY else -.4),.103,z+1.023,.029,.066,.565,'silver')
                     continue
                 vent = thin and i in (1,5) and rng.random() < (.337 if s>0 else .196)
                 swing = rng.uniform(.143,.396) if vent else 0.
-                glass = rooms.glass(grade+(1 if i==7 else rng.choice((-1,0,0,0,1)))) if thin else pane
-                f.sheet(x,-.04,(low+high)*.5,width,high-low,glass,swing)
+                f.sheet(x,-.04,(low+high)*.5,width,high-low,pane,swing)
                 if vent:
                     f.box(x,swing-.001,low,width,.097,.069,'frame')
                     for a in (-1,1):
@@ -807,7 +817,8 @@ def _activity_aperture(f,w,h):
     for z in grid_rows:
         for xa,xb in segments(z,1,-edge,edge):
             if thin and z==grid_rows[5] and xb==edge:
-                for p,q in ((xa,cx+half*stretch+width),(cx+half*stretch+3*width,xb)):
+                p0,p1 = upper_door(w,h)
+                for p,q in ((xa,p0),(p1,xb)):
                     f.box((p+q)*.5,.005,z,q-p,.167,.067,'frame')
             else:
                 f.box((xa+xb)*.5,.005,z,xb-xa,.167,.067,'frame')
@@ -816,8 +827,11 @@ def _activity_aperture(f,w,h):
     low, high, run = cz-.624*radius, h*.672, 1.217*radius
     left = cx-.706*radius
     f.box(left,-.41,low-.17,1.83,4.3,.34,'cdtuf_panel')
-    f.box(left+run+4.351,.91,high-.364,7.351,1.92,.728,'cdtuf_panel')
-    f.box(left+run+7.69,.11,high-.329,1.13,3.46,.661,'cdtuf_panel')
+    start = left+.75+run
+    f.box((start+GALLERY_END)*.5,.91,high-.364,GALLERY_END-start,1.92,.728,'cdtuf_panel')
+    # Join the full two-panel upper exit to the gallery, flush with both decks.
+    jamb,_ = upper_door(w,h)
+    f.box((jamb+GALLERY_END)*.5,-.139,high-.329,GALLERY_END-jamb,.178,.658,'cdtuf_panel')
     steps = max(9,round((high-low)/.17))
     for k in range(steps):
         f.box(left+.75+run*(k+.5)/steps,.91,low+(high-low)*(k+1)/steps-.28,
@@ -825,8 +839,11 @@ def _activity_aperture(f,w,h):
     a,c = left+.75,left+.75+run
     for v in (0.,1.049):
         f.line((a,1.89,low+v),(c,1.89,high+v),.042,'silver')
-        f.line((c,1.89,high+v),(c+7.2,1.89,high+v),.042,'silver')
-    for xa,xb,za,zb in ((left-.904,a,low,low),(a,c,low,high),(c,c+7.3,high,high)):
+        f.line((c,1.89,high+v),(GALLERY_END,1.89,high+v),.042,'silver')
+    f.box(GALLERY_END,.937,high+.512,.028,1.95,1.024,'glass_room0' if thin else 'glass')
+    f.line((GALLERY_END,-.015,high+1.049),(GALLERY_END,1.89,high+1.049),.042,'silver')
+    f.box(GALLERY_END,.001,high+.524,.05,.05,1.064,'silver')
+    for xa,xb,za,zb in ((left-.904,a,low,low),(a,c,low,high),(c,GALLERY_END,high,high)):
         for z1,z2,m in ((-.766,.081,'plaster'),(.084,1.023,'glass_room0' if thin else 'glass')):
             f.b.face([f.pt(xa,1.919,za+z1),f.pt(xb,1.919,zb+z1),
                       f.pt(xb,1.919,zb+z2),f.pt(xa,1.919,za+z2)],m)
@@ -845,66 +862,109 @@ def _activity_roof(f,w,d,h,back):
     pitch = w*.76/24
     left,right = -9*pitch,-pitch
     near,far = back*.364,back*.856
-    for a,c,y0,y1 in ((-w/2,left,0,d),(right,w/2,0,d),
+    for a,c,y0,y1 in ((-w/2-f.axis,left,0,d),(right,w/2-f.axis,0,d),
                       (left,right,0,near),(left,right,far,d)):
         f.box((a+c)*.5,-(y0+y1)*.5,h+.035,c-a,y1-y0,.074,'cdtuf_roof')
     return left,right,near,far
 
 
+def _lake_entrances(f, w, h):
+    """Recessed double doors and the transverse landing on TJAD plan 001."""
+    from yibin_lake_section import SILL, SOFFIT, DOOR_HEIGHT, ENTRIES, RECESS
+    out = -RECESS
+    x0,x1 = ENTRIES
+    # Carry the existing apron back to the new sill, in the existing footprint.
+    # The right exit shares the same protected level path to the stair.
+    west,east = -27.21,3.56
+    f.box((west+east)*.5,(.898-RECESS)/2,-SILL*.5,east-west,.898+RECESS,SILL,'cdtuf_panel')
+    f.box((west+east)*.5,-.625,SOFFIT+.15,east-west,3.312,.30,'plaster')
+    f.box(0,-.932,SOFFIT+.497,w*.968,2.624,.394,'plaster')
+    for x in ENTRIES:
+        _doors(f,x,out,0.,2.14,DOOR_HEIGHT,clear=True)
+        for a in (-1,1):
+            f.box(x+a*1.42,out+.01,DOOR_HEIGHT*.5,.693,.12,DOOR_HEIGHT,'cdtuf_ceiling')
+            f.box(x+a*1.09,out+.093,DOOR_HEIGHT*.5,.081,.058,DOOR_HEIGHT,'frame')
+        transom = SOFFIT-DOOR_HEIGHT
+        f.box(x,out+.012,DOOR_HEIGHT+.18,3.52,.17,.35,'cdtuf_panel')
+        z = DOOR_HEIGHT+(transom+.35)*.5
+        f.sheet(x,out,z,3.52,transom-.35,'glass_room1')
+        f.grid(x,out+.044,z,3.52,transom-.35,3,1,'frame')
+    rng = Random('Y03 entrance')
+    for a,c in ((x0+1.77,x1-1.77),(x1+1.77,w*.465)):
+        count = max(2,round((c-a)/.726))
+        for j in range(count):
+            x = a+(c-a)*(j+.5)/count
+            f.sheet(x,out,SOFFIT*.5,(c-a)/count,SOFFIT,rooms.glass(rng.choice((0,1,1,2))))
+            f.box(x-(c-a)/count*.5,out+.078,SOFFIT*.5,.072,.091,SOFFIT,'frame')
+            if x < -13 or x > 4.:
+                f.box(x,out+.228,SOFFIT*.5,.134,.29,SOFFIT,'white')
+        f.box((a+c)*.5,out+.073,.068,c-a,.132,.136,'frame')
+    # Close the high edge next to the terrace. The high flight has its own rail.
+    a,c = -5.18,east
+    f.box((a+c)*.5,.811,.521,c-a,.018,1.012,'glass_room1')
+    f.box((a+c)*.5,.811,1.055,c-a,.064,.054,'silver')
+    for i in range(9):
+        f.box(a+i*(c-a)/8,.811,.52,.042,.048,1.044,'steel')
+    f.box(east,-.61,.523,.025,2.842,1.023,'glass_room1')
+    f.box(east,-.61,1.055,.064,2.842,.054,'silver')
+    # Opaque end returns and base, below the recessed glazing.
+    for a,c in ((-w/2,west),(w*.465,w/2)):
+        f.box((a+c)*.5,-1.215,(SOFFIT-SILL)*.5,c-a,2.56,SOFFIT+SILL,'cdtuf_panel')
+    f.box(0,out-.18,-SILL*.5,w*.94,.36,SILL,'cdtuf_panel')
+
+
 def _activity(b,w,d,h):
-    # Lake elevation, dark elevated auditorium box and red spiral stair drum.
-    f = _Wall(b,w,d/2)
+    # Keep the existing bank, gate threshold and water level. Y03 024 and 027
+    # put the bottom of the curtain wall ~4.6 m above this door, not above grade.
+    from yibin_lake_section import SILL, GLASS_CENTRE
+    site = _Wall(b,w,d/2)
+    front = _GalleryWall(b,w,d/2)
+    f = _GalleryWall(b,w,d/2,GLASS_CENTRE)
+    roof = h+SILL
     if b.lod<2:
         back = min(d*.28,9.7)
-        b.box((0,back*.5,h*.5),(w,d-back,h),'cdtuf_panel')
-        for sign in (-1,1):
-            f.box(sign*w*.44,-back*.5,h*.5,w*.12,back-.147,h,'cdtuf_panel')
-            rooms.cladding(f,sign*w*.439,.042,h*.654,w*.122,h*.692,sign)
+        b.box((0,back*.5,roof*.5),(w,d-back,roof),'cdtuf_panel')
         well = _activity_roof(f,w,d,h,back)
         rooms.activity_hall(f,w,h,back,well)
-        rng = Random('Y03 entrance')
-        for a,c in ((-w*.483,-21.225),(-14.775,w*.483)):
-            n = max(2,round((c-a)/1.398))
-            for j in range(n):
-                x = a+(c-a)*(j+.5)/n
-                f.sheet(x,1.157,h*.153,(c-a)/n,h*.306,rooms.glass(rng.choice((0,1,1,2))))
-                f.box(x,1.238,h*.184,(c-a)/n,.091,.067,'frame')
-        f.sheet(-18,1.151,.845,6.45,1.69,'glass_room1')
-        f.box(0,1.234,h*.306,w*.969,.311,.198,'room_flash')
     else:
-        b.box((0,1.28,h*.5),(w,d-2.56,h),'cdtuf_panel')
-        b.box((0,0,h+.035),(w,d,.074),'cdtuf_roof')
+        b.box((0,1.28,roof*.5),(w,d-2.56,roof),'cdtuf_panel')
+        b.box((0,0,roof+.035),(w,d,.074),'cdtuf_roof')
         f.box(0,-2.45,h*.629,w*.76,.29,h*.667,'cdtuf_shadow')
-        f.box(0,-.63,h*.153,w*.966,3.94,h*.306,'glass_dark')
-    for x in _centers(w*.96,round(w/.71)):
-        if abs(x+18.)>3.36:
-            f.box(x,1.411,h*.152,.14,.26,h*.305,'white')
-    for s in (-1,1):
-        f.box(s*w*.439,-1.27,h*.654,w*.122,2.61,h*.692,'cdtuf_panel')
-    f.box(0,-1.22,h*.312,w,2.9,.28,'plaster')
-    f.box(0,-1.28,h-.058,w,2.63,.139,'white')
+    _lake_entrances(front,w,h)
+    for sign in (-1,1):
+        width = .12*w-sign*f.axis
+        x = sign*(w-width)/2
+        front.box(x,-1.27,h*.654,width,2.61,h*.692,'cdtuf_panel')
+        if b.lod < 2:
+            front.box(x,-back*.5,h*.655,width,back-.147,h*.69,'cdtuf_panel')
+            rooms.cladding(front,x,.042,h*.654,width,h*.692,sign)
+    front.box(0,-1.22,h*.312,w,2.9,.28,'plaster')
+    front.box(0,-1.28,h-.058,w,2.63,.139,'white')
     _activity_aperture(f,w,h)
-    _water_stairs(f)
-    b.cylinder((-w*.485,-d*.385,h*.62),2.22,h*.62,'cdtuf_louver',n=32)
+    _water_stairs(site)
+    # Y03 plans 002/003 give about 8.7 m outside diameter. Keep most of
+    # the drum recessed, exposing only the curved return seen in 027.
+    drum = -w*.5+3.38
+    b.cylinder((drum,-d*.385,SILL+h*.62),4.29,h*.62,'cdtuf_louver',n=80)
     for i in range(14):
-        b.cylinder((-w*.485,-d*.385,h*(.34+i*.042)),2.27,.068,'cdtuf_bronze',n=32)
+        b.cylinder((drum,-d*.385,SILL+h*(.34+i*.042)),4.35,.068,'cdtuf_bronze',n=80)
     for k,g in enumerate(_sides(b,w,d)[1:]):
         g.box(0,.059,h*.423,g.length*.71,.18,h*.61,'glass_dark')
         g.grid(0,.174,h*.423,g.length*.71,h*.61,max(3,round(g.length*.51)),4,'steel')
         for u in _centers(g.length*.71,max(2,round(g.length*.46))):
             g.box(u,.26,h*.423,.13,.51,h*.61,'cdtuf_sunshade')
-    b.box((0,1,h+1.194),(w*.716,d*.612,2.378),'cdtuf_gasket')
-    b.box((0,1,h+2.433),(w*.717,d*.613,.105),'frame')
+    b.box((0,1,roof+1.194),(w*.716,d*.612,2.378),'cdtuf_gasket')
+    b.box((0,1,roof+2.433),(w*.717,d*.613,.105),'frame')
     # Y03 fig. 005 marks H=20.20 m on the high auditorium roof only.
     # Do not scale the lobby, gallery steps or the low roof up to this datum.
     crown = 20.2
-    bottom = h+2.433+.105/2
+    bottom = roof+2.433+.105/2
     b.box((w*.154,1,(crown-.112+bottom)/2),(w*.408,d*.609,crown-.112-bottom),'cdtuf_gasket')
     b.box((w*.154,1,crown-.056),(w*.411,d*.613,.112),'frame')
     if b.lod<2:
         for x in _centers(w*.716,round(w*1.673)):
-            size = crown-h-.112 if x>-w*.049 else 2.372
-            b.box((x,1-d*.306,h+size*.5),(.059,.138,size),'frame')
+            size = crown-roof-.112 if x>-w*.049 else 2.372
+            b.box((x,1-d*.306,roof+size*.5),(.059,.138,size),'frame')
         # Keep the two southern intakes on the slab beside the open terrace.
         for x in (well[0]-4.55,well[0]-1.30,w*.229,.304*w):
             f.box(x,-4.56,h+.693,1.426,1.16,1.283,'room_flash')
@@ -1402,7 +1462,6 @@ def _water_stairs(f):
     """
     import yibin_waterfront
     yibin_waterfront.build(f)
-    _doors(f,-18.,1.536,yibin_waterfront.HIGH,6.45,2.764,clear=True)
 
 
 def _residence_roof(b,w,d,h,seed):

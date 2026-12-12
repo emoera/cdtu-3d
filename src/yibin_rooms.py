@@ -928,21 +928,24 @@ def _door_trim(f,x,y,z):
 
 def _media_wall(f,c,y,z,bw,depth):
     """Close classroom fittings, all in the local whiteboard plane."""
+    from yibin_classroom import SPEAKER_OFFSET
     # Two recessed speaker grilles with a rim, a faint driver behind the
-    # perforations and the short cable returning to a painted wireway.
+    # perforations and the short cable returning to a painted wireway. The
+    # shallow enclosures leave the adjacent clock visible from the side.
     for s in (-1,1):
-        u = c+s*depth*.385
-        f.box(u,y+.279,z+2.741,.215,.009,.256,'room_marker')
+        u = c+s*bw*SPEAKER_OFFSET
+        f.box(u,y+.1365,z+2.741,.261,.125,.317,'room_ceiling')
+        f.sheet(u,y+.1995,z+2.741,.209,.252,'room_shade0')
+        f.box(u,y+.2045,z+2.741,.215,.009,.256,'room_marker')
         for h,r in ((2.706,.075),(2.817,.028)):
-            f.line((u,y+.283,z+h),(u,y+.286,z+h),r,'room_graphite',20)
-            f.line((u,y+.285,z+h),(u,y+.287,z+h),r*.57,'room_marker',16)
+            f.line((u,y+.209,z+h),(u,y+.212,z+h),r,'room_graphite',20)
+            f.line((u,y+.211,z+h),(u,y+.213,z+h),r*.57,'room_marker',16)
         for j in range(25):
-            f.sheet(u,y+.289,z+2.741+(j-12)*.0097,.207,.0046,'room_shade0')
+            f.sheet(u,y+.215,z+2.741+(j-12)*.0097,.207,.0046,'room_shade0')
         for sign in (-1,1):
-            f.box(u+sign*.108,y+.283,z+2.741,.009,.017,.26,'room_ceiling')
-        f.box(u,y+.288,z+2.623,.032,.009,.012,'room_rail')
-        f.box(u,y+.082,z+2.953,.021,.027,.161,'room_ceiling')
-        f.box(u,y+.124,z+3.014,.079,.099,.081,'room_chalk_rim')
+            f.box(u+sign*.108,y+.209,z+2.741,.009,.017,.26,'room_ceiling')
+        f.box(u,y+.214,z+2.623,.032,.009,.012,'room_rail')
+        f.box(u,y+.13,z+3.014,.079,.112,.081,'room_chalk_rim')
         # Slide rail end stops, return channels, nylon bearings and fasteners.
         u = c+s*bw*.5
         for h in (1.103,2.348):
@@ -1043,10 +1046,11 @@ def _classroom(f,x,w,start,depth,floor,rng,detailed=False):
             f.box(center+s*.039,front+.225,floor+1.381,.016,.052,.193,'steel')
     if not f.lod:
         # Small wall-mounted speakers flank the board in the school photos.
-        for s in (-1,1):
-            u = center+s*depth*.385
-            f.box(u,front+.171,floor+2.741,.261,.201,.317,'room_ceiling')
-            f.sheet(u,front+.274,floor+2.741,.209,.252,'room_shade0')
+        if not detailed:
+            for s in (-1,1):
+                u = center+s*depth*.385
+                f.box(u,front+.171,floor+2.741,.261,.201,.317,'room_ceiling')
+                f.sheet(u,front+.274,floor+2.741,.209,.252,'room_shade0')
         f.box(center,front+.107,floor+2.793,.034,.068,.458,'silver')
         f.box(center,front+.107,floor+3.017,bw+.352,.068,.047,'silver')
     f.box(center,front+.31,floor+2.591,.087,.483,.091,'silver')
@@ -1702,6 +1706,7 @@ def _external_soffit(f,w,h,left,low,deck):
     The aperture photographs (Y03/Y04) show a planar inclined soffit and
     glazed guards. Keep the existing treads exposed only on their upper side.
     """
+    from yibin_lake_section import GALLERY_END, upper_door
     radius = min(h*.24,w*.071)
     start = left+.75
     end = start+1.217*radius
@@ -1721,13 +1726,13 @@ def _external_soffit(f,w,h,left,low,deck):
     _stair_skin(f,west,start,low,low,-2.56,-.347,-.765,-.333,backing)
     _stair_skin(f,west,west+.133,low,low,-2.56,1.91,-.76,.143,'room_panel0')
     _stair_skin(f,start,start+.166,low,low,-2.56,-.055,-.753,.149,'room_panel0')
-    _stair_skin(f,end,end+7.262,deck,deck,-.103,-.04,-.763,.131,'room_panel0')
+    _stair_skin(f,end,GALLERY_END,deck,deck,-.103,-.04,-.763,.131,'room_panel0')
     # Both branches of the returning handrail turn around the staggered
     # bottom landing. Keep the path onto the top and bottom treads clear.
     nodes = [(left-.894,-2.407,low),(left-.894,1.89,low)]
     _landing_rail(f,*nodes[0],*nodes[1],terminal=True)
     path = [(left+.894,-2.407,low),(left+.894,-.153,low),
-            (end,-.153,deck),(end+4.93,-.153,deck)]
+            (end,-.153,deck),(upper_door(w,h)[0]-.12,-.153,deck)]
     for a,b in zip(path,path[1:]):
         _landing_rail(f,*a,*b,terminal=b==path[-1])
 
@@ -1810,7 +1815,7 @@ def activity_hall(f,w,h,back,well):
     # Full-height glazing can see these planes and the upper balcony recess.
     f.box(0,-back+.129,h*.5,width,.277,h,'room_paint')
     for sign in (-1,1):
-        f.box(sign*(width*.5+.21),-back*.5,h*.5,.514,back,h,'cdtuf_panel')
+        f.box(sign*(width*.5+.21),-back*.5,(h+floor)*.5,.514,back,h-floor,'cdtuf_panel')
     import yibin_lobby
     yibin_lobby.stonework(f,width,back,floor)
     # Two voids interrupt the deck. One is over the lobby stair, the
@@ -1916,7 +1921,9 @@ def activity_hall(f,w,h,back,well):
             if i==2 and j not in (3,5):
                 f.box(x,-1.577,low+.566,.047,.067,1.082,'steel')
         if i==2:
-            for a,c in ((-edge,fore[0]),(fore[1],.041*w),(.094*w,edge)):
+            from yibin_lake_section import upper_door
+            jamb,right = upper_door(w,h)
+            for a,c in ((-edge,fore[0]),(fore[1],jamb-.14),(right+.14,edge)):
                 f.box((a+c)*.5,-1.58,low+1.091,c-a,.064,.053,'silver')
                 f.box((a+c)*.5,-1.58,low+.129,c-a,.08,.133,'room_guide')
     # Interior link stair and ribbed timber side wall, visible through the left bay.
@@ -1932,7 +1939,9 @@ def activity_hall(f,w,h,back,well):
     landing = -width*.417+31*.282+.1535
     f.box((landing+stair[1])*.5,-back*.41,deck-.081,stair[1]-landing,2.43,.236,'room_timber')
     yibin_terrace.furnish(f,w,back,deck,fore,stair,posts)
+    # The lower lounge stops inside the recessed glazing, not on the apron.
+    from yibin_lake_section import RECESS
     for x in (-.191*w,.116*w,.285*w):
-        f.box(x,-2.68,.571,3.61,1.17,1.023,'room_pinboard')
-        f.box(x,-2.68,1.12,3.829,1.24,.086,'room_timber')
-    f.box(0,-(back-1.44)*.5,.03,width,back+2.879,.061,'room_tile')
+        f.box(x,-RECESS-1.24,.512,3.61,1.17,1.023,'room_pinboard')
+        f.box(x,-RECESS-1.24,1.061,3.829,1.24,.086,'room_timber')
+    f.box(0,-(back+RECESS)*.5,-.03,width,back-RECESS,.06,'room_tile')

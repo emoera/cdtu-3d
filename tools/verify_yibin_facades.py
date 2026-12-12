@@ -27,7 +27,7 @@ def check_rooms(mesh, details, bvh):
     panes. These probes also catch accidental removal of the interior geometry.
     """
     material = [m.name for m in mesh.materials]
-    glazed = {i for i, name in enumerate(material) if name.startswith('glass_room')}
+    glazed = {i for i, name in enumerate(material) if name.startswith('glass_room') or name=='room_lobby_pane'}
     assert len(glazed) >= 3, (details['name'], 'glazing variation')
     assert 'room_timber' in material and 'room_chair' in material, details['name']
     if details['kind'] in ('tongbo', 'pengbo', 'waterside'):
@@ -55,11 +55,13 @@ def check_rooms(mesh, details, bvh):
 def check_terrace(mesh, details, bvh):
     """Test the eight clear bays in the Y03 site plan and their supports."""
     w, d, h = details['size']
+    from yibin_lake_section import SILL, GLASS_CENTRE
+    h += SILL
     pitch = w * .76 / 24
     base = h - .704
     up = (0., 0., 1.)
     for j in range(9):
-        x = (j - 9) * pitch
+        x = GLASS_CENTRE + (j - 9) * pitch
         for depth in (3.92, 4.50, 5.10, 5.76, 6.17, 6.93, 7.44, 7.97):
             y = depth - d / 2
             p = bvh.ray_cast((x, y, h - 1.4), up)[0]
@@ -72,13 +74,45 @@ def check_terrace(mesh, details, bvh):
     # below the soffit. A roof gap must never leave their heads in the sky.
     for j in (-9, -6, -3, -5, -1):
         square = j in (-5, -1)
-        x = j * pitch
+        x = GLASS_CENTRE + j * pitch
         y = (.622 if square else .708) * 9.7 - d / 2
         start = (x + .4, y, base - .014)
         p, _, ix, _ = bvh.ray_cast(start, (-1., 0., 0.), .4)
         assert p and abs(p.x - x - (.1465 if square else .241)) < .002, (j, p)
         mat = mesh.materials[mesh.polygons[ix].material_index].name
         assert mat == ('cdtuf_panel' if square else 'room_column'), (j, mat)
+
+
+def check_lake_entry(mesh, details, bvh):
+    """Check actual surfaces from the porch, not the nominal size in the list."""
+    import yibin_lake_section as section
+    _,d,h = details['size']
+    def ray(x, t, z, direction, reach):
+        p, _, ix, _ = bvh.ray_cast((x, -d/2-t, z), direction, reach)
+        assert p is not None, ('missing lake surface', x, t, z)
+        return p, mesh.materials[mesh.polygons[ix].material_index].name
+
+    # Four points per exit, clear of the centre stile and grab handles.
+    for centre in section.ENTRIES:
+        for dx in (-.79,-.45,.45,.79):
+            x = centre+dx
+            for z in (2.31,5.02):
+                p,m = ray(x,-1.,z,(0.,1.,0.),1.6)
+                assert abs(p.y+d/2-2.08)<.032 and 'glass' in m, (x,p,m)
+            p,_ = ray(x,-1.,2.31,(0.,0.,1.),4.)
+            assert abs(p.z-5.58)<.01, ('porch soffit',p)
+    # Both door thresholds are reached on the same plane, including the bridge
+    # between the exits and the existing stair apron.
+    for j in range(128):
+        x = -26.6 + j*29./127
+        p,_ = ray(x,-.68,2.71,(0.,0.,-1.),1.15)
+        assert abs(p.z-1.70)<.004, ('threshold step',p)
+    for j in range(43):
+        x = -.92 + j*.295
+        p,m = ray(x,1.033,13.3,(0.,0.,-1.),2.)
+        assert abs(p.z-(section.SILL+h*.672))<.01, ('upper platform',p,m)
+    beyond = bvh.ray_cast((12.1,-d/2-1.033,13.3),(0.,0.,-1.),2.)[0]
+    assert beyond is None, ('upper platform overshoot',beyond)
 
 
 def check_geometry(obj, details, lod):
@@ -111,12 +145,13 @@ def check_geometry(obj, details, lod):
                 h = elevation(x, y)
                 assert 0 < h < .17, (details, 'obstructed courtyard', x, y, h)
     if details['kind'] == 'activity':
+        check_lake_entry(mesh, details, bvh)
         if inspect:
             check_terrace(mesh, details, bvh)
         # Sample a clear route, off the seats and the railing uprights.
         from yibin_waterfront import STEPS, RISE, tread
         ys = [-24] + [-21 - tread(i)[0] for i in range(STEPS)] + [-42]
-        heights = [elevation(-27.8, y) for y in ys]
+        heights = [elevation(-26.6, y) for y in ys]
         assert abs(heights[0] - 1.70) < .02, heights
         assert abs(heights[-1] + .99) < .02, heights
         for upper, lower in zip(heights[:STEPS], heights[1:STEPS+1]):

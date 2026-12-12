@@ -1,15 +1,16 @@
 """Activity-centre lake stair, in local façade coordinates (metres).
 
-See docs/yibin/lake-profile.md for TJAD's 001 plan and 024/026/028
+See docs/yibin/lake-profile.md for TJAD's 001 plan and 024/026/027/028
 photographs. Fit both flights to the existing quay and sill elevations.
 """
 from itertools import pairwise
 from math import cos, pi, sin
 
 import yibin_quay_plants
+from yibin_lake_section import SILL
 from yibin_lobby import _plate
 
-HIGH, LOW, BOTTOM = 1.70, -.99, -2.15
+HIGH, LOW, BOTTOM = SILL, -.99, -2.15
 START, END = 4., 18.58
 MAIN_STEPS, LOWER_STEPS = 27, 4
 STEPS = MAIN_STEPS+LOWER_STEPS
@@ -18,14 +19,16 @@ RUN, LOWER_RUN = .40, .52
 MAIN_END = START+MAIN_STEPS*RUN
 LOWER_START = END-LOWER_STEPS*LOWER_RUN
 LANDING = HIGH-MAIN_STEPS*RISE
-# Keep the original upper width and both outer edges of the excavation.
-# The lower flight has about 59% of the main stair's clear starting width.
+# Clear widths at the head and foot of the main flight from Y03 001/026/027.
+# The planters take up the space to the fixed curb. Below them, the landing
+# and short lower flight extend across their full footprint.
 CURB, CURB_WIDTH = -30.82, .276
-LEFT, TOP_RIGHT, TOE_RIGHT = -29.27, -5.69, -15.31
+LEFT, TOP_RIGHT, TOE_RIGHT = -27.65, -7.55, -15.31
 LAMPS = (-30.4, TOE_RIGHT+1.55)
 SEAT_HEIGHT = .117
 # First supporting tread (zero-based), visible left and right edges as
-# fractions of that row's width. The second seat clears the left aisle.
+# fractions of that row's width in 026. Keep the second seat slightly
+# inboard to allow 1.43 m between the timber and the planter edge.
 _SEAT_EDGES = {1:(.373,.685), 5:(.078,.276), 11:(.509,.694),
                17:(.322,.627), 23:(.180,.716)}
 BAG_SEAT = 5
@@ -192,7 +195,8 @@ def _side_bay(f):
     existing cut, with a closed backing and two load-bearing side walls.
     """
     turn, back, lip = 9.55,12.12,14.36
-    left,outer = right(turn)+.51,-5.11
+    cheek,inset = .51,.131
+    left,outer = right(turn)+cheek,-5.11
     # Extend the low walking surface under the projecting slab. Leave a
     # narrow sloping cheek immediately beyond the stair's own parapet.
     _strip(f,(12.,right(12.),outer,BOTTOM,LOW+.002),
@@ -202,7 +206,7 @@ def _side_bay(f):
     # The high side wall follows the diagonal until it can return to the
     # rear of the bay. Close the triangular corner behind the sloped cheek.
     def rear(t):
-        return t,right(t)+.49,outer,BOTTOM,HIGH
+        return t,right(t)+cheek,outer,BOTTOM,HIGH
     _strip(f,rear(START),rear(turn),'stone')
     _strip(f,(turn,left,outer,BOTTOM,HIGH),(back,left,outer,BOTTOM,HIGH),'stone')
     _strip(f,(turn,right(turn)+.46,left,BOTTOM,grade(turn)-.005),
@@ -213,10 +217,10 @@ def _side_bay(f):
     f.box(mid,back+.015,(HIGH+LOW-.38)*.5,width-.28,.034,HIGH-LOW-.38,'quay_reveal')
     for u in (left+.12,outer-.12):
         f.box(u,centre-.126,(HIGH+LOW-.38)*.5,.24,depth-.246,HIGH-LOW-.38,'stone')
-    # The top rim follows the projecting terrace in 028. The first post
-    # also closes the short side against the existing upper landing.
-    corners = [(outer-.154,4.42),(left+.131,turn),(left+.131,lip-.127),
-               (outer-.142,lip-.127),(outer-.154,4.42)]
+    # Follow the same diagonal as the stone below. Leave the short side
+    # open onto the upper landing, now wide enough to enter the terrace.
+    corners = [(TOP_RIGHT+cheek+inset,START),(left+inset,turn),(left+inset,lip-.127),
+               (outer-.142,lip-.127),(outer-.154,START)]
     for (x,y),(u,v) in pairwise(corners):
         n = max(1,round(((u-x)**2+(v-y)**2)**.5/1.28))
         def pt(j,h):
@@ -230,6 +234,8 @@ def _side_bay(f):
                           (j+.968,1.02),(j+.032,1.02))],'glass_room0')
             else:
                 f.line(pt(j,.44),pt(j+1,.44),.015,'steel',6)
+    x,t = corners[-1]
+    f.line((x,t,HIGH-.009),(x,t,HIGH+1.082),.024,'silver',8)
 
 
 def _apron(f):

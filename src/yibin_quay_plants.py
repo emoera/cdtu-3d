@@ -136,17 +136,19 @@ def _web_crown(f, rng, root, height, spread, bounds):
 
 
 def bed(f, x, t, top, width, depth, index):
-    """Stagger crowns in two ranks. Leave a fringe over the stair edge."""
+    """Keep the spacing across the bed close to the spacing down the stair."""
     seed = Random(8219+index*107)
+    nx = max(1,round(width/.58))
     ny = max(1,round(depth/(.58 if f.lod==2 else .49)))
     vigour = seed.uniform(.87,1.08)
-    row_pitch = depth/ny
+    col_pitch,row_pitch = width/nx,depth/ny
     shoot = _web_crown if f.lod==2 else _crown
     bounds = x-width/2,x+width/2,t-depth/2,t+depth/2
     for j in range(ny):
-        for side in (-1,1):
-            dx = side*width*seed.uniform(.169,.248)
-            dy = row_pitch*(j+.5-ny*.5+side*.044+seed.uniform(-.056,.056))
+        for i in range(nx):
+            stagger = .092 if i%2 else -.092
+            dx = col_pitch*(i+.5-nx*.5+seed.uniform(-.09,.09))
+            dy = row_pitch*(j+.5-ny*.5+stagger+seed.uniform(-.056,.056))
             p = (x+dx, t+dy, top-.018)
             h = vigour*seed.uniform(.572,.76)
             spread = seed.uniform(.31,.432)

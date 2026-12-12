@@ -3,6 +3,10 @@ from math import cos, sin, tau
 from pathlib import Path
 
 
+# Approximate offsets in board widths on the same teaching wall in Y23.
+SPEAKER_OFFSET=.695
+
+
 def _print(f,u,v,z,w,h,stem,curl=0.):
     """UVs follow the ink across the paper, including its turned lower corner."""
     kit=f.b
@@ -93,30 +97,61 @@ def _segment(f, states):
     return name
 
 
+def _clock_frame(f,u,back,z):
+    """Mitred aluminium extrusion. Pairs are (inset, depth) in mm."""
+    f.b.define('room_clock_alloy','#3a393b',.31,.82)
+    # Rear flange, side groove, screw channel, lens rebate and board seat.
+    profile=((1.5,0),(0,2),(0,48),(1.2,49),(1.2,51),(0,52),(0,67),
+             (1.5,69),(5.5,69),(6.5,67.5),(14,67.5),(15,69),(19,69),
+             (21,67),(21,65.5),(16,65.5),(16,61.5),(20,61.5),(20,59.5),
+             (12,59.5),(12,53.5),(20,53.5),(20,50.5),(4,50.5),
+             (4,3),(10,3),(10,0))
+    verts=[f.pt(u+sx*(.258-.001*i),back+.001*d,z+sz*(.0965-.001*i))
+           for i,d in profile for sx,sz in ((-1,-1),(1,-1),(1,1),(-1,1))]
+    faces=[]
+    for j in range(0,len(verts),4):
+        for k in range(4):
+            a,b=j+k,j+(k+1)%4
+            faces.append((a,b,(b+4)%len(verts),(a+4)%len(verts)))
+    f.b.mesh(verts,faces,'room_clock_alloy')
+    for dx in (-.248,.248):
+        for dz in (-.0865,.0865):
+            f.line((u+dx,back+.0675,z+dz),(u+dx,back+.0689,z+dz),.003,'room_steel',12)
+
+
 def _display(f,u,v,z):
-    # Physical segments emit according to the same time as the solar rig.
+    """Y23 location and red readout. Y46 is a later construction reference."""
     from yibin_hours import HOURS,digits
+    back=v+.1195
+    _clock_frame(f,u,back,z)
+    f.box(u,back+.004,z,.502,.002,.179,'room_steel')
+    for dx in (-.188,.188):
+        f.box(u+dx,v+.09825,z,.041,.0485,.133,'room_steel')
+    f.box(u,v+.135,z+.152,.021,.032,.111,'room_shade0')
+    f.box(u,v+.108,z+.229,.044,.068,.043,'room_latch')
+    f.box(u,v+.153,z+.125,.026,.007,.013,'room_steel')
+
+    # The 4 mm plate seats under the lip. Both surfaces filter the light.
+    lens=f.b.define('room_clock_lens','#e9cba6',.053)
+    if getattr(lens,'node_tree',None):
+        p=next(n for n in lens.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+        p.inputs['IOR'].default_value=1.49
+        p.inputs['Transmission Weight'].default_value=1.
+        lens.use_raytrace_refraction=True
+    f.box(u,back+.0635,z,.483,.004,.16,'room_clock_lens')
+    f.b.define('room_clock_mask','#161518',.47)
+    f.box(u,back+.0555,z,.485,.004,.162,'room_clock_mask')
+    emit=back+.05775
     face=_segment(f,[True]*len(HOURS))
-    f.box(u,v+.134,z,.655,.069,.193,'room_rail')
-    f.box(u,v+.169,z,.628,.009,.163,'room_gasket')
-    f.b.define('room_clock_lens','#29282b',.235)
-    f.box(u,v+.175,z,.615,.004,.15,'room_clock_lens')
-    f.box(u,v+.099,z+.147,.021,.032,.18,'room_shade0')
-    f.box(u,v+.108,z+.229,.044,.047,.043,'room_latch')
-    f.box(u,v+.117,z+.125,.026,.007,.013,'room_steel')
-    for dx in (-.231,.231):
-        f.box(u+dx,v+.103,z,.041,.083,.133,'room_steel')
-    for dx in (-.318,.318):
-        for dz in (-.086,.086):
-            f.line((u+dx,v+.168,z+dz),(u+dx,v+.171,z+dz),.0035,'room_latch',8)
     glyphs=('abcdef','bc','abdeg','abcdg','bcfg','acdfg','acdefg','abc','abcdefg','abcdfg')
     for k in (-1,1):
-        f.sheet(u,v+.179,z+.024*k,.008,.011,face)
-    for j,dx in enumerate((-2,-1,1,2)):
+        f.b.face([f.pt(u+.005*cos(tau*i/12),emit,z+.024*k+.005*sin(tau*i/12))
+                  for i in range(12)],face)
+    for j,dx in enumerate((-.166,-.065,.065,.166)):
         strokes=[glyphs[int(digits(h)[j])] for h in HOURS]
         for bar in 'abcdefg':
             mat=_segment(f,[bar in chars for chars in strokes])
-            _digit(f,u+dx*.106,v+.178,z,bar,mat)
+            _digit(f,u+dx,emit,z,bar,mat)
 
 
 def _unit(f,u,v,z):
@@ -160,7 +195,8 @@ def _unit(f,u,v,z):
 
 
 def front(f,c,y,z,depth,bw):
-    _display(f,c-1.792,y,z+2.785)
+    clock=c-.585*bw
+    _display(f,clock,y,z+2.785)
     _unit(f,c-depth*.5+.463,y+.412,z)
     # Spare magnetic buttons left on the two stationary whiteboard leaves.
     for dx,h,color in ((-.5*bw+.083,2.233,'room_ink'),(-.5*bw+.131,2.224,'room_red'),
@@ -175,13 +211,18 @@ def front(f,c,y,z,depth,bw):
         for dz in (-.082,.082):
             f.line((c+dx,y+.251,z+1.381+dz),(c+dx,y+.253,z+1.381+dz),
                    .004,'room_latch',10)
-    # Fixings and a service box on the side of the whiteboard.
+    # Branch the overhead raceway at the clock and both speaker boxes.
     for s in (1,-1):
-        u=c+s*depth*.385
-        f.box(u,y+.128,z+2.964,.053,.063,.152,'room_latch')
+        u=c+s*bw*SPEAKER_OFFSET
+        end=c+s*(.5*bw+.176)
+        box=u-s*.0395
+        runs=((end,box),) if s>0 else ((box,clock-.022),(clock+.022,end))
+        for a,b in runs:
+            f.box((a+b)/2,y+.087,z+3.017,b-a,.026,.026,'room_ceiling')
+        f.box(u,y+.16,z+2.94975,.032,.051,.0475,'room_latch')
         f.line((u-.115,y+.18,z+2.914),(u+.114,y+.18,z+2.914),.012,'room_chair',8)
         for j in (-1,1):
-            f.line((u+.098*j,y+.18,z+2.914),(u+.098*j,y+.18,z+2.834),
+            f.line((u+.098*j,y+.18,z+2.914),(u+.098*j,y+.18,z+2.8995),
                    .009,'room_chair',6)
 
 

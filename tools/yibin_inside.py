@@ -135,12 +135,13 @@ def check_interior(obj, item, lod, level):
         # Under the external flight the soffit should rise continuously,
         # with inboard guard glass visible from the lobby above the treads.
         radius = min(h*.24,w*.071)
+        from yibin_lake_section import SILL
         bottom = .642*h-.624*radius
         start = -.071*w-.706*radius+.75
         for j in range(11):
             t = (j+.37)/11
             x = start+1.217*radius*t
-            z = bottom+(.672*h-bottom)*t
+            z = SILL+bottom+(.672*h-bottom)*t
             p, mat = probe((x,-d/2-.93,z-1.26),(0.,0.,1.))
             assert abs(p.z-(z-.765))<.012, ('soffit',p,mat)
             p, mat = probe((x,-d/2+1.1,z+.63),(0.,-1.,0.))
@@ -305,7 +306,8 @@ def camera_pose(item, window):
             target = (0.12, -d/2+3.49, level+1.40)
         lens = 24
     else:
-        level = h*.31+.0015
+        from yibin_lake_section import SILL
+        level = SILL+h*.31+.0015
         if window:
             eye = (1.92, -d/2+6.22, level+1.60)
             target = (-3.94, -d/2+.21, level+2.03)

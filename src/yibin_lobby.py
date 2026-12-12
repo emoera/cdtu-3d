@@ -328,11 +328,13 @@ def _grit(f,rng,x,y,z):
 
 def stonework(f,width,back,floor):
     """Real seams between large polished slabs, including the window bench."""
-    _glazing(f.b,'room_lobby_pane',floor)
+    # Object-space weathering sees the assembled coordinates including the sill.
+    level=f.pt(0.,0.,floor)[2]
+    _glazing(f.b,'room_lobby_pane',level)
     for i in range(3):
-        _glazing(f.b,'room_lobby_door'+str(i),floor,i)
-    _column_paint(f.b, floor)
-    _brushed(f.b,'room_skirt','#a6a6a4',.277,.81,floor)
+        _glazing(f.b,'room_lobby_door'+str(i),level,i)
+    _column_paint(f.b, level)
+    _brushed(f.b,'room_skirt','#a6a6a4',.277,.81,level)
     _brushed(f.b,'room_lobby_alloy','#a7abae',.221,.874)
     spot=f.b.define('room_spot','#f9eee0',.32)
     if getattr(spot,'node_tree',None):
