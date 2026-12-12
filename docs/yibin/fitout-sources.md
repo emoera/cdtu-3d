@@ -127,3 +127,7 @@ blender -b --factory-startup --python-exit-code 1 -P tools/yibin_inside.py -- bu
 ```
 
 ![从取餐口与就餐区检查首层样段，仅表示布置假设](realism/dining19.jpg)
+
+## 新增的实验室改建图纸
+
+[实验楼装饰平面图与清单复核](training.md)记录了 2025 年的六张图、一层环氧地坪做法、窗帘安装注记和三个不同口径的面积。
