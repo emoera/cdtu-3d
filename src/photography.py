@@ -130,7 +130,7 @@ def pane_mask(layer):
     return name
 
 
-def sheltered_surfaces(sc):
+def sheltered_surfaces(sc, *, atrium=False):
     """Keep outdoor aerosol off short indoor rays without flattening the view.
 
     The Cycles Mist pass also contains the effects of stochastic transparency.
@@ -140,12 +140,22 @@ def sheltered_surfaces(sc):
     """
     layer=sc.view_layers[0]
     name='YB shelter'
+    if atrium and not layer.aovs.get(name):
+        # At the library entrance the rear curtain wall is 35–37 m away.
+        # Outdoor mist should start beyond the enclosed air, even for the
+        # door frames and ceiling trims shared with exterior buildings.
+        # Only the world datablock is local. Its packed HDRIs stay shared.
+        sc.world=sc.world.copy()
+        sc.world.mist_settings.start=40.
+
     if not layer.aovs.get(name):
         mask=layer.aovs.add()
         mask.name=name
         mask.type='VALUE'
+    # Transoms, tabletops and monitor casings are shared with other wings.
+    interior_trim = ('yb_frame','yb_fins','yb_stacks','yb_rubber','yb_screen','silver')
     for m in bpy.data.materials:
-        if not m.name.startswith(('room_', 'lib_')) or m.name.startswith('room_lobby_pane'):
+        if not m.name.startswith(('room_', 'lib_', *interior_trim)) or m.name.startswith('room_lobby_pane'):
             continue
         nt=m.node_tree
         if not nt or any(n.bl_idname=='ShaderNodeOutputAOV' and n.aov_name==name for n in nt.nodes):
@@ -156,7 +166,10 @@ def sheltered_surfaces(sc):
         falloff.location=(128,-1010)
         falloff.label='室内近距空气'
         falloff.clamp=True
-        for socket,val in zip(list(falloff.inputs)[1:5],(18.,38.,1.,0.)):
+        # The far panes in the double-height lobby occupy the same samples
+        # as dark mullions. Keep this response independent of scene order.
+        within = (39.,54.) if m.name.startswith(('lib_', 'room_lobby_door_library', *interior_trim)) else (18.,38.)
+        for socket,val in zip(list(falloff.inputs)[1:5],(*within,1.,0.)):
             socket.default_value=val
         nt.links.new(distance.outputs['View Distance'],falloff.inputs[0])
         write=nt.nodes.new('ShaderNodeOutputAOV')
@@ -170,7 +183,7 @@ def sheltered_surfaces(sc):
     mix=next(n for n in tree.nodes if n.label=='远处空气散射')
     fac=next(s for s in mix.inputs if s.identifier=='Factor_Float')
     density=fac.links[0].from_node
-    if density.inputs[0].links[0].from_node.label=='室内外空气':return
+    if density.inputs[0].links[0].from_node.label in ('室内外空气','中庭边缘空气散射'):return
     strength=density.inputs[0]
     invert=tree.nodes.new('ShaderNodeMath')
     invert.label='非室内表面'
@@ -185,7 +198,20 @@ def sheltered_surfaces(sc):
     gate.operation='MULTIPLY'
     tree.links.new(strength.links[0].from_socket,gate.inputs[0])
     tree.links.new(invert.outputs[0],gate.inputs[1])
-    tree.links.new(gate.outputs[0],strength)
+    factor=gate.outputs[0]
+    if atrium:
+        # The short depth of field puts opaque frame edges and distant rays
+        # in the same pixel. Filter their air contribution in screen space,
+        # using radiance as a guide. Never blur the colour or the reflection.
+        air=tree.nodes.new('CompositorNodeBilateralblur')
+        air.label='中庭边缘空气散射'
+        air.location=(-220,-1104)
+        air.inputs['Size'].default_value=4
+        air.inputs['Threshold'].default_value=.015
+        tree.links.new(factor,air.inputs['Image'])
+        tree.links.new(src.outputs['Image'],air.inputs['Determinator'])
+        factor=air.outputs[0]
+    tree.links.new(factor,strength)
 
 
 def optics(scene):

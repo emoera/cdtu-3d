@@ -80,7 +80,7 @@ def install(source, item, args, folder):
             if node.type == 'R_LAYERS':
                 node.scene = scene
         from photography import sheltered_surfaces
-        sheltered_surfaces(scene)
+        sheltered_surfaces(scene, atrium=item['kind']=='library')
         scene.render.use_compositing = True
 
     lens = bpy.data.cameras.new(scene.name)

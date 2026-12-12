@@ -350,9 +350,10 @@ def review(args, item, obj, lod, window):
     # objects the same air path as the exterior. Do not reuse the animated
     # film's camera velocities on an independent still.
     prior_tree=getattr(sc,'compositing_node_group',None)
+    prior_world=sc.world
     if args.assembled and hasattr(sc,'compositing_node_group'):
         photography.optics(sc)
-        photography.sheltered_surfaces(sc)
+        photography.sheltered_surfaces(sc, atrium=kind=='library')
         cam.animation_data_clear()
         sc.render.use_compositing=True
     cam.dof.use_dof=True
@@ -375,6 +376,11 @@ def review(args, item, obj, lod, window):
             sc.compositing_node_group=prior_tree
             sc.render.use_compositing=False
             bpy.data.node_groups.remove(new_tree)
+            if sc.world != prior_world:
+                temporary=sc.world
+                sc.world=prior_world
+                if not temporary.users:
+                    bpy.data.worlds.remove(temporary)
         sc.camera = previous
         bpy.data.objects.remove(co,do_unlink=True)
         bpy.data.cameras.remove(cam)
