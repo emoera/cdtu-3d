@@ -38,16 +38,30 @@ def product(source):
         if tag==b'IDAT':check.update(p)
     assert raw.digest()==check.digest()
     return out
+STREET=[
+    ('两轮车停放区','01-bike'),('公告栏','02-news'),('知行苑','03-dorm'),
+    ('教学楼与行道树','05-teaching'),('拱桥','06-shore'),('田径场','07-stadium'),
+    ('广场回望','10-road'),('临水庭院','12-lake'),
+]
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('source',type=Path)
     parser.add_argument('destination',type=Path)
     parser.add_argument('--partial',action='store_true')
+    parser.add_argument('--street',action='store_true')
+    parser.add_argument('--dusk',action='store_true',help='Convert a single source PNG to a standalone delivery PNG')
     args=parser.parse_args()
+    if args.dusk:
+        if args.destination.resolve()==args.source.resolve():
+            parser.error('Choose a separate destination')
+        args.destination.write_bytes(product(args.source))
+        return
+    items=STREET if args.street else [(title,'%04d'%frame) for title,frame in shots()]
     records=[]
     with zipfile.ZipFile(args.destination,'w',compression=zipfile.ZIP_STORED) as z:
-        for title,frame in shots():
-            name='Yibin-%04d.png'%frame
+        for title,suffix in items:
+            name='Yibin-'+suffix+'.png'
             src=args.source/name
             if not src.exists() and args.partial:continue
             data=product(src)

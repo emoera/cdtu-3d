@@ -60,3 +60,17 @@ python3 tools/still_archive.py outputs/stills outputs/CDTU-Yibin-Stills.zip
 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，ODbL 1.0。Produced using Copernicus WorldDEM™-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA. All rights reserved.
 
 Noto Sans CJK SC 字体子集遵循 [SIL Open Font License](../../assets/fonts/OFL.txt)。离线查看器内含 Three.js 0.180.0 及其 MIT 许可。校名和校徽仅用于还原校区。第三方实景影像不随工程再分发。
+
+## 街景、蓝调与校验
+
+[蓝调时刻](dusk.md)单独复现校徽和图书馆的夜间照明。街景使用最终工程内的实际坐标，修改当前内存中的相机，输出后退出即可保留原工程动画。
+
+```sh
+blender -b outputs/yibin/CDTU-Yibin.blend --python-exit-code 1 -P tools/yibin_street.py -- \
+  --out outputs/street --width 3840 --samples 18 \
+  --views 01-bike,02-news,03-dorm,05-teaching,06-shore,07-stadium,10-road,12-lake
+python3 tools/still_archive.py --street outputs/street outputs/CDTU-Yibin-Extras.zip
+python3 tools/check_movie.py outputs/film/CDTU-Yibin-4K.mp4 --report outputs/film/CDTU-Yibin-4K.check.json
+```
+
+成片校验器使用 FFmpeg 6 或更新版本，将全部帧按原时序解码并缩小到 128 × 72 计算亮度差。重复整帧、纯色、异常大幅帧间变化和过弱切点进入人工复核列表。合格结果不能排除小物件的抖动、反射噪点或视觉上的不真实。
