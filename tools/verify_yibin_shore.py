@@ -97,9 +97,9 @@ def check_shore(plan):
     bank = Bank(plan)
     bank.shelf(shelf)
     ledge = BVHTree.FromPolygons(shelf.v,shelf.f)
-    radii = {'reed':.42,'rushes':.78,'sward':1.04}
+    radii = {'lanceleaf':.33,'reed':.42,'rushes':.78,'sward':1.04}
     counts = Counter()
-    for k,x,y,z,_,s,*_ in _group_planting(plan):
+    for k,x,y,z,_,s,*_ in _group_planting(plan, detailed=True):
         if k not in radii:
             continue
         counts[k] += 1

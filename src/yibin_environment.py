@@ -4,7 +4,7 @@ from random import Random
 from campuskit import material,Kit
 from yibin_shore import Bank, ROOT, boulder, stair_returns
 
-def _group_planting(plan):
+def _group_planting(plan, *, detailed=False):
     """Vary the existing survey placements without losing path clearances.
 
     Swap the uniform shoreline hedge for patches of shrubs, grasses and breaks.
@@ -256,11 +256,15 @@ def _group_planting(plan):
                            for j in range(16)):
                     break
                 row[5] *= .81
+    if detailed:
+        from yibin_littoral import stands
+        rocks=[(x,y,r) for x,y,r,h in _shore_positions(bank)]
+        extra.extend(stands(plan, res+extra, rocks))
     return res + extra
 
 
 def surfaces(plan,col,level):
-    plan["props"] = _group_planting(plan)
+    plan["props"] = _group_planting(plan, detailed=level<2)
     for k,c in [('kerb','#bbb6ac'),('mountain','#425d39'),('sandstone','#a69b80'),('slate','#787d7e'),('roadpaint','#e1ded4'),('yellowline','#ebbb57')]:
         material(k,c,.86,0)
     for item in plan['surfaces']:
@@ -716,6 +720,11 @@ def axis(plan,col,level):
 
 
 def _shore_stones(b, bank):
+    for px,py,radius,height in _shore_positions(bank):
+        boulder(b,px,py,radius,height,'sandstone')
+
+
+def _shore_positions(bank):
     rng = Random(710)
     for ring in bank.rings:
         for x,y,u,v,length,nx,ny in ring:
@@ -742,4 +751,4 @@ def _shore_stones(b, bank):
                     height = .215+radius*variation.uniform(.36,1.04)
                     offset = variation.uniform(.13,1.25)
                 px,py = bank.seat(a+nx*offset,c+ny*offset,.09)
-                boulder(b,px,py,radius,height,'sandstone')
+                yield px,py,radius,height

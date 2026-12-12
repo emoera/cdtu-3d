@@ -26,6 +26,7 @@ HEIGHTS = {
     "goldbed": 0.31,
     "shore_tree": 5.9,
     "rushes": 1.39,
+    "lanceleaf": 1.55,
     "sward": 0.19,
 }
 KINDS = list(HEIGHTS)
@@ -770,13 +771,15 @@ def _pickerel_spike(b, r, root, height, stem, violet):
         )
 
 
-def _rushes(b, r):
+def _rushes(b, r, lance=False):
     """Rooted pickerelweed rosettes in the Y20 pond. Dimensions in metres."""
     from campuskit import linear
 
     # The linked film and still assets both use LOD 1. Keep a plain palette
     # on the Web mesh so the glTF export needs no additional maps.
     colors = ("#385730", "#476632", "#537938", "#718743", "#94824c")
+    if lance:
+        colors = ("#374f35", "#406048", "#4d734c", "#75894f", "#978352")
     detailed = b.lod < 2 and b.uv
     if detailed:
         leaf = _rush_material(b)
@@ -799,12 +802,15 @@ def _rushes(b, r):
     faces.extend((a, a + 1, tip) for a in range(tip - stride, tip - 1))
     pigments = []
     count = (10, 8, 5)[b.lod]
-    spikes = set(r.sample(range(count), r.randint(1, 4)))
+    spikes = set() if lance else set(r.sample(range(count), r.randint(1, 4)))
     flowering = []
     drift = axis(r.uniform(0, tau)) * r.uniform(0.018, 0.112)
     for i in range(count):
         root = axis(2.4 * i + r.uniform(-0.18, 0.18)) * (0.175 * sqrt(i))
         height = r.uniform(0.74, 1.23)
+        if lance:
+            root *= .485
+            height = r.uniform(1.04,1.46)
         if i in spikes and b.lod < 2:
             flowering.append((root, height * r.uniform(0.93, 1.18)))
         phase = r.uniform(0, tau)
@@ -817,6 +823,10 @@ def _rushes(b, r):
             reach = r.uniform(0.11, 0.23) + age * 0.37
             bend = age**2 * r.uniform(0.2, 0.43)
             width = r.uniform(0.032, 0.071) * (0.79 + age * 0.41)
+            if lance:
+                reach *= .71
+                width *= 1.48
+                bend *= .75
             roll = r.uniform(-1.27, 1.27)
             tint = r.choice(swatches[1:] if age > 0.86 else swatches[:4])
             # Narrow petiole, broad shoulders and a pointed, curling tip.
@@ -906,8 +916,8 @@ def build(b, kind, seed=0):
         return plant.finish()
     if kind == "sward":
         _sward(b, Random(seed))
-    elif kind == "rushes":
-        return _rushes(b, Random(seed))
+    elif kind in ("rushes","lanceleaf"):
+        return _rushes(b, Random(seed), kind=="lanceleaf")
     elif kind == "treepit":
         treepit(b)
     elif kind in ("grass", "reed"):
