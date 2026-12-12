@@ -15,7 +15,7 @@ import yibin_gym as gym
 import yibin_sports as sports
 
 
-def check(lod):
+def check(lod, *, study_2022=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
     group = bpy.data.collections.new("S01 · 体育训练中心")
@@ -23,7 +23,8 @@ def check(lod):
     campuskit.base_palette()
     kit = campuskit.Kit("S01 · 体育训练中心", group, lod, uv=lod < 2)
     sports._paint(kit)
-    sports._hall(sports._Frame(kit))
+    sc["court_layout"] = "Y32 · 仅两块有影像依据的地垫" if study_2022 else "Y50 · 四排布置推演"
+    sports._hall(sports._Frame(kit), study_2022=study_2022)
     obj = kit.flush()
     mesh = obj.data
     assert not mesh.validate(verbose=True)
@@ -32,14 +33,26 @@ def check(lod):
     probes = 0
     # Ray cast down through the nominal players' headroom and test all
     # intersections at the two singles and both doubles lines.
-    for i in range(4):
-        for j in (-1, 0, 1):
-            for u in (-3.03, -2.57, -1.3, 1.3, 2.57, 3.03):
-                for v in (-6.68, -5.92, -2.0, 2.0, 5.92, 6.68):
-                    x, y = gym.WALL - 4.48 - 7.745 * i + u, 13.87 * j + v
-                    pos, n, k, t = surf.ray_cast((x, y, gym.FLOOR + 5.0), (0.0, 0.0, -1.0), 5.1)
-                    assert pos and abs(pos.z - gym.FLOOR - 0.0034) < 0.001, (i, j, x, y, pos)
-                    probes += 1
+    if study_2022:
+        centres = gym.STUDY_CENTRES
+        gap = abs(centres[0][0] - centres[1][0]) - 2 * gym.STUDY_HALF_WIDTH
+        assert 1.58 <= gap <= 1.67, gap
+        # Check the actual timber strip at its centre and both boundaries.
+        left = centres[0][0] + gym.STUDY_HALF_WIDTH
+        right = centres[1][0] - gym.STUDY_HALF_WIDTH
+        for x in (left + 0.01, (left + right) * 0.5, right - 0.01):
+            hit = surf.ray_cast((x, -4.41, gym.FLOOR + 1), (0.0, 0.0, -1.0), 1.5)
+            assert hit[0] and abs(hit[0].z - gym.FLOOR) < 0.0001
+            assert mesh.materials[mesh.polygons[hit[2]].material_index].name == "s01_ramp"
+    else:
+        centres = [(gym.WALL - 4.48 - 7.745 * i, 13.87 * j) for i in range(4) for j in (-1, 0, 1)]
+    for cx, cy in centres:
+        for u in (-3.03, -2.57, -1.3, 1.3, 2.57, 3.03):
+            for v in (-6.68, -5.92, -2.0, 2.0, 5.92, 6.68):
+                x, y = cx + u, cy + v
+                pos, n, k, t = surf.ray_cast((x, y, gym.FLOOR + 5.0), (0.0, 0.0, -1.0), 5.1)
+                assert pos and abs(pos.z - gym.FLOOR - 0.0034) < 0.001, (cx, cy, x, y, pos)
+                probes += 1
     print("S01", lod, len(mesh.loop_triangles), "triangles", probes, "floor probes", flush=True)
     return sc
 
@@ -89,7 +102,13 @@ def study(sc, args):
     f = gym.FLOOR
     for name, eye, target, lens, ratio in (
         ("Y50", (gym.WALL - 34.58, -2.78824, f + 5.38082), None, 18.92527, 0.75),
-        ("Y32", (-5.053, -5.073, f + 0.396), (-23.078, 10.8395, f + 7.2485), 17.91, 9 / 16),
+        (
+            "Y32",
+            (*gym.Y32_EYE[:2], f + gym.Y32_EYE[2]),
+            (*gym.Y32_AIM[:2], f + gym.Y32_AIM[2]),
+            gym.Y32_LENS,
+            9 / 16,
+        ),
         ("stands", (5.1, -7.4, f + 1.61), (-26.5, 0.2, f + 4.1), 21.0, 9 / 16),
         ("roof", (-19.7, 0.0, f + 2.1), (-11.8, 22.0, f + 17.64), 15.5, 0.75),
     ):
@@ -139,12 +158,19 @@ if __name__ == "__main__":
     p.add_argument("--exposure", type=float, default=1.06)
     p.add_argument("--lod", type=int, choices=[0, 1, 2])
     p.add_argument("--angle", choices=["Y50", "Y32", "roof", "stands"])
+    p.add_argument("--study-2022", action="store_true", help="separate two-court Y32 evidence study")
     p.add_argument("--assembled", type=Path, help="render with the whole campus in place")
     p.add_argument("--render", action="store_true")
     p.add_argument("--save", action="store_true")
     args = p.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
     args.out = args.out.resolve()
     args.out.mkdir(exist_ok=True, parents=True)
+    if args.study_2022:
+        if args.assembled:
+            p.error("--study-2022 constructs a separate hall, incompatible with --assembled")
+        args.angle = args.angle or "Y32"
+        args.out = args.out / "Y32-study"
+        args.out.mkdir(exist_ok=True, parents=True)
     if args.assembled:
         if args.lod is not None or args.save or not args.render:
             p.error("--assembled requires --render and excludes --save and --lod")
@@ -152,6 +178,6 @@ if __name__ == "__main__":
         sc = bpy.context.scene
     else:
         for lod in [2, 1, 0] if args.lod is None else [args.lod]:
-            sc = check(lod)
+            sc = check(lod, study_2022=args.study_2022)
     if args.save or args.render:
         study(sc, args)

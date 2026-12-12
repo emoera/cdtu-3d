@@ -175,6 +175,91 @@ print(
 )
 for p in [(1013, 133), (1059, 350), (1075, 388), (840, 322), (819, 351)]:
     print("Green corner", p, "in court coords [long axis, X]", project(B, [*p, 1]))
-print(
-    "Hypothesis, X centres if four rows run flush with a wall at X=+10:", 10 - pitch * (np.arange(4) + 0.5)
-)
+print("Hypothesis, X centres if four rows run flush with a wall at X=+10:", 10 - pitch * (np.arange(4) + 0.5))
+
+
+def check_y32_installed_grid():
+    """Fixed 640 × 360 camera. Hold the building, aperture and photo points constant."""
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+    import yibin_gym as gym
+
+    eye = np.array(gym.Y32_EYE)
+    dx, dy, dz = np.subtract(gym.Y32_AIM, eye)
+    fixed = matrix([gym.Y32_LENS * 640 / 36, atan2(dy, -dx), atan2(dz, hypot(dx, dy)), 0.0])
+    regular = [(gym.WALL - 4.48 - 7.745 * row, 0.0) for row in (3, 2)]
+    for label, centres in (("regular", regular), ("Y32 study", gym.STUDY_CENTRES)):
+        errors = []
+        for (row, side), (foot, cap) in zip(((0, -1), (0, 1), (1, -1)), posts):
+            cx, cy = centres[row]
+            x = cx + 3.05 * side
+            for z, ref in ((0, foot), (1.55, cap)):
+                predicted = project(fixed, [cy - eye[1], eye[0] - x, z - eye[2]])
+                errors.append(np.linalg.norm(predicted - ref))
+                print(label, row, side, "measured", ref, "predicted", predicted)
+        print(label, "errors in pixels (foot, cap):", np.round(errors, 2))
+        print("Median, max:", round(np.median(errors), 2), round(max(errors), 2))
+        if label == "Y32 study":
+            assert max(errors) < 5.5
+
+
+check_y32_installed_grid()
+
+
+def check_floor_bands(y32_fit):
+    """Independent of the fitted posts' own pixel residuals. Metres and px.
+
+    Y32 00:32.5 at 640x360. Hold the camera and z=0 floor from the free
+    fit; below, refit neither the post nor the floor coordinates. Very short
+    intervals near the horizon are sensitive to a single pixel of error.
+    """
+    inverse = np.linalg.inv(matrix(y32_fit))
+    eye_x, eye_y, eye_z = y32_fit[4] - 31, y32_fit[5], y32_fit[7]
+
+    def ground(u, v):
+        ray = inverse @ [u, v, 1.0]
+        dy, dx, _ = -eye_z * ray / ray[2]
+        return np.array([eye_x - dx, eye_y + dy])
+
+    lines = [
+        ("centre line", (63, 326), (218, 313)),
+        ("transverse, near", (41, 300), (77, 359)),
+        ("transverse, far", (540, 313), (587, 317)),
+    ]
+    for name, a, b in lines:
+        print("Y32 XY", name, ground(*a), ground(*b))
+    for u, a, b in [(3, 292.9, 298.2), (60, 291.3, 296.4), (127, 288.9, 293.5)]:
+        x0, x1 = ground(u, a)[0], ground(u, b)[0]
+        print("Y32 strip X limits and width", u, np.round([x0, x1, x1 - x0], 2))
+
+    # Y50, Fengmian on Sina, 700x467. Median over columns 277–317, looking
+    # toward the screen. Third and fourth row singles/doubles sidelines.
+    # The two pairs are both 0.46 m apart. Cross ratio removes perspective.
+    a, b, c, d = 356.15, 365.1, 405.5, 419.45
+    gap = 0.46 * (np.sqrt((c - a) * (d - b) / ((b - a) * (d - c))) - 1)
+    # Inverse homography from the first three lines, origin at outer b.
+    k = ((c - b) / gap - (b - a) / 0.46) / (c - a)
+    scale = (c - b) / gap - k * (c - b)
+
+    def along(v):
+        return (v - b) / (k * (v - b) + scale)
+
+    print("Y50 row 3/4 pitch and wood width", np.round([6.1 + gap, along(390.5) - along(373.5)], 2))
+
+
+check_floor_bands(q)
+
+
+def check_y32_alignment():
+    """Recover the X vanishing point from cross-lines only, excluding posts."""
+    vp = least_squares(lambda v: [axis_error(v, line) for line in along_x], [30, 270], loss="soft_l1").x
+    print("Y32 independent X vanishing point", vp)
+    for name, points in zip(("feet", "heads"), zip(*posts)):
+        dx, dy = (np.array(points) - vp).T
+        slope = (dx @ dy) / (dx @ dx)
+        print("Y32 post residuals, vertical px", name, np.round(dy - slope * dx, 2))
+
+
+check_y32_alignment()

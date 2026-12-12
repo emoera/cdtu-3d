@@ -12,6 +12,14 @@ LOW = 19.75
 HIGH = 22.062
 RADIUS = 0.45
 
+# Two identifiable mobile nets in the 2022 film. Keep the mounting
+# positions separate from the later four-row arrangement.
+STUDY_CENTRES = ((-17.108, 0.848), (-8.041, 0.848))
+STUDY_HALF_WIDTH = 3.72  # 9.067 m spacing less the 1.62 m timber strip
+Y32_EYE = (-5.053, -5.073, 0.396)
+Y32_AIM = (-23.078, 10.8395, 7.2485)
+Y32_LENS = 17.91
+
 
 def inner(z):
     """Match the inside face of the splayed 1.19 + 0.29 m curtain wall."""
@@ -364,14 +372,14 @@ def high_windows(b):
         )
 
 
-def build(b):
+def build(b, *, study_2022=False):
     from yibin_gym_floor import court
     from yibin_gym_roof import build as roof
     from yibin_gym_stands import build as stands
 
     palette(b)
     media_wall(b)
-    court(b)
+    court(b, study_2022=study_2022)
     sides(b)
     high_windows(b)
     roof(b, REAR, WALL, inner(HIGH - 0.83) - 0.625, LOW, HIGH)

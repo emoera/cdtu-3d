@@ -2,7 +2,7 @@
 
 from math import cos, sin, tau
 
-from yibin_gym import FLOOR, WALL, inner
+from yibin_gym import FLOOR, WALL, STUDY_CENTRES, STUDY_HALF_WIDTH, inner
 
 
 def _scuff(g, xyz, angle, y):
@@ -59,7 +59,7 @@ def finish(mat, name):
     g.set(p.inputs["Base Color"], g.mix(tuple(mat.diffuse_color), tint, 1.0, -517, 395, "MULTIPLY"))
 
 
-def _game(b, x, y, mark):
+def _game(b, x, y, mark, half_width=3.58):
     def flat(u, v, w, d, dz, mat):
         a, c = x + u - w / 2, x + u + w / 2
         y0, y1 = y + v - d / 2, y + v + d / 2
@@ -69,12 +69,12 @@ def _game(b, x, y, mark):
     # A 13.40 by 6.10 m doubles rectangle with 40 mm lines inside
     # the perimeter. The numbers refer to the outside of the line.
     if b.lod == 2:
-        flat(0, 0, 7.16, 13.78, 0.002, mark)
+        flat(0, 0, 2 * half_width, 13.78, 0.002, mark)
     else:
         # Slightly bevel the exposed 2 mm edge above the timber floor.
         corners = [
             (x + s * w, y + t * d, FLOOR + dz)
-            for w, d, dz in ((3.58, 6.89, 0), (3.578, 6.888, 0.002))
+            for w, d, dz in ((half_width, 6.89, 0), (half_width - 0.002, 6.888, 0.002))
             for s, t in ((-1, -1), (1, -1), (1, 1), (-1, 1))
         ]
         b.mesh(
@@ -243,14 +243,20 @@ def _net(b, x, y):
             )
 
 
-def court(b):
+def court(b, *, study_2022=False):
     span = inner(FLOOR)
     left = -33.5 + 0.1814 * (22.6 - FLOOR) + 0.45
     length = WALL + 0.19 - left
     mid = (WALL + 0.19 + left) * 0.5
     b.box((mid, 0, FLOOR - 0.181), (length, span * 2 + 0.18, 0.362), "s01_ramp")
-    # Reflect the operating state in Y32: the retractable stands are
-    # stowed, some portable nets are in place. Bounds inferred from Y50.
+    if study_2022:
+        # Only the two surveyed courts. A full 2022 count is unknown.
+        for x, y in STUDY_CENTRES:
+            _game(b, x, y, "jade", STUDY_HALF_WIDTH)
+            _net(b, x, y)
+        return
+    # The campus model uses the later court spacing. The net deployment
+    # illustrates everyday use inferred from Y32.
     for i in range(4):
         x = WALL - 4.48 - 7.745 * i
         for j in (-1, 0, 1):

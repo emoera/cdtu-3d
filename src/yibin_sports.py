@@ -626,7 +626,7 @@ def _hall_glazing(wall):
                 wall.box((j*1.15+d,3.174,1.25),(.037,.12,.58),'silver')
 
 
-def _hall(b):
+def _hall(b, *, study_2022=False):
     """Retain the surveyed footprint. The glass faces the basketball courts."""
     _base(b,67,51,'stone')
     b.define('ys_copper','#ca9756',.37,.43)
@@ -648,7 +648,7 @@ def _hall(b):
         for j in range(-39,40):
             b.box((0,j*.565,22.462),(66.13,.059,.05),'white')
     from yibin_gym import build as interior
-    interior(b)
+    interior(b, study_2022=study_2022)
 
 
 def build(b,osm_id):
