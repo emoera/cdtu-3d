@@ -36,7 +36,7 @@
 - 同片 [03:40.5](https://www.bilibili.com/video/BV1Ja411x71Y/?t=220) 仰看图书馆临湖玻璃幕墙，上方透孔外皮向外挑出，底面偏暖色。03:46.5 可见仲弘楼临水步道，背景还有裸露施工场地。片中 02:28.5 的校徽、02:32.5 的湖面航拍与 BV1wF411V7ZE 有相同镜头，不能重复计为独立证据。
 - [BV1y64y1m77D 00:06.5](https://www.bilibili.com/video/BV1y64y1m77D/?t=6) 可见足球场围网后方的两层开敞建筑。[00:20.5](https://www.bilibili.com/video/BV1y64y1m77D/?t=20) 校名石浅底金字，前景是弧形红花带。与 2025 年航拍的长方形绿化带有差异，不能将两期布置同时使用。
 - [BV14g411f7WF 00:06.5](https://www.bilibili.com/video/BV14g411f7WF/?t=6) 与 00:12.5 都可见白色走廊，单侧通高玻璃窗配深色防护栏，地面有横向深色带。仅题名指向宜宾校区，没有能定位具体楼宇的门牌。
-- [BV17U411Z7G8 00:12.5](https://www.bilibili.com/video/BV17U411Z7G8/?t=12) 正视报告厅，主屏两侧各有小屏，舞台及墙面为暖木色。01:26.5 侧视可辨弧形阶梯红座与连续弧形灯带。片名指向宜宾校区，不能据此指定所在楼栋。
+- [BV17U411Z7G8 00:12.5](https://www.bilibili.com/video/BV17U411Z7G8/?t=12) 正视报告厅，主屏两侧各有小屏，舞台及墙面为暖木色。01:26.5 侧视可辨弧形阶梯红座与连续弧形灯带。结合校方入馆教育与青马工程报道，现优先匹配[图书馆报告厅](#报告厅分辨)。
 - [BV116Kq6wED6 00:10.5](https://www.bilibili.com/video/BV116Kq6wED6/?t=10) 实拍一间四人寝室，两侧上床下桌，中央走道直通阳台。00:30.5 两床之间有带抽屉的台阶。[01:00.5](https://www.bilibili.com/video/BV116Kq6wED6/?t=60) 至 01:14.5 可见阳台洗漱台、镜面和分隔卫生间。房间位置不明，仅作一间样本，片尾关于其他楼栋的文字没有逐栋验证。
 
 ## 二期投用后的分区航拍
@@ -78,3 +78,16 @@
 - 好看视频[《航拍·云览成都工业学院宜宾校区2023.4》](https://haokan.baidu.com/v?vid=12156403108440796009) 的检索页显示杜黎若，2023-04-18。播放页要求验证，未核实画面、清晰度或时间戳。[实乐 Vlog](https://www.bilibili.com/video/BV1YV411J7bM/) 的原页显示仅作者可见，也未取用。学校[主站](https://www.cdtu.edu.cn/)和[宜宾校区站](https://yb.cdtu.edu.cn/)返回 HTTP 412，未取得可直接核实的校方视频。已有 Y12 在普通浏览器中跳转到[图文页](https://www.douyin.com/note/7668241468284371825)，不能按连续视频计数。
 - [全景成都 VR 片](https://www.bilibili.com/video/BV1rL411U7ri/) 标题仅写成都工业学院，封面门楼与宜宾校门不符。[校庆片](https://www.bilibili.com/video/BV1yg4y177dK/) 封面带圆徽的塔楼与 BV1Ja411x71Y 00:38.5 左侧郫都画面一致。未将这两张封面当作宜宾实景。
 - 以上视频通过普通网页播放器按时间点查看，部分页面再次访问会加载缓慢或要求验证。时间戳表示所看帧的近似位置，播放器取整、片尾及转码可能造成小幅差异。清晰度仅说明本次可见细节，不能据页面尺寸声称看过 4K 画面。
+
+## 报告厅分辨
+
+从舞台看向后排，先看顶灯是否连续弯曲，再看台阶面层、窗间墙和投影。红椅和木讲台在多处重复出现，单靠颜色很容易把几间不同的厅拼成一间。
+
+|线索|可复查的现场特征|定位上限|
+|---|---|---|
+|[Y37 土木工程](https://www.bilibili.com/video/BV17U411Z7G8/?t=86) · [分镜](https://bimp.hdslb.com/videoshotpvhdboss/1553209996_d6cerb-0001.jpg)第 2 行第 2 格与第 4 行第 2 格|连续起伏灯带、金色弧形台口、侧挂音箱、后墙字带和木质阶梯同时出现。对照 [Y57 入馆教育](https://yb.cdtu.edu.cn/info/1237/8269.htm)和 [Y57c 青马工程](https://yb.cdtu.edu.cn/info/1240/7273.htm)。[Y57b](https://www.cdtu.edu.cn/info/1264/31952.htm)与 Y57 报道同一场活动|与图书馆报告厅高度吻合。缺楼层、房号和座数。与 [Y49 活动中心礼堂](theatre.md)分开|
+|[Y56 讲座报道](https://m.163.com/dy/article/FR0CERR40514AU89.html) · [正向](https://p0.ssl.qhimgs1.com/t01b49ac3e7fd5aacc4.jpg)和[反向](https://p0.ssl.qhimgs1.com/t01dde3743dde68f92e.jpg)公开缓存图|2020 年 11 月 7 日的活动。黑色条屏、白色幕布、两台侧屏、灰色阶梯、双通道及红座。第二机位的[原文](http://www.ybxww.com/news/html/202011/418830.shtml)未能打开，横幅、主题相合，只算一场|可用于独立教室样板。无确切房号|
+|[Y60 汽交学院](https://www.bilibili.com/video/BV1zT421U72g/) · Seaton学长，2024 年 5 月 21 日，01:22|仅核对信息页及[预览分镜](https://bimp.hdslb.com/videoshotpvhdboss/1553206054_19ue4b-0001.jpg)第 1 行第 3–5 格与第 2 行第 1–5 格。侧窗、灰阶、吊投影、侧屏和舞台侧门与 Y56 相合|[Y56b](https://yb.cdtu.edu.cn/info/1226/7092.htm) 与[开学典礼](https://www.cdtu.edu.cn/info/1264/31733.htm)明确提到彭炳楼 1A002，也有同样装修。[1A001](https://yb.cdtu.edu.cn/info/1226/6046.htm) 的木讲台和穿孔板相似。[Y56c](https://yb.cdtu.edu.cn/info/1237/7218.htm) 未标房号|
+|[Y56a 智慧建筑讲座](https://www.cdtu.edu.cn/info/1215/20565.htm)及[供稿](https://www.gx211.cn/news/20211228/n16406630785853.html)|2021 年 12 月 22 日的 1A101。有细长竖向卷帘、深色吊挂音箱及屏下蓝饰。出席人数不能当作设计容量|[讲座通知](https://www.cdtu.edu.cn/info/1215/20564.htm)写彭炳楼，[同年 4 月报道](https://www.gx211.cn/news/20210409/n16179577188424.html)写藻青楼。两次活动未必在同一间房，楼名暂不落模|
+
+校站本轮直访返回 412，以上校方活动记录按公开搜索的标题、摘要和配图核对。图像来源、尺寸和摘要值见[室内图像索引](../../references/yibin-interior-frames.csv)。该表中的缓存图可能缩放、压缩或失效。转载、同场多角度和相同摘要的图片不重复计独立证据，项目不分发活动照片或视频。
