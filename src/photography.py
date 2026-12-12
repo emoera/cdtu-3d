@@ -119,7 +119,15 @@ def optics(scene):
     link(render.outputs['Image'],blur.inputs['Determinator'])
     blur.inputs['Size'].default_value=3
     blur.inputs['Threshold'].default_value=.17
-    neg=calc('MULTIPLY',blur.outputs[0],-1.23,-1050,-175)
+    # A leaf and a distant mountainside can have nearly the same luminance
+    # but different depths. Bilateral colour guidance alone leaks mountain
+    # air across the leaf silhouette. Limit correction to a 12 m optical
+    # path, with the unfiltered, antialiased distance as the anchor.
+    delta=calc('SUBTRACT',blur.outputs[0],render.outputs['Mist'],-1110,-458)
+    delta=calc('MAXIMUM',delta,-12./2350,-916,-464)
+    delta=calc('MINIMUM',delta,12./2350,-716,-461)
+    held=calc('ADD',render.outputs['Mist'],delta,-1095,-703)
+    neg=calc('MULTIPLY',held,-1.23,-1050,-175)
     falloff=calc('POWER',2.7182818,neg,-868,-162)
     depth=calc('SUBTRACT',1.,falloff,-650,-130)
     density=calc('MULTIPLY',depth,.27,-424,-96)

@@ -185,7 +185,8 @@ if not web:
         for image in bpy.data.images:
             if image.packed_file:
                 asset_name=Path(image.filepath_raw).name
-                asset_folder='realism' if (ROOT/'assets/realism'/asset_name).exists() else 'botany'
+                asset_folder=next((d for d in ('realism','stationery','botany')
+                                   if (ROOT/'assets'/d/asset_name).is_file()),'botany')
                 image.filepath_raw=f'//assets/{asset_folder}/{asset_name}'
                 for item in image.packed_files:
                     item.filepath=image.filepath_raw

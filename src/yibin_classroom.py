@@ -92,17 +92,35 @@ def windows(f,x,w,start,z,top):
     for j,u in enumerate((x-w*.236,x+w*.253)):
         v=start-3.20
         h=top-.939
-        f.b.cylinder(f.pt(u,v,top-.219),.078,.065,'room_ceiling',n=16)
-        f.line((u,v,h+.024),(u,v,top-.213),.013,'room_latch',10)
-        for dz,r,d,mat in [(.071,.074,.088,'room_shade0'),(.022,.126,.045,'room_ceiling'),
+        f.b.cylinder(f.pt(u,v,top-.227),.048,.081,'room_ceiling',n=48,r2=.082)
+        f.line((u,v,h+.024),(u,v,top-.213),.013,'room_latch',24)
+        for dz,r,d,mat in [(.079,.074,.077,'room_shade0'),(.022,.126,.045,'room_ceiling'),
                            (-.008,.121,.022,'room_base'),(-.025,.119,.013,'room_ceiling'),
                            (-.048,.061,.039,'room_flash')]:
-            f.b.cylinder(f.pt(u,v,h+dz),r,d,mat,n=20)
+            # Rolled seams catch a narrow highlight under the rim.
+            rim=min(.003,d*.21)
+            f.b.cylinder(f.pt(u,v,h+dz),r,d-2*rim,mat,n=64)
+            for sign in (-1,1):
+                lo,hi=(r,r-rim) if sign>0 else (r-rim,r)
+                f.b.cylinder(f.pt(u,v,h+dz+sign*(d-rim)*.5),lo,rim,mat,n=64,r2=hi)
+        for k in range(21):
+            a=k*tau/21
+            f.line((u+.084*cos(a),v+.084*sin(a),h-.031),
+                   (u+.107*cos(a),v+.107*sin(a),h-.031),.0021,'room_base',8)
+        f.b.cylinder(f.pt(u,v,h-.069),.027,.003,'room_base',n=40)
         for k in range(3):
             a=.326+j*1.29+k*tau/3
             ring=((.101,-.023),(.173,-.051),(.668,-.054),(.686,-.037),
                   (.686,.062),(.661,.079),(.181,.043),(.101,.021))
-            def point(s,t):
-                return f.pt(u+s*cos(a)-t*sin(a),v+s*sin(a)+t*cos(a),h+t*.172)
-            f.b.face([point(s,t) for s,t in ring],'room_ceiling')
-            f.line(point(.104,0),point(.198,0),.014,'room_latch',7)
+            def point(s,t,dz=0.):
+                # pt already maps out of wall coordinates. The arm must not
+                # be transformed a second time by Wall.line.
+                return f.pt(u+s*cos(a)-t*sin(a),v+s*sin(a)+t*cos(a),h+t*.172+dz)
+            n=len(ring)
+            verts=[point(s,t,dz) for dz in (-.0012,.0012) for s,t in ring]
+            faces=[tuple(range(n)),tuple(reversed(range(n,2*n)))]
+            faces.extend((i,i+n,(i+1)%n+n,(i+1)%n) for i in range(n))
+            f.b.mesh(verts,faces,'room_ceiling')
+            f.b.rod(point(.104,0),point(.198,0),.011,'room_latch',20)
+            for d in (-.021,.021):
+                f.b.cylinder(point(.17,d,-.002),.004,.003,'room_steel',n=12)
