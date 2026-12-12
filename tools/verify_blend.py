@@ -6,18 +6,22 @@ import bpy
 
 root=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root/'src'))
-from yibin_camera import SHOTS, pose, END
 file=Path(sys.argv[sys.argv.index('--')+1]).resolve()
 before=hashlib.sha256(file.read_bytes()).hexdigest()
 bpy.ops.wm.open_mainfile(filepath=str(file),load_ui=False,use_scripts=False)
 scene=bpy.context.scene
+campus=scene.get('campus','yibin')
+if campus=='pidu':
+    from pidu_camera import SHOTS, pose, END
+else:
+    from yibin_camera import SHOTS, pose, END
 assert scene.camera and scene.camera.animation_data
 assert (scene.frame_start, scene.frame_end, scene.render.fps, scene.render.fps_base)==(1,END,24,1.)
 assert len(scene.timeline_markers)==len(SHOTS)
 assert (scene.render.resolution_x,scene.render.resolution_y,scene.render.resolution_percentage)==(3840,2160,100)
 assert len(scene.collection.children)==10
 assert all(m.vertices and m.polygons for m in bpy.data.meshes)
-assert any(t.as_string().strip()==(root/'data/yibin/inventory.csv').read_text().strip() for t in bpy.data.texts)
+assert any(t.as_string().strip()==(root/'data'/campus/'inventory.csv').read_text().strip() for t in bpy.data.texts)
 for i in bpy.data.images:
     if i.source=='FILE':assert i.packed_file and min(i.size)>0, i.name
 for f in bpy.data.fonts:

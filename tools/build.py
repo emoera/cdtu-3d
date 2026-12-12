@@ -6,17 +6,13 @@ from mathutils import Vector,Matrix
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'src'))
 import campuskit as kit
-import yibin_camera as camera
-import yibin_facades as facade
-import yibin_environment as site
-import yibin_landmarks as landmarks
-import yibin_sports as sports
-import botany,props,lookdev
+import botany,props,importlib
 t0=time.monotonic()
 def report(*msg):print('CDTU | %6.1f'%(time.monotonic()-t0),*msg,flush=True)
 pa=argparse.ArgumentParser()
 pa.add_argument('--quality',choices=('preview','web','movie','final'),default='final')
-pa.add_argument('--out',type=Path,default=ROOT/'outputs'/'yibin')
+pa.add_argument('--out',type=Path)
+pa.add_argument('--campus',choices=('yibin','pidu'),default='yibin')
 pa.add_argument('--save',action='store_true')
 pa.add_argument('--glb',action='store_true')
 pa.add_argument('--hour',type=float,default=10.1)
@@ -27,41 +23,61 @@ pa.add_argument('--engine',choices=('CYCLES','BLENDER_EEVEE_NEXT','BLENDER_EEVEE
 pa.add_argument('--metal',action='store_true')
 pa.add_argument('--denoise',action='store_true')
 args=pa.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
-args.out=args.out.resolve();args.out.mkdir(parents=True,exist_ok=True)
+pidu=args.campus=='pidu'
+if pidu:import pidu_botany as botany
+code=args.campus.title()
+name='郫都' if pidu else '宜宾'
+directory=ROOT/'data'/args.campus
+camera,facade,site,landmarks,sports=(importlib.import_module(args.campus+'_'+m) for m in ('camera','facades','environment','landmarks','sports'))
+lookdev=importlib.import_module('pidu_look' if pidu else 'lookdev')
+args.out=(args.out or ROOT/'outputs'/args.campus).resolve();args.out.mkdir(parents=True,exist_ok=True)
 web=args.quality=='web';full=args.quality=='final'
 lod=2 if web else 0 if full else 1
-plan=json.loads((ROOT/'data/yibin/site.json').read_text())
+plan=json.loads((directory/'site.json').read_text())
+if pidu:
+    import hashlib
+    dressing=json.loads((directory/'dressing.json').read_text())
+    if dressing['plan_sha256']!=hashlib.sha256((directory/'site.json').read_bytes()).hexdigest():
+        raise ValueError('Pidu streets changed. Rebuild with tools/dress_pidu.py')
+    plan['props']=dressing['props']
+    plan['surfaces'].extend(dressing['extra'])
+    plan['markings'].extend(dressing['marks'])
 bpy.ops.wm.read_factory_settings(use_empty=True)
-sc=bpy.context.scene;sc.name='CDTU · 宜宾校区'
+sc=bpy.context.scene;sc.name=f'CDTU · {name}校区';sc['campus']=args.campus
 sc.unit_settings.system='METRIC';sc.unit_settings.scale_length=1
 sc['attribution']='© OpenStreetMap contributors · ODbL 1.0 · https://www.openstreetmap.org/copyright'
-sc['dem']=json.loads((ROOT/'data/yibin/survey/dsm.json').read_text())['attribution']
-sc['CRS']='+proj=aeqd +lat_0=28.8321458 +lon_0=104.6910081 +ellps=WGS84 +units=m'
-sc['site']='成都工业学院宜宾校区 · 公开资料复建；高度及遮挡面为推定。详见 data/yibin/inventory.csv'
+sc['dem']='' if pidu else json.loads((ROOT/'data/yibin/survey/dsm.json').read_text())['attribution']
+sc['CRS']='+proj=aeqd +lat_0=30.7902409 +lon_0=103.8842376 +ellps=WGS84 +units=m' if pidu else '+proj=aeqd +lat_0=28.8321458 +lon_0=104.6910081 +ellps=WGS84 +units=m'
+sc['site']=f'成都工业学院{name}校区 · 公开资料复建。高度及遮挡面为推定。详见 data/{args.campus}/inventory.csv'
 def collection(name,parent=None):
     c=bpy.data.collections.new(name);(parent or sc.collection).children.link(c);return c
-cols=[collection(c) for c in ('01 · 地形 水岸 广场','02 · 图书馆 校门 校徽','03 · 教学 实验 活动','04 · 食堂 宿舍 公寓','05 · 运动场馆','06 · 行道树 林木','07 · 花境 草木','08 · 车辆 非机动车','09 · 路灯 公告 休憩','10 · 校外林地')]
+cols=[collection(c) for c in ('01 · 地形 水岸 广场','02 · 图书馆 校门 纪念园' if pidu else '02 · 图书馆 校门 校徽','03 · 教学 实验 活动','04 · 食堂 宿舍 公寓','05 · 运动场馆','06 · 行道树 林木','07 · 花境 草木','08 · 车辆 非机动车','09 · 路灯 公告 休憩','10 · 城市背景' if pidu else '10 · 校外林地')]
 kit.base_palette()
 site.surfaces(plan,cols[0],lod)
-site.axis(plan,cols[0],lod)
+if pidu:
+    site.city(plan,cols[9],lod)
+    site.axis(plan,cols[1],lod)
+else:
+    site.axis(plan,cols[0],lod)
 report('Terrain and material coordinates')
 for j,part in enumerate(plan['buildings']):
     label=part['name'];what=part['kind'];x,y,a=part['pose'];w,d,h=part['size'];n=part['floors']
-    idx=1 if what in ('library','gate','emblem') else 3 if what in ('dorm','apartment','canteen') else 2
+    idx=1 if what in ('library','gate','emblem','memorial') else 3 if what.startswith('dorm') or what in ('apartment','canteen') else 2
     col=cols[idx]
     root=bpy.data.objects.new(part['id']+' · '+label,None)
     col.objects.link(root);root.empty_display_size=.65
-    root.location=(x,y,.193 if what=='emblem' else .134)
+    root.location=(x,y,.074 if pidu and what=='gate' else .193 if what=='emblem' else .134)
     root.rotation_euler.z=math.radians(a)
     root['source_id']=part['id'];root['height_estimate_m']=h;root['storeys_estimate']=n
     b=kit.Kit(label,col,lod,root,uv=not web)
     if what=='library':landmarks.library(b,w,d,h,n)
     elif what=='gate':landmarks.gate(b,w,d,h)
+    elif what=='memorial':landmarks.memorial(b,w,d,h,n)
     elif what=='emblem':landmarks.emblem(b,w)
     else:facade.build(b,what,w,d,h,n,seed=100+j,entrance=part['entry'],courtyard=part['court'])
     b.flush()
     # Provide a low footing to keep foundations continuous across the pavement edge.
-    if what not in ('bridge','gate','emblem','rotunda'):
+    if what not in ('bridge','gate','emblem','rotunda','memorial','curved_teaching'):
         b.name=label+' · 勒脚'
         b.box((0,0,-.105),(w-.6,d-.6,.204),'concrete')
         b.flush()
@@ -90,7 +106,9 @@ for i,(kind,x,y,z,a,s,level,seed) in enumerate(plan['props']):
     elif kind in botany.KINDS:cc=6
     elif kind in ('car','bike','scooter','rack','shelter'):cc=7
     else:cc=8
-    if full and math.hypot(x-111,y-1.7)<220 and z<4 and kind in botany.TREES:level=0
+    if pidu and i<dressing['city_count']:
+        cc=9
+    if full and not pidu and math.hypot(x-111,y-1.7)<220 and z<4 and kind in botany.TREES:level=0
     level=max(level,lod)
     for template in asset(kind,level,seed):
         obj=bpy.data.objects.new(kind+' · %04d'%i,template.data)
@@ -105,7 +123,7 @@ bpy.context.view_layer.update()
 report('Prototypes',len(cache),'objects',len(sc.objects))
 if args.glb:
     import web_export
-    web_export.export(str(args.out/'CDTU-Yibin.glb'))
+    web_export.export(str(args.out/f'CDTU-{code}.glb'))
     report('GLB saved')
 if not web:
     camera.install(sc)
@@ -119,8 +137,8 @@ if not web:
             space.region_3d.view_perspective='CAMERA';space.overlay.show_overlays=False
             space.shading.color_type='MATERIAL'
     txt=bpy.data.texts.new('读我 · README')
-    txt.write('成都工业学院宜宾校区 | CDTU Yibin\nBlender · 米制 · +X 东 +Y 北 +Z 高\nNumpad 0 切换电影相机，Shift + 反引号进入漫游。按时间线标记选镜头。\n工程含公开数据与推定，不能用于测绘。建筑层数为估计。\nhttps://github.com/emoera/cdtu-3d\n'+sc['attribution']+'\n'+sc['dem'])
-    bpy.data.texts.new('分翼资料 · Inventory.csv').write((ROOT/'data/yibin/inventory.csv').read_text())
+    txt.write(f'成都工业学院{name}校区 | CDTU {code}\nBlender · 米制 · +X 东 +Y 北 +Z 高\nNumpad 0 切换电影相机，Shift + 反引号进入漫游。按时间线标记选镜头。\n工程含公开数据与推定，不能用于测绘。建筑层数为估计。\nhttps://github.com/emoera/cdtu-3d\n'+sc['attribution']+'\n'+sc['dem'])
+    bpy.data.texts.new('分翼资料 · Inventory.csv').write((directory/'inventory.csv').read_text())
     bpy.data.texts.new('许可 · Noto OFL 1.1').write((ROOT/'assets/fonts/OFL.txt').read_text())
     if args.save:
         bpy.ops.file.pack_all()
@@ -139,9 +157,9 @@ if not web:
                         sp.params.directory=b'//'
         # Deliver the project with full output settings, even after a test pass.
         sc.render.resolution_x,sc.render.resolution_y=3840,2160
-        sc.render.filepath='//frames/Yibin-'
+        sc.render.filepath=f'//frames/{code}-'
         bpy.context.preferences.filepaths.save_version=0
-        bpy.ops.wm.save_as_mainfile(filepath=str(args.out/('CDTU-Yibin'+('' if full else '-'+args.quality)+'.blend')),compress=True)
+        bpy.ops.wm.save_as_mainfile(filepath=str(args.out/(f'CDTU-{code}'+('' if full else '-'+args.quality)+'.blend')),compress=True)
         report('Saved blend')
     sc.render.resolution_x,sc.render.resolution_y=args.width,round(args.width*9/16)
     render_yibin.render(sc,args)

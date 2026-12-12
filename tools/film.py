@@ -47,13 +47,14 @@ def run():
         return
     r.image_settings.file_format='JPEG';r.image_settings.quality=97
     r.use_file_extension=True;r.use_placeholder=False;r.use_overwrite=False
-    r.filepath=str(frames/'YB-####')
+    prefix='PD' if sc.get('campus')=='pidu' else 'YB'
+    r.filepath=str(frames/(prefix+'-####'))
     conf={'scene':bpy.path.basename(bpy.data.filepath),'engine':args.engine,'samples':args.samples,
           'rays':args.rays,'width':3840,'height':2160,'fps':24,'frames':1440}
     confpath=args.out/'render.json'
     if confpath.exists() and json.loads(confpath.read_text())!=conf:raise ValueError('Different settings; use a new directory.')
     confpath.write_text(json.dumps(conf,indent=2))
-    def filename(i):return frames/('YB-%04d.jpg'%i)
+    def filename(i):return frames/(prefix+'-%04d.jpg'%i)
     def intact(file):
         if not file.is_file() or file.stat().st_size<1024:return False
         with file.open('rb') as f:

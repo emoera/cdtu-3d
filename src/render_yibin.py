@@ -1,4 +1,4 @@
-"""Reproducible Blender render and quality checks for the Yibin sequence."""
+"""Reproducible Blender render and quality checks for both campuses."""
 import bpy, time
 def configure(sc,args):
     sc.render.engine=args.engine
@@ -31,6 +31,6 @@ def render(sc,args):
     for f in args.render.split(','):
         frame=int(f)
         sc.frame_set(frame);t=time.monotonic()
-        sc.render.filepath=str(args.out/('Yibin-%04d.png'%frame))
+        sc.render.filepath=str(args.out/(sc.get('campus','yibin').title()+'-%04d.png'%frame))
         bpy.ops.render.render(write_still=True)
         print('CDTU | rendered',frame,round(time.monotonic()-t,2),flush=True)
