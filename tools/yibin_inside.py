@@ -35,7 +35,8 @@ def render(args, item, seed):
     sc.render.resolution_y = round(args.width * .625)
     sc.render.resolution_percentage = 100
     sc.world = bpy.data.worlds.new('Daylight')
-    sc.world.use_nodes = True
+    if bpy.app.version < (5, 0, 0):
+        sc.world.use_nodes = True
     campuskit.base_palette()
     b = campuskit.Kit(item['name'], lod=args.lod)
     kind = item['kind']
@@ -56,6 +57,16 @@ def render(args, item, seed):
         eye = (4.13, -d/2+5.32, level+1.60)
         target = (-6.32, -d/2+4.08, level+1.89)
         lens = 23
+    # Object-space probes avoid numerical loss from georeferenced coordinates.
+    # An eye over a table, stair tread or threshold must fail this test.
+    bpy.context.view_layer.update()
+    hit, point, _, face = obj.ray_cast(eye, (0.,0.,-1.), distance=2.)
+    assert hit and abs(eye[2]-point.z-1.60)<.002, (kind, eye, point)
+    surface = obj.data.materials[obj.data.polygons[face].material_index].name
+    print(kind, len(obj.data.loop_triangles), 'triangles', 'eye', eye, 'target', target,
+          'standing on', surface, flush=True)
+    if args.check_only:
+        return
     cam = bpy.data.cameras.new(kind)
     co = bpy.data.objects.new('Eye', cam)
     sc.collection.objects.link(co)
@@ -71,18 +82,18 @@ def render(args, item, seed):
             photography.glass(m)
     sc.view_settings.exposure = args.exposure
     sc.render.filepath = str(args.out.resolve() / (kind+'.png'))
-    print(kind, len(obj.data.loop_triangles), 'triangles', 'eye', eye, 'target', target, flush=True)
     bpy.ops.render.render(write_still=True)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('out', type=Path)
-    parser.add_argument('--samples', type=int, default=32)
-    parser.add_argument('--width', type=int, default=960)
+    parser.add_argument('--samples', type=int, default=12)
+    parser.add_argument('--check-only', action='store_true')
+    parser.add_argument('--width', type=int, default=768)
     parser.add_argument('--lod', type=int, choices=(0,1), default=0)
     parser.add_argument('--view', choices=('tongbo', 'activity'))
-    parser.add_argument('--exposure', type=float, default=2.0)
+    parser.add_argument('--exposure', type=float, default=2.25)
     args = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else sys.argv[1:])
     args.out.mkdir(parents=True, exist_ok=True)
     plan = json.loads((ROOT/'data/yibin/site.json').read_text(encoding='utf-8'))

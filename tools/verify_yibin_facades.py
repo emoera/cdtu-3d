@@ -11,6 +11,7 @@ import math
 import sys
 
 import bpy
+from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,18 +20,55 @@ import campuskit
 import yibin_facades
 
 
-def check_geometry(obj, details):
+def check_rooms(mesh, details, bvh):
+    """Measure the first obstruction behind each front-facing glazing panel.
+
+    A transparent shader alone would leave a nearly flush backing behind the
+    panes. These probes also catch accidental removal of the interior geometry.
+    """
+    material = [m.name for m in mesh.materials]
+    glazed = {i for i, name in enumerate(material) if name.startswith('glass_room')}
+    assert len(glazed) >= 3, (details['name'], 'glazing variation')
+    assert 'room_timber' in material and 'room_chair' in material, details['name']
+    if details['kind'] in ('tongbo', 'pengbo', 'waterside'):
+        assert 'room_chalk' in material, details['name']
+    probes = deep = furniture = 0
+    for p in mesh.polygons:
+        # Local -Y is the nominal street facade. A slanting vent may have a
+        # deliberately empty space immediately behind it, so test fixed lights.
+        if p.material_index not in glazed or p.normal.y > -.997:
+            continue
+        probes += 1
+        start = p.center + Vector((0, .002, 0))
+        _, _, ix, distance = bvh.ray_cast(start, (0, 1, 0), 12)
+        if ix is not None and distance > 3:
+            deep += 1
+            if material[mesh.polygons[ix].material_index] in {
+                'room_chalk', 'room_chair', 'room_pinboard', 'room_timber',
+            }:
+                furniture += 1
+    assert probes > 8 and deep > .25 * probes, (details['name'], probes, deep)
+    assert furniture, (details['name'], 'no visible fit-out')
+    return probes, deep
+
+
+def check_geometry(obj, details, lod):
     mesh = obj.data
     assert not mesh.validate(verbose=True), (details, 'invalid faces')
     assert mesh.uv_layers.active, (details, 'missing UV')
     assert len(mesh.materials) > 0, (details, 'missing materials')
     assert all(math.isfinite(v) and v > 0 for v in obj.dimensions), details
     assert len(mesh.loop_triangles) > 0, details
-    if not (details['court'] or details['kind'] == 'activity'):
-        return
+    inspect = lod < 2 and details['kind'] in {
+        'tongbo', 'pengbo', 'bridge', 'waterside', 'activity'
+    }
+    if not (details['court'] or details['kind'] == 'activity' or inspect):
+        return 0, 0
     bvh = BVHTree.FromPolygons(
         [v.co[:] for v in mesh.vertices], [tuple(p.vertices) for p in mesh.polygons]
     )
+
+    probes = check_rooms(mesh, details, bvh) if inspect else (0, 0)
 
     def elevation(x, y):
         hit, _, _, _ = bvh.ray_cast((x, y, obj.dimensions.z + 10), (0, 0, -1))
@@ -51,6 +89,7 @@ def check_geometry(obj, details):
         assert abs(heights[-1] + .99) < .02, heights
         for upper, lower in zip(heights[:18], heights[1:19]):
             assert .13 < upper - lower < .17, (upper, lower)
+    return probes
 
 
 def main():
@@ -59,7 +98,7 @@ def main():
     landmarks = {'library', 'gate', 'emblem'}
     totals = []
     for lod in range(3):
-        triangles = count = courts = 0
+        triangles = count = courts = probes = deep = 0
         for j, item in enumerate(plan['buildings']):
             if item['kind'] in landmarks:
                 continue
@@ -71,7 +110,9 @@ def main():
             )
             obj = b.flush()
             try:
-                check_geometry(obj, item)
+                tested, clear = check_geometry(obj, item, lod)
+                probes += tested
+                deep += clear
                 count += 1
                 courts += int(bool(item['court']))
                 triangles += len(obj.data.loop_triangles)
@@ -79,6 +120,8 @@ def main():
                 mesh = obj.data
                 bpy.data.objects.remove(obj, do_unlink=True)
                 bpy.data.meshes.remove(mesh)
+        if probes:
+            print(f'LOD {lod} has >3 m clear depth on {deep} of {probes} facade probes')
         totals.append(triangles)
         print(f'LOD {lod} passed for {count} wings, {courts} courts, {triangles} triangles')
     assert totals[0] > totals[1] > totals[2] > 0, totals

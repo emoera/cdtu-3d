@@ -15,7 +15,17 @@
 
 这是公开资料复建的外景模型。底图和实景可以核对若干主楼、主轴与湖岸的关系。部分楼群属于估测轮廓，遮挡面、门窗、层高、植被和车辆位置有推断成分。未按房间还原室内，也未完整建模校外街区。不能用于施工、导航或权属认定。每个校区的空间原点和资料独立管理，[制作计划](docs/plan.md)列出验收依据。
 
+## 写实度复核
+
+[独立审片、室内对比与迭代记录](docs/yibin/realism.md) · [教室与窗后空间](docs/yibin/facades.md) · [屋面](docs/yibin/roofs.md) · [校外山林与路网](docs/yibin/outskirts.md)
+
+开发分支正在做新一轮复核。网页和发布附件仍对应首版。
+
 ## 数据与权利
+
+[材质与全景天光](assets/realism/sources.json)来自 Poly Haven，按 CC0 提供，原作者和校验值随清单保存。林地分类依据 [ESA WorldCover 2021 v200](https://doi.org/10.5281/zenodo.7254221) 的 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 数据。
+
+Derived from ESA WorldCover 2021 v200 © ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.
 
 地图及其派生数据库含 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) 数据，遵循 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。Produced using Copernicus WorldDEM™-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA. All rights reserved.
 
