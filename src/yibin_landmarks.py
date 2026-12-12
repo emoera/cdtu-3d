@@ -23,6 +23,9 @@ _PALETTE = {
     'yb_brown': ('#503e32', .51, .15),
     'glass_yb_blue': ('#264755', .13, .35),
     'glass_yb_tea': ('#305362', .18, .37),
+    'glass_yb_lake': ('#698ca1', .13, .31),
+    'glass_yb_pale': ('#99afbc', .17, .28),
+    'yb_fins': ('#758389', .34, .45),
     'glass_yb_smoke': ('#1d3542', .14, .41),
     'yb_glasscap': ('#507178', .16, .41),
     'yb_frame': ('#273a40', .32, .62),
@@ -69,6 +72,9 @@ def _ribbon(side, a, b, z0, z1, step=1.33, recess=.22, tint='glass_yb_blue',
             doors=(), lit=False):
     """Continuous glazing including transoms, returns, fins and door pulls."""
     block = side.extents
+    atrium = z1-z0 > 7.1
+    if atrium:
+        tint = 'glass_yb_lake'
     block(a, b, recess+.06, z0, z1, .12, tint)
     for x in (a, b):
         side.box(x, recess*.5, (z0+z1)/2, .1, recess+.1, z1-z0, 'yb_frame')
@@ -82,22 +88,25 @@ def _ribbon(side, a, b, z0, z1, step=1.33, recess=.22, tint='glass_yb_blue',
     bays = max(1, round((z1-z0)/3.9))
     for i in range(count+1):
         x = a+(b-a)*i/count
-        side.box(x, recess-.07, (z0+z1)/2, .076, .17, z1-z0, 'yb_frame')
+        mullion = (.157 if i%4 == 0 else .114) if atrium else .076
+        side.box(x, recess-.07, (z0+z1)/2, mullion, .24 if atrium else .17,
+                 z1-z0, 'yb_fins' if atrium else 'yb_frame')
         if i < count and i % 5 == 1:
             side.panel(x+.04, x+(b-a)/count-.04, z0+.10, z1-.10, .008,
-                       'glass_yb_tea', recess-.01)
+                       'glass_yb_pale' if atrium else 'glass_yb_tea', recess-.01)
     for i in range(bays):
         for t, th in ((.72, .046), (.98, .108)):
             z = z0+(z1-z0)*(i+t)/bays
             side.box((a+b)/2, recess-.04, z, b-a, .108, th, 'yb_frame')
-    if side.b.lod == 0 and z1-z0>7.1:
+    if side.b.lod < 2 and atrium:
         for i in range(1,bays):
             floor = z0+(z1-z0)*i/bays
             side.box((a+b)/2,recess-.025,floor-.31,b-a,.063,.48,'glass_yb_tea')
             for j in range(count):
                 if (j*7+i*11)%13 < 4:
                     x = a+(b-a)*(j+.5)/count
-                    side.box(x,recess-.032,floor-.92,(b-a)/count-.14,.039,.65,'glass_yb_smoke')
+                    tint = 'glass_yb_pale' if (j+i)%3 else 'glass_yb_smoke'
+                    side.box(x,recess-.032,floor-.92,(b-a)/count-.14,.039,.65,tint)
     for x in doors:
         for dx in (-1.88, -1.13, 0, 1.13, 1.88):
             side.box(x+dx, recess-.15, z0+1.40, .093, .12, 2.80, 'silver')
@@ -224,12 +233,15 @@ def _roof(b, w, d, h):
         b.box((0, i*(d/2-.32), h-.4), (w-.35, .35, .82), 'yb_ivory')
         b.box((i*(w/2-.32), 0, h-.4), (.35, d-.32, .82), 'yb_ivory')
     r = min(w,d)*.168
-    b.cylinder((0, 0, h-.16), r+.37, 1.35, 'yb_sand', 40)
-    b.cylinder((0, 0, h+.44), r+.23, .19, 'yb_frame', 40)
+    # Low cap. A high hemisphere breaks the straight parapet in the 2023
+    # main-axis aerial view, even after accounting for the camera's pitch.
+    rise = r*.15
+    b.cylinder((0, 0, h-.35), r+.37, .91, 'yb_sand', 40)
+    b.cylinder((0, 0, h+.093), r+.23, .12, 'yb_frame', 40)
     n, m = ((32,8) if b.lod < 2 else (20,5))
     def pt(i,j,delta=0):
         u,v = 2*pi*i/n, j/m*pi/2
-        return ((r+delta)*cos(u)*cos(v), (r+delta)*sin(u)*cos(v), h+.53+(r*.43+delta)*sin(v))
+        return ((r+delta)*cos(u)*cos(v), (r+delta)*sin(u)*cos(v), h+.15+(rise+delta)*sin(v))
     for i in range(n):
         for j in range(m):
             ring = [pt(i,j), pt(i+1,j), pt(i+1,j+1)]
@@ -240,7 +252,7 @@ def _roof(b, w, d, h):
                 b.rod(pt(i,j,.04), pt(i,j+1,.04), .044, 'silver', 5)
                 if j and j%2:
                     b.rod(pt(i,j,.05), pt(i+1,j,.05), .037, 'yb_frame', 5)
-    b.cylinder((0,0,h+.54+r*.43), .46, .10, 'silver', 12)
+    b.cylinder((0,0,h+.16+rise), .46, .10, 'silver', 12)
     for x in (-w*.34, w*.34):
         for y in (-d*.235, 0, d*.235):
             b.box((x,y,h-.47), (6.3,10,.65), 'stone')
@@ -321,6 +333,7 @@ def _annex(b, w, d, plinth):
         recess = 2.14
         depth = 18 if turn == pi else 12.2
         _ramp(b,s.pt(a,0,h),s.pt(c,0,h),.41,.55,'yb_ivory')
+        s.box((a+c)/2,(recess+depth)*.5,-.075,c-a,depth-recess,.18,'concrete')
         s.box((a+c)/2,depth*.5,h-.31,c-a,depth,.62,'yb_lime')
         s.box((a+c)/2,depth*.5,h+.06,c-a-.39,depth-.32,.12,'yb_sedge')
         for x in (a,c):
@@ -366,6 +379,8 @@ def library(b, w=54.0, d=58.0, h=40.2, floors=8):
     b.box(((west+c)/2,0,(z1-.16)/2), (c-west-2.95,d-3.1,z1-.16), 'yb_frame')
     b.box((0,0,(z1+h-1.1)/2), (w-5.2,d-4.9,h-1.1-z1), 'yb_frame')
     b.box(((west+c)/2,0,.095), (c-west-.14,d-.14,.19), 'yb_sand')
+    b.box(((west+c)/2,0,-.077), (c-west-.25,d-.25,.17), 'concrete')
+    b.box((west-2.17,-back+15.72,-.077), (4.25,28.61,.17),'concrete')
     # Main entrance and the separate side door behind the upper pedestrian deck.
     ledge = 7.5*u
     _ribbon(f,-5,c-.27,.11,ledge,1.48,1.11,doors=(-2,3,8,16))
@@ -376,6 +391,12 @@ def library(b, w=54.0, d=58.0, h=40.2, floors=8):
         f.box(-17.75+i*2.125,-.008,ledge*.5,.021,.016,ledge,'yb_shadow')
     f.box(6.26,-1.34,ledge+.11,41.5,2.96,.24,'yb_copper')
     f.box(6.26,-2.68,ledge-.025,41.3,.068,.047,'light')
+    if b.lod < 2:
+        for i in range(13):
+            x = -13.72 + 3.30*i
+            f.box(x,-1.25,ledge-.033,.19,.20,.068,'yb_frame')
+            f.box(x,-1.25,ledge-.072,.146,.15,.015,'light')
+            f.box(x,-1.43,ledge+.24,.026,2.76,.027,'yb_brown')
     _ribbon(f,west+6.6,west+15,.08,ledge,1.44,.69,doors=(west+10.7,))
     fill(f,west,west+6.6,0,ledge)
     fascia(f,west+15,-17.75,0,ledge,8,1,.55)
@@ -533,32 +554,35 @@ def _brush(side, x, z, size, strokes):
         side.b.mesh(verts,[tuple(reversed(f)) for f in faces],'yb_brass')
 
 
-def _hedge(b, x, y, w, d):
+def _hedge(b, x, y, w, d, side=0):
     b.box((x,y,.095),(w,d,.19),'soil')
     b.box((x,y,.195),(w-.04,d-.04,.21),'yb_hedge')
-    rng = Random(110)
+    rng = Random(110+side)
     for k in (1,-1):
         b.box((x+k*(w-.37)*.5,y,.22),(.37,d,.33),'yb_hedge')
         b.box((x,y+k*(d-.37)*.5,.22),(w,.37,.33),'yb_hedge')
-    count = (650,300,84)[min(2,b.lod)]
+    count = ((293,132,41) if side else (635,305,107))[min(2,b.lod)]
     for i in range(count):
         px = x+rng.uniform(-w*.49,w*.49)
         py = y+rng.uniform(-d*.45,d*.45)
         exterior = abs(px-x)>w/2-.51 or abs(py-y)>d/2-.50
         r = rng.uniform(.08,.19) * (1 if b.lod < 2 else 1.68)
-        z = (.365 if exterior else .32) + rng.uniform(-.046,.046)
+        z = (.31 if exterior else .37) + rng.uniform(-.046,.046)
         b.sphere((px,py,z),(r,r*.81,r*.67),rng.choice(('yb_leaf','yb_hedge','yb_leaftip')),5,3)
         if not exterior and rng.random()<.89:
-            tone = rng.choice(('yb_yellow','yb_marigold','yb_marigold'))
+            if side:
+                tone = rng.choice(('yb_marigold','yb_clay','red','red'))
+            else:
+                tone = rng.choice(('yb_yellow','yb_marigold','yb_marigold'))
             if b.lod == 0:
-                for j in range(3):
+                for j in range(2 if side else 3):
                     theta = rng.random()*pi*2
                     xx = px+.65*r*cos(theta)
                     yy = py+.65*r*sin(theta)
-                    head = z+r*.71+rng.uniform(.008,.071)
+                    head = z+r*.72+rng.uniform(.014,.087)
                     b.sphere((xx,yy,head),(r*.24,r*.24,r*.18),tone,5,2)
             else:
-                b.sphere((px,py,z+.11),(r*.38,r*.38,r*.27),tone,5,3)
+                b.sphere((px,py,z+.13),(r*.42,r*.42,r*.29),tone,5,3)
 
 
 def _wicket(b, center, direction, width, d, h, rng):
@@ -596,30 +620,86 @@ def _wicket(b, center, direction, width, d, h, rng):
                 f.box(width*t*u,.57,.97,.29,.70,.06,'yb_frame')
                 f.box(width*t*u,.50,1.23,.072,.075,.50,'steel')
                 f.box(width*t*u,.50,1.51,.19,.13,.28,'yb_frame')
-    # Folded silver gate on the drive, leaving the travel lane clear.
-    inboard = x-s*width/2
-    b.box((inboard-s*1.62,0,.79),(.26,.61,1.56),'silver')
-    b.box((inboard-s*1.78,0,1.23),(.08,.46,.45),'yb_frame')
+    # Two impact posts outside, one on either side of the pedestrian opening.
+    for distance in (.64,.373*width):
+        xx = x-s*(width*.5-distance)
+        yy = -d*.5-.76
+        b.cylinder((xx,yy,.051),.187,.094,'yb_frame',14)
+        b.cylinder((xx,yy,.422),.109,.813,'steel',14)
+        for zz in (.645,.736):
+            b.cylinder((xx,yy,zz),.113,.05,'red',14)
+        b.cylinder((xx,yy,.831),.113,.047,'silver',14,.086)
+        if b.lod == 0:
+            for angle in (0,pi/2,pi,3*pi/2):
+                b.cylinder((xx+.146*cos(angle),yy+.146*sin(angle),.109),.018,.033,'silver',6)
+
+
+def _concertina(b, s, length):
+    """Scissor links, fixed rim and wheeled drive. Leave one vehicle lane clear."""
+    origin = 7.28
+    count = 14
+    spacing = length/count
+    for j in range(count+1):
+        x = s*(origin+j*spacing)
+        b.box((x,0,1.39),(.037,.51,.039),'silver')
+        b.box((x,0,.17),(.065,.53,.058),'yb_frame')
+        for k in (-1,1):
+            y = .237*k
+            b.box((x,y,.764),(.044,.043,1.30),'silver')
+            b.rod((x,y,.113),(x,y+.081*k,.113),.108,'rubber',10)
+            if b.lod < 2:
+                b.rod((x,y+.082*k,.113),(x,y+.090*k,.113),.057,'steel',8)
+                b.box((x,y,1.12),(.051,.054,.067),'yb_frame')
+            if j < count:
+                nextx = x+s*spacing
+                for a in (-1,1):
+                    offset = y+k*(.035+a*.013)
+                    b.rod((x,offset,.686-a*.301),(nextx,offset,.686+a*.301),
+                          .014,'steel',5)
+                if b.lod == 0:
+                    mid = (x+nextx)*.5
+                    b.rod((mid,y+k*.017,.686),(mid,y+k*.078,.686),.028,'steel',8)
+    xx = s*(origin+length+.175)
+    b.box((xx,0,.769),(.31,.61,1.486),'yb_frame')
     for k in (-1,1):
-        for j in range(6):
-            xx = inboard-s*(.16+j*.232)
-            b.box((xx,k*.19,.83),(.054,.046,1.42),'silver')
-            for dz in (-.35,.35):
-                b.rod((xx,k*.19,.81-dz),(xx-s*.22,k*.19,.81+dz),.021,'silver',5)
-            b.rod((xx,k*.17,.104),(xx,k*.27,.104),.104,'black',8)
+        b.box((xx,.311*k,.843),(.272,.028,1.29),'steel')
+        b.box((xx,.331*k,1.043),(.208,.022,.51),'black')
+        b.box((xx,.348*k,1.157),(.15,.014,.065),'yb_brass')
+        b.rod((xx,k*.257,.118),(xx,k*.342,.118),.112,'rubber',10)
+    b.box((xx,0,1.52),(.34,.64,.065),'silver')
+    b.cylinder((xx,0,1.588),.073,.107,'yb_marigold',12,.067)
+
+
+def _gate_floor(b,w,d):
+    # Seats the three separate elements on one slab, including the drive lanes.
+    b.box((0,0,-.078),(w-.90,d-.90,.164),'paving')
+    for i in range(-25,26):
+        b.box((i*1.19,0,.004),( .014,d-.91,.009),'stone')
+    for j in range(-5,6):
+        b.box((0,j*.88,.004),(w-.91,.018,.010),'stone')
+    for k in (-1,1):
+        b.box((k*7.48,0,.006),(.176,d-.91,.01),'yb_shadow')
+        b.box((k*16.34,0,.006),(.176,d-.91,.01),'yb_shadow')
+        # Dark slotted drainage channel across the vehicle gate.
+        b.box((k*11.89,-4.38,.008),(8.71,.19,.016),'yb_frame')
+        if b.lod < 2:
+            for j in range(74):
+                b.box((k*(7.59+.117*j),-4.38,.014),(.035,.187,.008),'steel')
 
 
 def gate(b, w=62, d=10, h=6.0):
     """Yibin south-east entrance including the eight-slab white name stone."""
     _palette(b)
     rng = Random(913)
+    _gate_floor(b,w,d)
     sw = 14.5
     height = 2.16
     b.box((0,0,.18),(sw+.06,2.04,.36),'yb_sand')
     b.box((0,0,1.25),(sw-.20,1.79,1.77),'yb_shadow')
     for i in range(8):
+        tone = 'yb_ivory' if i in (1,5) else 'yb_marble'
         b.box(((i-3.5)*sw/8,0,(height+.36)*.5),
-              (sw/8-.013,1.92,height-.36),'yb_marble')
+              (sw/8-.017,1.92,height-.36),tone)
     f = _Side(b,(0,-.962))
     for i,strokes in enumerate(_NAME):
         _brush(f,(i-2.5)*sw/8,1.28,1.24,strokes)
@@ -628,6 +708,8 @@ def gate(b, w=62, d=10, h=6.0):
         b.box((0,i*.984,.316),(sw+.02,.075,.08),'stone')
         width = w*.228
         _wicket(b,i*(w-width)*.5,i,width,d,h,rng)
+        _hedge(b,i*(w*.5+2.7),-d*.5-1.73,8.1,3.5,side=i)
+        _concertina(b,i,5.04 if i==1 else 4.75)
 
 
 def _medal_letters(b, point, text, r, span, height, z, top=False):

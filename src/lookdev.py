@@ -2,7 +2,8 @@
 Call apply() after assembly. Keep Web exports on the plain source palette.
 """
 
-from math import cos, sin, radians
+from math import cos, radians, sin
+
 import bpy
 from mathutils import Vector
 
@@ -127,8 +128,8 @@ def _daylight(scene, hour, quality):
     g.set(sep.inputs[0], ray)
     z = sep.outputs["Z"]
     rise = g.remap(z, -0.02, 0.80, 0.0, 1.0, -1630, 600)
-    up = g.op("POWER", rise, 0.48, -1420, 600)
-    sky = g.mix((0.90, 1.072, 1.26, 1), (0.076, 0.303, 0.68, 1), up, -980, 620, label="天际薄霾")
+    up = g.op("POWER", rise, 0.36, -1420, 600)
+    sky = g.mix((0.818, 1.112, 1.404, 1), (0.035, 0.296, 0.755, 1), up, -980, 620, label="天际薄霾")
     dot = g.vec("DOT_PRODUCT", ray, direction, -1640, 20)
     forward = g.remap(dot, 0.18, 1.0, 0.0, 1.0, -1410, 50)
     halo = g.op("POWER", forward, 8.0, -1170, 40)
@@ -166,23 +167,23 @@ def _shade(c, k):
 
 def _water(g, p, uv, quality):
     # Crosswind, travelling capillary waves. UV distance is in metres.
-    drift = g.vec("MULTIPLY", uv, (1.35, 4.82, 1), -1420, 540)
-    waves = g.noise(drift, 1.85, 3.0, -1120, 540, "横风波纹", 0.00321)
+    drift = g.vec("MULTIPLY", uv, (0.77, 2.75, 1), -1420, 540)
+    waves = g.noise(drift, 0.71, 2.7, -1120, 540, "横风波纹", 0.00321)
     if quality != "preview":
         offset = g.vec("MULTIPLY", uv, (3.11, 1.84, 1), -1420, 110)
-        chop = g.noise(offset, 3.87, 2.5, -1120, 100, "交叉小波", -0.00536)
-        waves = g.mix(waves, chop, 0.27, -840, 360)
-    g.set(p.inputs["Normal"], g.bump(waves, 0.35, 0.043, -420, 130, "水波法线"))
+        chop = g.noise(offset, 1.68, 2.45, -1120, 100, "交叉小波", -0.00536)
+        waves = g.mix(waves, chop, 0.19, -840, 360)
+    g.set(p.inputs["Normal"], g.bump(waves, 0.50, 0.122, -420, 130, "水波法线"))
     tint = g.noise(uv, 0.103, 3.0, -1110, -340, "藻色变化")
     colour = g.mix((0.015, 0.05, 0.052, 1), (0.061, 0.168, 0.153, 1), tint, -760, -320)
     g.set(p.inputs["Base Color"], colour)
     for key, value in [
         ("IOR", 1.333),
         ("Metallic", 0.028),
-        ("Roughness", 0.094),
-        ("Coat Weight", 0.34),
+        ("Roughness", 0.066),
+        ("Coat Weight", 0.44),
         ("Coat IOR", 1.333),
-        ("Coat Roughness", 0.116),
+        ("Coat Roughness", 0.075),
         ("Transmission Weight", 0.16),
     ]:
         g.set(p.inputs[key], value)
@@ -205,40 +206,104 @@ def _glass(g, p, uv):
     g.set(p.inputs["Roughness"], rough)
 
 
-def _ground(g, p, uv, name, quality):
-    mountain = name == "mountain"
-    coarse = g.noise(
-        uv, 0.008 if mountain else 0.18, 5.0, -1450, 600, "坡面色带" if mountain else "草色斑块"
-    )
-    coarse = g.remap(coarse, 0.28, 0.74, 0.0, 1.0, -1190, 620)
-    palette = (
-        ((0.008, 0.032, 0.019, 1), (0.069, 0.115, 0.048, 1))
-        if mountain
-        else ((0.074, 0.145, 0.034, 1), (0.263, 0.323, 0.087, 1))
-    )
-    colour = g.mix(*palette, coarse, -960, 620)
-    grain = g.noise(
-        uv,
-        0.155 if mountain else 18.0,
-        2.0 if quality == "preview" else 4.0,
-        -1430,
-        100,
-        "林冠细纹" if mountain else "草茎微纹",
-    )
-    grain = g.remap(grain, 0.31, 0.68, 0.55, 1.18, -1150, 120)
-    colour = g.mix(colour, grain, 0.54, -730, 520, "MULTIPLY")
-    if mountain:
-        # Approximate aerial perspective only on remote terrain to avoid
-        # path-traced world volumes throughout a kilometre-wide exterior.
-        if quality != "preview":
-            g.set(p.inputs["Normal"], g.bump(grain, 0.42, 1.12, -490, 60, "远山林冠"))
-        distance = g.node("CameraData", -1270, -240).outputs["View Distance"]
-        haze = g.remap(distance, 250, 3200, 0.014, 0.51, -1050, -240, "山体空气透视")
-        haze_colour = (0.29, 0.515, 0.685, 1.0)
-        colour = g.mix(colour, haze_colour, haze, -460, 540)
-        g.set(p.inputs["Emission Color"], haze_colour)
-        g.set(p.inputs["Emission Strength"], g.op("MULTIPLY", haze, 0.36, -750, -240))
-    elif quality == "final":
+def _ridge(g, p, quality):
+    # World-space 3D noise keeps the forest continuous across steep slopes,
+    # including the point at which a planar-UV projection changes its axis.
+    xyz = g.node("NewGeometry", -2370, 490, "山体世界坐标").outputs["Position"]
+    sep = g.node("SeparateXYZ", -2190, 840)
+    g.set(sep.inputs[0], xyz)
+    low = g.remap(sep.outputs["Z"], -6.0, 120.0, 1.0, 0.0, -1910, 860, "坡脚低地")
+    zone = g.noise(xyz, 0.0085, 4.0, -2140, 450, "林班")
+    extent = g.op("MULTIPLY", low, 0.106, -1670, 890)
+    zone = g.op("ADD", zone, extent, -1430, 760)
+    canopy = g.remap(zone, 0.31, 0.69, 0.0, 1.0, -1200, 730, "山地常绿林")
+    colour = g.mix((0.0054, 0.019, 0.009, 1), (0.044, 0.104, 0.028, 1), canopy, -950, 720)
+    edge = g.remap(zone, 0.61, 0.745, 0.0, 1.0, -1200, 474, "林缘嫩叶")
+    colour = g.mix(colour, (0.117, 0.182, 0.036, 1), edge, -740, 650)
+    cell = g.node("TexVoronoi", -2120, -70, "约 7 米林冠")
+    cell.voronoi_dimensions = "3D"
+    cell.feature = "F1"
+    cell.inputs["Scale"].default_value = 0.139
+    g.set(cell.inputs["Vector"], xyz)
+    lobes = g.remap(cell.outputs["Distance"], 0.035, 0.74, 1.28, 0.4, -1760, -30)
+    shoots = g.noise(xyz, 0.26, 2.0 if quality == "preview" else 3.6, -1770, 380, "枝叶与灌木")
+    shoots = g.remap(shoots, 0.28, 0.68, 0.38, 1.68, -1520, 310)
+    crowns = g.op("MULTIPLY", shoots, lobes, -1270, 205)
+    colour = g.mix(colour, crowns, 0.83, -500, 570, "MULTIPLY", "林冠亮暗")
+    forest_normal = g.bump(crowns, 0.54, 1.24, -660, 140, "坡面林冠凹凸")
+    # Attenuate reflected light once, add a cool scattering term once. A
+    # second, paler layer only appears beyond the nearest hills.
+    distance = g.node("CameraData", -1660, -480).outputs["View Distance"]
+    extinction = g.op("MULTIPLY", distance, -0.000245, -1440, -480)
+    trans = g.op("POWER", 2.71828183, extinction, -1230, -460)
+    fog = g.op("SUBTRACT", 1.0, trans, -1000, -440)
+    blue = g.remap(distance, 980.0, 3600.0, 0.0, 1.0, -1280, -720, "叠山远雾")
+    air = g.mix((0.027, 0.07, 0.115, 1), (0.228, 0.364, 0.512, 1), blue, -780, -680, label="林区空气层")
+    # The campus is a flat cutout at Z=0 with world XY as its metric UV.
+    # Match all material channels at the edge, then blend into the hillside.
+    # Below datum, bring in a weaker woodland mix on low-lying terrain.
+    height = sep.outputs["Z"]
+    high = g.remap(height, 3.0, 18.0, 0.0, 1.0, -1660, 1480, "坡脚到林地 3 至 18 米")
+    valley = g.remap(height, -16.0, -3.0, 0.65, 0.0, -1660, 1180, "低洼绿地")
+    high.node.interpolation_type = "SMOOTHERSTEP"
+    valley.node.interpolation_type = "SMOOTHERSTEP"
+    weight = g.op("MAXIMUM", high, valley, -1300, 1360)
+    xy = g.vec("MULTIPLY", xyz, (1.0, 1.0, 0.0), -1900, -1230)
+    low_colour, blades = _meadow(g, xy, quality, -1740)
+    low_normal = xyz.node.outputs["Normal"]
+    if quality == "final":
+        low_normal = g.bump(blades, 0.22, 0.007, -540, -1720)
+    delta = g.vec("SUBTRACT", forest_normal, low_normal, -690, -900)
+    delta = g.vec("SCALE", delta, weight, -465, -780)
+    normal = g.vec("ADD", low_normal, delta, -250, -505)
+    unit = g.node("VectorMath", -72, -505, "坡脚连续法线")
+    unit.operation = "NORMALIZE"
+    g.set(unit.inputs[0], normal)
+    g.set(p.inputs["Normal"], unit.outputs[0])
+    colour = g.mix(colour, (0.0, 0.0, 0.0, 1.0), fog, -270, 540)
+    g.set(p.inputs["Base Color"], g.mix(low_colour, colour, weight, -70, 840, label="草地与林区"))
+    g.set(p.inputs["Roughness"], g.remap(weight, 0.0, 1.0, 0.90, 0.96, -470, 1420))
+    g.set(p.inputs["Specular IOR Level"], g.remap(weight, 0.0, 1.0, 0.5, 0.085, -240, 1420))
+    g.set(p.inputs["Emission Color"], air)
+    g.set(p.inputs["Emission Strength"], g.op("MULTIPLY", fog, weight, -310, -1020))
+
+
+def _shore(g, p, quality):
+    # The lake surface is Z = -1.58 m in plan_yibin.py. Tie moisture to the
+    # horizontal datum, independent of each boulder's local rotation and UV.
+    xyz = g.node("NewGeometry", -1890, 440, "博翠湖岸石").outputs["Position"]
+    sep = g.node("SeparateXYZ", -1610, 780)
+    g.set(sep.inputs[0], xyz)
+    veins = g.noise(xyz, 1.41, 4.0, -1590, 420, "砂岩色差")
+    stain = g.remap(veins, 0.24, 0.74, -0.21, 0.22, -1330, 670)
+    level = g.op("ADD", sep.outputs["Z"], stain, -1080, 740)
+    band = g.remap(level, -1.56, -1.09, 0.92, 0.0, -870, 740, "水线湿痕")
+    mix = g.remap(veins, 0.19, 0.74, 0.0, 1.0, -1340, 340)
+    dry = g.mix((0.123, 0.119, 0.093, 1), (0.387, 0.325, 0.224, 1), mix, -1100, 340)
+    grain = g.noise(xyz, 19.0, 2.6, -1330, -140, "砂石颗粒")
+    relief = g.remap(grain, 0.28, 0.76, 0.56, 1.21, -1090, -140)
+    colour = g.mix(dry, relief, 0.74, -855, 335, "MULTIPLY")
+    colour = g.mix(colour, (0.035, 0.047, 0.032, 1), band, -588, 535, label="近水岩面")
+    g.set(p.inputs["Base Color"], colour)
+    g.set(p.inputs["Roughness"], g.remap(band, 0.0, 1.0, 0.84, 0.43, -600, -285))
+    if quality != "preview":
+        surface = g.mix(veins, grain, 0.29, -852, 6)
+        g.set(p.inputs["Normal"], g.bump(surface, 0.36, 0.052, -486, 12, "砂岩表层"))
+
+
+def _meadow(g, uv, quality, dy=0):
+    # Used by both the campus and the lower slopes, in the same metric XY.
+    coarse = g.noise(uv, 0.18, 5.0, -1450, 600 + dy, "草色斑块")
+    coarse = g.remap(coarse, 0.28, 0.74, 0.0, 1.0, -1190, 620 + dy)
+    colour = g.mix((0.069, 0.126, 0.024, 1), (0.234, 0.321, 0.069, 1), coarse, -960, 620 + dy)
+    grain = g.noise(uv, 18.0, 2.0 if quality == "preview" else 4.0, -1430, 100 + dy, "草茎微纹")
+    grain = g.remap(grain, 0.31, 0.68, 0.55, 1.18, -1150, 120 + dy)
+    return g.mix(colour, grain, 0.54, -730, 520 + dy, "MULTIPLY"), grain
+
+
+def _ground(g, p, uv, quality):
+    colour, grain = _meadow(g, uv, quality)
+    if quality == "final":
         g.set(p.inputs["Normal"], g.bump(grain, 0.22, 0.007, -540, 60))
     g.set(p.inputs["Roughness"], 0.90)
     g.set(p.inputs["Base Color"], colour)
@@ -318,6 +383,11 @@ _COURT = {
 _SHADES = {
     *_COURT,
     "ys_roof",
+    "kerb",
+    "sandstone",
+    "slate",
+    "roadpaint",
+    "yellowline",
     "ys_membrane",
     "ys_fence",
     "mountain",
@@ -378,13 +448,19 @@ def apply(scene, quality="final", hour=16.0):
         if p.inputs["Base Color"].is_linked:
             continue
         g = Graph(tree)
+        if name == "mountain":
+            _ridge(g, p, quality)
+            continue
+        if name == "sandstone":
+            _shore(g, p, quality)
+            continue
         uv = g.node("TexCoord", -1900, 400, "米制 UV").outputs["UV"]
         if name == "water":
             _water(g, p, uv, quality)
         elif name.startswith("glass") or name == "yb_glasscap":
             _glass(g, p, uv)
-        elif name in ("grass", "mountain", "yb_sedge"):
-            _ground(g, p, uv, name, quality)
+        elif name in ("grass", "yb_sedge"):
+            _ground(g, p, uv, quality)
         else:
             _surface(g, p, uv, name, m.diffuse_color, quality)
     scene["Yibin daylight hour CST"] = hour

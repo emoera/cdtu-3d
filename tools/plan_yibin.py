@@ -65,7 +65,7 @@ def arch(i,title,kind,x,y,w,d,h,n,a=0,court=False,entry=True,source='实景估�
 arch(1280204336,'图书馆','library',0,0,54,58,40.2,8,note='含 1280204339 裙房。对齐校徽和正门轴，未沿用偏心的 OSM 塔楼质心。')
 built.append(fs[1280204339])
 arch('G','大学路校门','gate',2,-270,62,10,6,1)
-arch('E','校徽','emblem',1.8,-221,8,8,1.7,0)
+arch('E','校徽','emblem',1.8,-221,8,8,2.65,0)
 i=1280204338
 arch(i,'藻青楼 A','tongbo',-56.5,-184.5,47,64,21.1,5,court=(20,29))
 arch(i,'藻青楼 B','teaching',-132,-175.8,41.5,46.5,20.8,5,court=(16,18))
@@ -194,12 +194,18 @@ for args in [(-119,-209,0,13),(-133,-142,180,9),(-53,-91,90,11),(109,-59,180,9),
 walks.extend((rect(0,-59,39,14),rect(0,-33,34,18),rect(-50,8,12,82),rect(55,2,14,72)))
 walkway=clean(union(walks).difference(street).difference(water.buffer(.25)).difference(sport.buffer(-1.)).difference(union(beds)))
 # Avoid coplanar geometry with the podium, leave paved courtyards.
-walkway=clean(walkway.difference(footprint.buffer(-.5)))
+walkway=clean(walkway.difference(footprint.buffer(-.065)))
 for b in B:
     if b['court']:
         x,y,a=b['pose']
         court=loc(rect(x,y,*b['court'],a))
         walkway=clean(walkway.union(court))
+# Carve terraces before meshing, and connect the lakeside amphitheatre.
+activity_cut=rotate(rect(31-18,268.5-38.5,25.6,11),22.3,(31,268.5))
+landing=egg(12,146,6)
+terrace=rotate(rect(31-18,268.5-32,28,25),22.3,(31,268.5))
+cut=union([activity_cut,landing])
+walkway=clean(walkway.union(line([(-22,150),(1,146),(12,146)],3.2)).difference(cut).difference(water))
 plan['shore']=[]
 for g in polys(geo(water)):
     plan['shore'].append(xyseq(g.exterior.coords))
@@ -222,13 +228,18 @@ def surface(name,mat,g,z,bottom=None):
                 sides.append([v(x) for x in ring.coords])
     plan['surfaces'].append(dict(label=name,mat=mat,z=z,bottom=bottom,v=coords,f=inds,rings=sides))
 # Terrain extends beyond the boundary as a continuous ground, with wells under water.
-surface('草地与市政退界','grass',loc(box(-710,-710,710,710)).difference(water),0)
+flat=union([site.buffer(59,quad_segs=6),street.buffer(10)])
+surface('草地与市政退界','grass',flat.difference(water).difference(cut),0)
+surface('活动中心前 · 岸台基座','concrete',activity_cut,-1.1,-2.95)
+surface('仲弘楼亲水圆台','stone',landing,-.73,-2.85)
+surface('亲水步道','paving',line([(12,146),(5,146),(-15,150)],3.2).difference(landing).difference(walkway.buffer(.03)),.124,.015)
 surface('博翠湖 · 双池','water',water.buffer(.1),-1.58)
 surface('湖床','soil',water.buffer(.22),-3.15)
-surface('滨岸','sandstone',water.buffer(.28).difference(water.buffer(-.03)),.046,-2.8)
+surface('滨岸','sandstone',water.buffer(.28).difference(water.buffer(-.03)).difference(cut),.046,-2.8)
 surface('车行路','asphalt',street,.074,-.025)
 surface('石材广场及步道','paving',walkway,.134,.008)
-surface('花池','soil',union(beds),.184,.01)
+surface('花池','grass',union(beds),.215,.01)
+surface('校徽下植被','grass',egg(1.8,-221,6.74),.342,.2)
 surface('路缘石','kerb',street.buffer(.19).difference(street).difference(box(-31,-280,35,-215)).difference(water),.162,.018)
 # Markings use thin raised paint rather than a single camera-facing overlay.
 def mark(x,y,w,d,a=0,mat='roadpaint',z=.082):
@@ -282,13 +293,16 @@ for s in (-1,1):
     for j in range(10):
         y=-207+j*6.35
         prop('topiary',1.8+s*8.6,y,15*j,.75+rng.random()*.16,0,0)
-        prop('sapling',1.8+s*35.1,y-1,rng.randrange(360),rng.uniform(.86,1.09),.015,0)
+        prop('sapling',1.8+s*29.25,y-1,rng.randrange(360),rng.uniform(.86,1.09),.015,0)
     for j in range(30):
         y=-205+j*1.97
         v=1.8+s*(18+3.6*sin((y+205)*.108))
         a=degrees(atan2(1,s*.39*cos((y+205)*.108)))
         prop('purplehedge',v,y,a,.99,.0,0)
         prop('goldbed',v+1.75*s,y,a,1,.0,0)
+        prop('purplehedge',v-.92*s,y,a,1.03,.0,0)
+        prop('goldbed',v+.9*s,y,a,1.04,.0,0)
+        prop('goldbed',v+2.53*s,y,a,1.05,.0,0)
         prop('hedge',1.8+s*26.7,y,90,1,0,0)
         prop('hedge',1.8+s*6.95,y,90,.94,0,0)
     for j in range(12):
@@ -302,13 +316,13 @@ for s in (-1,1):
         prop('bench',1.8+s*32.6,y-4,-90*s,1,.14,0)
         prop('bin',1.8+s*32.6,y-5.6,-90*s,1,.14,0)
     for j in range(7):prop('bollard',2+s*(8.6+2.31*j),-263,0,1,.14,0)
-for j in range(34):
-    a=tau*j/34
-    for rad,kind in [(9.6,'hedge'),(8.3,'purplehedge'),(7.,'goldbed')]:
-        prop(kind,1.8+rad*cos(a),-221+rad*sin(a),degrees(a)+90,.88 if rad>8 else .69,.19,0)
+for j in range(40):
+    a=tau*j/40
+    for rad,kind in [(9.7,'goldbed'),(8.8,'goldbed'),(7.9,'purplehedge'),(7.,'hedge'),(6.2,'goldbed')]:
+        prop(kind,1.8+rad*cos(a),-221+rad*sin(a),degrees(a)+90,1 if rad>8 else .81,.218,0)
 for j in range(18):
     a=tau*j/18
-    prop('shrub',1.8+5.4*cos(a),-221+5.4*sin(a),degrees(a),1.04,.18,0)
+    prop('shrub',1.8+5.4*cos(a),-221+5.4*sin(a),degrees(a),.33,.18,0)
 
 # Avoid planting into buildings, sports surfaces, lawns on axis or parking.
 from collections import Counter
@@ -388,24 +402,90 @@ def prepare_relief():
     grid=np.array(dsm['z_m'])
     ys,xs=np.meshgrid(np.arange(-3000,3001,30),np.arange(-3000,3001,30),indexing='ij')
     dist=sh.distance(sh.points(xs,ys),geo(site))
-    r=np.clip((dist-30)/180,0,1)
+    r=np.clip((dist-52)/215,0,1)
     heights=np.clip(grid,-16,450)*r*r*(3-2*r)
     # clip out the site and transition to zero at the plaza verge
-    mask=sh.contains_xy(geo(site.buffer(40)),xs,ys)
+    mask=sh.contains_xy(geo(site.buffer(24)),xs,ys)
     plan['relief']={'z':np.round(heights,2).tolist(),'mask':[''.join('1' if c else '0' for c in row) for row in mask]}
     return mask,heights
 mask,heights=prepare_relief()
 # Off-campus clusters on the forest slopes are scenery, with no assumed building footprints.
 out=geo(site)
-for i in range(1850):
+for i in range(3500):
     x,y=rng.uniform(-1050,380),rng.uniform(-550,820)
     u,v=(x+3000)/30,(y+3000)/30
     ix,iy=int(u),int(v)
     if mask[iy,ix] or out.distance(Point(x,y))<65:continue
     fx,fy=u-ix,v-iy
     h=(1-fy)*((1-fx)*heights[iy,ix]+fx*heights[iy,ix+1])+fy*((1-fx)*heights[iy+1,ix]+fx*heights[iy+1,ix+1])
-    if h<7:continue
-    plan['props'].append(['camphor',round(x,2),round(y,2),round(h-1.2,2),rng.randrange(360),round(rng.uniform(1.4,3.1),2),2,0])
+    if h<4 or h>rng.uniform(15,122) or rng.random()<.76:continue
+    plan['props'].append(['camphor',round(x,2),round(y,2),round(h-1.2,2),rng.randrange(360),round(rng.uniform(.78,1.17),2),2,0])
+# Check against the occupied ground floor, not a screen-space mask.
+for i in range(1,23):
+    for side in (-1,1):
+        if i%2==0:
+            prop('ginkgo',side*(44+i*4.8),-278+rng.uniform(-5,5),i*33,.85,.01,1)
+        prop('hedge',side*(33+i*2),-258+side*.25,0,1,.015,1)
+for s in (-1,1):
+    for i in range(20):
+        y=-192+i*7
+        prop('shrub',1.8+s*(33.25+sin(i*.82)),y,i*19,.82,.02,1)
+    for j in range(14):
+        x=1.8+s*(8+j*1.45)
+        prop('goldbed',x,-209.75,0,.8,.03,0)
+        prop('goldbed',x,-145.25,0,.8,.03,0)
+    for i in range(10):
+        prop('topiary',s*(29+3.5*i),-47.3,18*i,.61,.13,0)
+    for i in range(9):
+        prop('sapling',s*70,-126+i*7,34*i,1.05,.015,0)
+# Site furniture is secondary to fixed entrances and clearances.
+block=prep(geo(union([footprint.buffer(.75),terrace,egg(12,146,10.1)])))
+keep=[]
+for item in plan['props']:
+    k,x,y,z,a,s,l,v=item
+    if k=='car' and any(hypot(x-u,y-w)<.035 for u,w in ((53.02,217.925),(50.539,218.858),(40.617,222.587))):continue
+    if block.contains(Point(x,y)) and not (k=='bamboo' and z==.09):continue
+    if k=='reed':item[3]=-.23
+    if k=='plum' and (int(abs(x)*10)%5):item[0]='camphor';item[5]=round(.71*s,3)
+    if k=='hedge' and street.contains(loc(Point(x,y))):continue
+    keep.append(item)
+plan['props']=keep
+# Shrubs and high-relief garden accents along the entrance. The photos place
+# palms and young trees here; individual species and spacing are approximations.
+for side in (-1,1):
+    for j in range(16):
+        x=side*(35+j*3.6)
+        prop('shrub',x,-266+rng.uniform(-1.8,1.8),j*37,rng.uniform(.82,1.41),.015,1)
+    for j in range(30):
+        x=side*(15+j*1.64);y=-57.8
+        prop('hedge',x,y,0,.92,.133,0)
+    for j in range(5):
+        x=side*(32+j*6.9)
+        prop('sapling',x,-51.6,j*33,1.02,.13,0)
+        prop('treepit',x,-51.6,0,1,.133,0)
+    for j in range(9):
+        prop('topiary',side*(12+2*j),-223,.0,.7,.06,0)
+# Perimeter tree belt. Vary the spacing, with gaps at streets and sports fields.
+outside=flat.difference(site.buffer(3)).difference(street.buffer(4)).difference(rect(0,-294,165,68))
+for _ in range(1760):
+    x,y=rng.uniform(-491,307),rng.uniform(-338,548)
+    if outside.contains(Point(x,y)) and reserve(x,y):
+        for j in range(rng.randrange(2,7)):
+            u,v=x+rng.gauss(0,5.4),y+rng.gauss(0,5.4)
+            if outside.contains(Point(u,v)) and reserve(u,v):
+                prop(rng.choice(('camphor','ginkgo','camphor','sapling')),u,v,rng.randrange(360),rng.uniform(.77,1.56),.01,2)
+# Vegetation along the waterline and low slopes. Broad areas remain open at
+# the semicircular stand and steps leading to the activity centre.
+for polygon in polys(water):
+    for x,y,a in along(polygon.exterior,2.1):
+        if terrace.buffer(2).contains(Point(x,y)) or Point(x,y).distance(Point(12,146))<10:continue
+        for side in (-1,1):
+            u,v=offset(x,y,a,0,side*.72)
+            if water.contains(Point(u,v)):
+                prop('reed',u,v,a,rng.uniform(1.12,1.7),-1.65,1)
+            elif not walkway.contains(Point(u,v)):
+                prop('shrub',u,v,a,rng.uniform(.38,.94),-.085,1)
+
 (DATA/'site.json').write_text(json.dumps(plan,ensure_ascii=False,separators=(',',':'))+'\n')
 print(len(B),'architecture',len(plan['props']),'instances',Counter(o[0] for o in plan['props']))
 print('terrain',len(plan['surfaces']),'layers,',sum(len(s['f']) for s in plan['surfaces']),'surface triangles')

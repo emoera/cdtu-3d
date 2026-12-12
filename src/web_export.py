@@ -6,6 +6,7 @@ the node. Linked mesh data and empty parents are deliberately left intact.
 """
 from contextlib import contextmanager
 import json
+import os
 from pathlib import Path
 import struct
 import tempfile
@@ -76,6 +77,82 @@ def _check_references(manifest, scene):
     return labels
 
 
+def _compact(path, data, scene):
+    """Remove generated UVs on flat-colour primitives and keep atlas UVs intact.
+
+    Only rewrite the static, non-interleaved profile built above. Avoid changing
+    unexpected exports whose animation or extension data can index accessors.
+    Copy one view at a time to avoid holding a second full BIN chunk in RAM.
+    """
+    allowed = {"KHR_materials_clearcoat", "KHR_materials_specular", "KHR_materials_ior",
+               "KHR_materials_emissive_strength", "KHR_materials_transmission",
+               "KHR_materials_volume", "KHR_materials_unlit", "KHR_texture_transform"}
+    if set(data.get("extensionsUsed", [])) - allowed or data.get("skins") or data.get("animations"):
+        return 0
+    if any("sparse" in a or "bufferView" not in a for a in data["accessors"]):
+        return 0
+    used = set()
+    for mesh in data["meshes"]:
+        for prim in mesh["primitives"]:
+            if "targets" in prim:
+                raise ValueError("Unexpected morph targets in static GLB")
+            material = data["materials"][prim["material"]] if "material" in prim else {}
+            attrs = prim["attributes"]
+            # Conservatively retain all UV sets if any material texture occurs.
+            if "Texture" not in json.dumps(material):
+                for name in list(attrs):
+                    if name.startswith("TEXCOORD_"):
+                        del attrs[name]
+            used.update(attrs.values())
+            if "indices" in prim:
+                used.add(prim["indices"])
+    access_map = {old:new for new,old in enumerate(sorted(used))}
+    data["accessors"] = [data["accessors"][old] for old in access_map]
+    for mesh in data["meshes"]:
+        for prim in mesh["primitives"]:
+            attrs = prim["attributes"]
+            for name,index in attrs.items():
+                attrs[name] = access_map[index]
+            if "indices" in prim:
+                prim["indices"] = access_map[prim["indices"]]
+    refs = data["accessors"] + data.get("images", [])
+    view_map = {old:new for new,old in enumerate(sorted({ref["bufferView"] for ref in refs}))}
+    data["bufferViews"] = [data["bufferViews"][old] for old in view_map]
+    for ref in refs:
+        ref["bufferView"] = view_map[ref["bufferView"]]
+    source_views = []
+    total = 0
+    for view in data["bufferViews"]:
+        n = view["byteLength"]
+        source_views.append((view.get("byteOffset",0), n))
+        view["byteOffset"] = total
+        total += n + (-n % 4)
+    data["buffers"][0]["byteLength"] = total
+    if scene.get("CRS"):
+        data["asset"].setdefault("extras", {}).update({
+            "projected_crs": scene["CRS"], "axes": ["east", "up", "south"], "units": "m",
+        })
+    payload = json.dumps(data, ensure_ascii=False, separators=(",",":"), allow_nan=False).encode("utf-8")
+    payload += b" " * (-len(payload) % 4)
+    output = path.with_name("compact.glb")
+    with path.open("rb") as source, output.open("wb") as dest:
+        source.seek(12)
+        begin = struct.unpack("<I", source.read(4))[0] + 28
+        dest.write(struct.pack("<4sIII4s", b"glTF", 2, 28+len(payload)+total, len(payload), b"JSON"))
+        dest.write(payload)
+        dest.write(struct.pack("<I4s", total, b"BIN\0"))
+        for offset, length in source_views:
+            source.seek(begin+offset)
+            chunk = source.read(length)
+            if len(chunk) != length:
+                raise ValueError("Incomplete binary data during UV compaction")
+            dest.write(chunk)
+            dest.write(b"\0" * (-length % 4))
+    saved = path.stat().st_size - output.stat().st_size
+    os.replace(output, path)
+    return saved
+
+
 def export(path):
     """Write to a temporary sibling first. Return compact statistics for build logs."""
     dest = Path(bpy.path.abspath(str(path))).expanduser().resolve()
@@ -91,7 +168,10 @@ def export(path):
             result = bpy.ops.export_scene.gltf(
                 filepath=str(tmp), check_existing=False, export_format='GLB',
                 use_active_scene=True, use_renderable=True,
-                export_copyright="Map-derived geometry © OpenStreetMap contributors, ODbL 1.0",
+                export_copyright=" ".join(filter(None, [
+                    scene.get("attribution", "Map-derived geometry © OpenStreetMap contributors, ODbL 1.0"),
+                    scene.get("dem", ""),
+                ])),
                 export_yup=True, export_apply=False, export_gpu_instances=False,
                 export_hierarchy_flatten_objs=False, export_shared_accessors=False,
                 export_cameras=False, export_lights=False, export_extras=False,
@@ -106,9 +186,10 @@ def export(path):
             raise RuntimeError(f"Blender glTF exporter stopped with {result}")
         contents = _read_manifest(tmp)
         labels = _check_references(contents, scene)
+        saved = _compact(tmp, contents, scene)
         tmp.replace(dest)
     stats = {
-        "bytes": dest.stat().st_size, "labels": labels,
+        "bytes": dest.stat().st_size, "labels": labels, "uv_bytes_saved": saved,
         "mesh_nodes": sum("mesh" in n for n in contents["nodes"]),
         "meshes": len(contents["meshes"]), "images": len(contents.get("images", [])),
         "seconds": round(time.monotonic() - start, 2),

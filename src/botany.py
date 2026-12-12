@@ -385,7 +385,7 @@ class Plant:
 def grass(b, r, reed=False):
     """Individual folded narrow leaves, rooted in several offset tussocks."""
     blades = [
-        b.define("Botany.Blade.%d" % i, c)
+        b.define(f"Botany.Blade.{i}", c)
         for i, c in enumerate(("#526933", "#677940", "#8c994d", "#a4a362", "#847f4f"))
     ]
     for i in range((10, 6, 4)[b.lod]):
@@ -437,7 +437,7 @@ def treepit(b):
 def flowerbed(b, r, gold=False):
     """Low border flowers, with a dedicated yellow variant for the emblem."""
     petal = [
-        b.define("Botany.Petal.%d" % i, c)
+        b.define(f"Botany.Petal.{i}", c)
         for i, c in enumerate(("#f6b944", "#c94e3f", "#e4842d", "#eddd91"))
     ]
     leaf = b.define("Botany.Flower", "#486031")

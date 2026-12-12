@@ -417,6 +417,10 @@ def _academic(f, side, kind, z0, step, n, rng):
         for j,p in enumerate(_centers(avail-2*strip,bays)):
             x = p+center
             opening = span*(.48 if j%3==0 else .59)
+            if kind=='office':
+                opening = span*(.799,.664,.831,.473,.838)[(j+i//2)%5]
+            elif not central:
+                opening = span*(.45,.66,.73,.49,.61,.72)[j%6]
             stone = 'cdtuf_panel'
             if copper and round(bays*.68)<=j<round(bays*.91):
                 stone = 'cdtuf_louver'
@@ -436,11 +440,33 @@ def _academic(f, side, kind, z0, step, n, rng):
             if f.lod<2:
                 f.box(x,-.247,z+height*.232,opening,.114,.071,'frame')
                 f.box(x,-.211,z-height*.27,opening,.21,height*.08,'frame')
+                f.box(x,-.114,z-height*.5,opening+.047,.327,.068,'silver')
+                if not central and (j+1)%6==0:
+                    f.box(x-span*.5,.104,z,.179,.298,height,'cdtuf_sunshade')
+                if kind=='office':
+                    f.box(x,-.195,z-height*.351,opening,.177,height*.262,'frame')
+                    if f.lod==0:
+                        for g in _centers(height*.22,5):
+                            f.box(x,-.084,z-height*.351+g,opening,.081,.021,'steel')
+                if j%4==1 and i%3:
+                    f.box(x,-.223,z,.053,.084,height,'frame')
                 if f.lod==0:
                     for s in (-1,1):
                         f.box(x+s*opening*.475,-.254,z,.055,.116,height,'frame')
-                    if rng.random()<.09:
+                    chance = rng.random()
+                    if chance<.144:
                         f.sheet(x,-.222,z+height*.365,opening-.049,height*.239,'glass_dark',.227)
+                        f.box(x,.009,z+height*.245,opening,.047,.047,'frame')
+                        for sign in (-1,1):
+                            edge = x+sign*opening*.474
+                            f.line((edge,.007,z+height*.245),
+                                   (edge,-.225,z+height*.485),.024,'frame')
+                    elif chance<.312:
+                        f.sheet(x,-.277,z+.138*height,opening-.039,.68*height,'cdtuf_curtain')
+                        for t in _centers(opening*.88,6):
+                            f.sheet(x+t,-.269,z+.139*height,.018,.661*height,'steel')
+                    if j%4==0:
+                        f.sheet(x-span*.5,.028,z,.017,step,'stone')
 
 
 def _screen_wall(f, side, z0, step, n, rng):
@@ -537,6 +563,8 @@ def _residence(f, side, pitch, n, seed, entrance):
                 f.box(u,-.17,z+pitch*.535,span,.354,pitch*.75,'cdtuf_panel')
                 continue
             width = span*(.61 if end else .875)
+            if not end and j in (count//3,2*count//3):
+                width *= .915
             x = u
             h = .737*pitch
             mid = z+.533*pitch
@@ -545,9 +573,9 @@ def _residence(f, side, pitch, n, seed, entrance):
             if end:
                 _frame(f,x,mid,width,h,-.341,'glass_dark',rng,True)
                 continue
-            trim = 'cdtuf_louver'
+            trim = ('cdtuf_louver','cdtuf_louver','cdtuf_screen')[(j//3+side)%3]
             f.box(x,-.36,mid,width,.119,h,trim)
-            large = width*.619
+            large = width*(.608 if j%6==2 else .635)
             x1 = x+.156*width
             x2 = x-.327*width
             glass = rng.choices(['glass','glass_dark','glass_light'],[5,6,1])[0]
@@ -574,7 +602,11 @@ def _residence(f, side, pitch, n, seed, entrance):
                 if f.lod<2:
                     for dx in _centers(width*.28,7):
                         f.box(x2+dx,.191,mid,.052,.154,pitch,'cdtuf_copper')
-            if not f.lod and rng.random()<.11:
+            if f.lod<2 and i and j%6==3:
+                _compressor(f,x2,z+.708,.153)
+            if f.lod<2 and i and j%6==1:
+                f.box(x1-.21*large,-.211,mid+h*.148,.049,.151,h*.68,'frame')
+            if f.lod<2 and i and rng.random()<.177:
                 f.sheet(x1,-.255,mid-.051*h,large*.45,h*.31,
                         rng.choice(('cdtuf_denim','cdtuf_cloth')))
     if f.lod<2 and count>5:
@@ -647,10 +679,10 @@ def _activity_aperture(f,w,h):
         f.grid(mid,.002,(top+bot)*.5,end-start,top-bot,cols,5,'frame',.046)
         if f.lod<2:
             for i,x in enumerate(_centers(end-start,cols)):
-                if i%3==1:
+                if i%4==1:
                     for row in (.46,.76):
                         f.sheet(mid+x,.054,row*h,(end-start)/cols-.07,
-                                h*.088,'glass_light',.29)
+                                h*.088,'glass',.157)
     for zmin,zmax in ((bot,cz-half),(cz+half,top)):
         if zmax>zmin:
             f.sheet(cx,-.04,(zmin+zmax)*.5,2*half,zmax-zmin,'glass')
@@ -681,25 +713,14 @@ def _activity(b,w,d,h):
     f.box(0,-2.45,h*.629,w*.76,.29,h*.667,'cdtuf_shadow')
     f.box(0,-.63,h*.153,w*.966,3.94,h*.306,'glass_dark')
     for x in _centers(w*.96,round(w/.71)):
-        if abs(x+w*.26)>3.36:
+        if abs(x+18.)>3.36:
             f.box(x,1.411,h*.152,.14,.26,h*.305,'white')
     for s in (-1,1):
         f.box(s*w*.439,-1.27,h*.654,w*.122,2.61,h*.692,'cdtuf_panel')
     f.box(0,-1.22,h*.312,w,2.9,.28,'plaster')
     f.box(0,-1.28,h-.058,w,2.63,.139,'white')
     _activity_aperture(f,w,h)
-    for i in range(12):
-        if i in (3,7,11) and b.lod==0:
-            for s in (-1,1):
-                f.box(-w*.26+s*.102*w,5.1-.306*i,.132*(i+1),3.13,.304,.081,'wood')
-        f.box(-w*.26,5.1-.306*i,.066*(i+1),w*.36,.32,.132*(i+1),'stone')
-    _doors(f,-w*.26,1.536,1.59,6.45,2.88)
-    for s in (-1,1):
-        for t in range(6):
-            f.box(w*(-.26+.18*s),5.19-t*.73,1.09+t*.298-.512,
-                  .047,.047,1.03,'silver')
-    f.line((-w*.44,5.19,1.09),(-w*.44,1.54,2.58),.056,'steel')
-    f.line((-w*.08,5.19,1.09),(-w*.08,1.54,2.58),.056,'steel')
+    _water_stairs(f)
     b.cylinder((-w*.485,-d*.385,h*.62),2.22,h*.62,'cdtuf_louver',n=32)
     for i in range(14):
         b.cylinder((-w*.485,-d*.385,h*(.34+i*.042)),2.27,.068,'cdtuf_bronze',n=32)
@@ -774,8 +795,9 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
             _glazed_front(f,kind,h,pitch,floors)
         elif main or kind in ('teaching','office'):
             _academic(f,i,kind,z0,pitch,n,rng)
-            if kind=='office' and floors>=5 and i in (0,1):
-                _office_corner(f,i,h,pitch)
+            if kind=='office' and floors==6 and i in (2,3):
+                # The road-facing corner lies west of this block in Y22.
+                _office_corner(f,i-2,h,pitch)
         elif kind=='waterside':
             _screen_wall(f,i,z0,pitch,n,rng)
         else:
@@ -787,6 +809,8 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
             if i==0 and not arcaded and entrance and w>6:
                 _porch(f,0,min(4.9,w*.56),pitch)
     _roof(b,w,d,h,hole,seed,kind)
+    if kind=='dorm':
+        _residence_roof(b,w,d,h,seed)
 
 
 def _circle_mesh(b, w, d, h, z, mat, count):
@@ -917,22 +941,24 @@ def _tower(b,w,d,h,floors,seed,entrance):
 
 def _office_corner(f,side,h,pitch):
     """Two-storey recessed blue glass wrapped by a rust-red frame."""
-    width = min(f.length*.387,15.2)
+    # Stop on a pier and a floor slab so the red portal never cuts a light.
+    bays = max(2,round((f.length-1.8)/2.03))
+    width = .86+(f.length-1.72)*round(bays*(.315 if side else .586))/bays
     x = (f.length-width)*(.5 if side==0 else -.5)
-    high = pitch*2.23
+    high = 3*pitch-.06
     f.box(x,.11,high/2,width,.326,high,'glass')
     f.grid(x,.32,high/2,width,high,max(5,round(width/1.4)),5,'frame')
-    f.box(x,.414,high,width+1.11,1.31,.33,'cdtuf_louver')
+    f.box(x,.414,high,width+1.11,1.31,.33,'red')
     f.box(x+width*(.5 if side==1 else -.5),.414,high/2,.33,1.31,
-          high,'cdtuf_louver')
+          high,'red')
     if side==1:
         width = f.length*.496
         x = f.length*.5-width*.5-.26
-        high = pitch*2.09
+        high = pitch*2.01
         z = h-high*.5
         f.box(x,.132,z,width,.44,high,'glass_dark')
         for s in (-1,1):
-            f.box(x,.53,z+s*high*.5,width+.76,1.67,.35,'cdtuf_louver')
+            f.box(x,.53,z+s*high*.5,width+.76,1.67,.35,'red')
         for i,u in enumerate(_centers(width,15)):
             f.box(x+u,.52,z,.148,1.29,high,'frame')
             if i%2:
@@ -970,3 +996,109 @@ def _mech_box(f, length, n, pitch):
                max(3,round(width/1.7)),n*2,'frame')
         for sign in (-1,1):
             f.box(u+sign*width*.5,.413,height*.5,.287,.48,height,'cdtuf_panel')
+
+
+def _water_stairs(f):
+    """Broad seated stair and landing over the bank in activity-centre space.
+
+    A cut in the site runs from local x = -30.8 to -5.2, y = -33 to -44.
+    Local wall depth is 21 metres. Water sits at -1.58 m in the world and
+    the building origin sits 0.134 m above campus datum.
+    """
+    center = -18.0
+    high, low, bottom = 1.70, -.99, -2.15
+    start, end = 4., 18.58
+    steps = 18
+    rise = (high-low)/steps
+    run = (end-start)/steps
+    width = 25.84
+    f.box(center,2.45,(high+bottom)/2,width,3.12,high-bottom,'stone')
+    f.box(center,2.45,high-.05,width+.05,3.14,.1,'paving')
+    _doors(f,center,1.536,high,6.45,2.764)
+    for i in range(steps):
+        t = start+(i+.5)*run
+        top = high-(i+1)*rise
+        f.box(center,t,(top+bottom)/2,width,run,top-bottom,'concrete')
+        f.box(center,t,top-.033,width-.10,run+.02,.074,'stone')
+        f.box(center,t+run*.5,top-.003,width-.18,.046,.034,'cdtuf_ceiling')
+        if i in (3,6,9,12):
+            dx = {3:2.91,6:-5.5,9:5.4,12:-.51}[i]
+            bench = 6.48 if i!=12 else 4.69
+            for a in (-.16,0,.16):
+                f.box(center+dx,t+a,top+.062,bench,.145,.11,'wood')
+            for s in (-1,1):
+                f.box(center+dx+s*bench*.37,t,top+.025,.08,.51,.063,'frame')
+        if f.lod<2:
+            for x in _centers(width-.12,9):
+                f.box(center+x,t,top+.006,.012,run,.008,'frame')
+    # The last platform extends a few metres into the water.
+    f.box(center,(end+23.09)/2,(bottom+low)*.5,width,23.09-end,low-bottom,'stone')
+    f.box(center,(end+23.15)/2,low-.047,width+.19,23.15-end,.097,'paving')
+    for s in (-1,1):
+        x = center+s*12.965
+        for i in range(steps):
+            a = start+(i+.5)*run
+            top = high-i*rise+.242
+            f.box(x,a,(bottom+top)*.5,.424,run,top-bottom,'stone')
+        f.box(x,2.61,.19,.43,3.17,3.582,'stone')
+        f.box(x,20.74,-1.43,.43,4.53,1.26,'stone')
+        x = center+s*11.84
+        for i in range(0,steps+1,2):
+            a = start+i*run
+            z = high-i*rise
+            f.line((x,a,z-.14),(x,a,z+1.01),.034,'silver')
+        f.line((x,start,high+1.01),(x,end,low+1.01),.039,'silver')
+        f.line((x,start,high+.17),(x,end,low+.17),.033,'silver')
+        for a in (5.36,11.75,18.33):
+            z = high-(a-start)*rise/run+.384
+            f.box(center+s*12.707,a,z,.112,.58,.11,'light')
+
+
+def _residence_roof(b,w,d,h,seed):
+    """Edge flues and roof-access volumes inferred from the roof silhouettes."""
+    if w<31 or d<12:
+        return
+    rng = Random(f'roof{seed}')
+    x = w*.352
+    width = min(7.05,w*.134)
+    depth = d*.476
+    b.box((x,0,h+1.455),(width,depth,2.89),'cdtuf_ceiling')
+    b.box((x,0,h+2.946),(width+.41,depth+.41,.193),'stone')
+    b.box((x,0,h+3.073),(width+.28,depth+.28,.069),'cdtuf_roof')
+    b.box((x-width*.5-.034,d*.084,h+1.113),(.072,1.59,2.23),'frame')
+    for s in (-1,1):
+        b.box((x,s*(depth*.5+.042),h+1.604),(width*.646,.11,1.546),'glass_dark')
+        if b.lod<2:
+            for t in _centers(width*.59,5):
+                b.box((x+t,s*(depth*.5+.092),h+1.604),(.062,.055,1.573),'silver')
+    # A pair of trunk lines runs to the services at the far end of the roof.
+    route = .52*w
+    b.box((-.014*w,-.069*d,h+.104),(route,.987,.146),'concrete')
+    for s in (-1,1):
+        y = d*(-.069)+s*.154
+        b.rod((-.274*w,y,h+.341),(.246*w,y,h+.341),.107,'cdtuf_zinc',n=6)
+        if not b.lod:
+            for k in _centers(route,max(3,round(route/3.2))):
+                b.box((k-.014*w,y,h+.222),(.108,.26,.248),'steel')
+    # Aerial images reveal two staggered rows. Their individual functions
+    # and actual dimensions have not been surveyed.
+    n = max(4,round(w/5.71))
+    for s in (-1,1):
+        for j,u in enumerate(_centers(w-4.1,n)):
+            y = s*(d*.5-1.51)
+            x = u+s*.65
+            if j%4==1 and rng.random()<.4:
+                continue
+            height = rng.uniform(.74,1.41)
+            b.box((x,y,h+.067),(1.51,1.28,.185),'stone')
+            b.box((x,y,h+height*.5),(.88,.702,height),'plaster')
+            b.box((x,y,h+height+.021),(.938,.746,.27),'frame')
+            b.box((x,y,h+height+.217),(1.151,.977,.148),'cdtuf_ceiling')
+            if b.lod==0:
+                for c in (-.081,.046):
+                    b.box((x,y,h+height+c),(1.032,.832,.029),'silver')
+        if b.lod<2:
+            b.box((0,s*(d*.5-.615),h+.054),(w-.92,.241,.036),'steel')
+    if not b.lod:
+        for x in _centers(w-.95,round(w/3.076)):
+            b.box((x,0,h+.041),(.021,d-.81,.01),'steel')

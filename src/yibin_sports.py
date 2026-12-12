@@ -421,7 +421,7 @@ def _stadium(b):
 
 
 def _tent(b):
-    """Five roof valleys visible on the separate smaller sports shelter."""
+    """Five roof ridges visible on the separate smaller sports shelter."""
     _base(b,34.86,39.88,'concrete')
     for j in range(6):
         x=-17.25+j*6.9
@@ -450,38 +450,60 @@ def _tent(b):
         b.rod((x0+3.45,19.88,9.463),(x0+3.45,0,9.903),.079,'silver')
 
 
+def _panel(frame, corners, y, thickness, material):
+    """Extrude a quadrilateral in the wall plane. Corners run CCW in XZ."""
+    vertices=[(x,d,z) for d in (y,y+thickness) for x,z in corners]
+    frame.mesh(vertices,[(0,1,2,3),(7,6,5,4),(0,4,5,1),(1,5,6,2),(2,6,7,3),(3,7,4,0)],material)
+
+
 def _hall(b):
-    """A rectangular hall with a strip skylight. Facade proportions provisional."""
+    """Y12 aerial: pale slanted cladding and deep warm frame around end glass."""
     _base(b,67,51,'stone')
-    # Sloping clerestory rhythm above an opaque podium, glass entry bays.
+    b.define('ys_copper','#bc865d',.37,.43)
+    b.define('glass_ys_hall','#325775',.15,.26)
+    # Repeat the visible long wall on the unobserved side.
     for side in [-1,1]:
-        wall=_Frame(b,0,-side*22.91,0,0 if side==1 else pi)
-        wall.box((0,0,2.34),(62.81,.658,4.68),'plaster')
-        wall.box((0,-.408,2.396),(26.3,.19,4.373),'glass_dark')
+        wall=_Frame(b,0,-side*24.34,0,0 if side==1 else pi)
+        wall.box((0,0,1.835),(63.66,.658,3.67),'plaster')
+        wall.box((0,-.408,1.853),(26.3,.19,3.58),'glass_dark')
         for j in range(-8,9):
-            wall.box((1.607*j,-.537,2.396),(.099,.151,4.41),'frame')
-        wall.box((0,-.657,3.418),(26.23,.15,.143),'silver')
-        wall.box((0,-.835,4.677),(34.1,3.13,.313),'plaster')
-        for x in [-15.78,-8.82,8.82,15.78]:
-            wall.cylinder((x,-1.64,2.313),.21,4.626,'concrete')
-        wall.box((0,-.045,9.421),(63.73,.329,9.548),'glass')
-        n=33
-        for j in range(n+1):
-            x=(j/n-.5)*59.95
-            wall.rod((x-1.68,-.516,4.652),(x+1.681,-.517,14.08),.293,'frame',n=4)
-            if not b.lod:wall.rod((x-1.68,-.788,4.652),(x+1.681,-.788,14.08),.051,'silver')
+            wall.box((1.607*j,-.537,1.853),(.099,.151,3.58),'frame')
+        wall.box((0,-.657,2.712),(26.23,.15,.143),'silver')
+        wall.box((0,-.503,3.618),(34.1,1.26,.216),'plaster')
+        wall.box((0,-.045,9.301),(63.73,.329,11.291),'glass_ys_hall')
         for z in [6.313,10.15,13.934]:
             wall.box((0,-.241,z),(63.74,.168,.12),'frame')
-        wall.box((0,-.193,14.431),(65.978,1.318,1.011),'plaster')
+        # Narrow pair of dark ribbons between adjacent pale panels. The upper
+        # edge leans to the west on the southwest elevation.
+        n=14
+        pitch=61.34/n
+        lower,upper=3.667,15.079
+        cuts=[-29.77+j*pitch for j in range(n+1)]
+        for j in range(n):
+            a,c=cuts[j],cuts[j+1]-.953
+            _panel(wall,[(a,lower),(c,lower),(c-1.63,upper),(a-1.63,upper)],-.927,.548,'white')
+            if j!=n-1:
+                d=c+.4765
+                _panel(wall,[(d-.079,lower),(d+.079,lower),
+                             (d+.079-1.63,upper),(d-.079-1.63,upper)],-.768,.391,'white')
+        _panel(wall,[(-32.46,lower),(cuts[0],lower),(cuts[0]-1.63,upper),(-32.46,upper)],-.927,.548,'white')
+        _panel(wall,[(cuts[-1]-.953,lower),(32.46,lower),(32.46,upper),
+                     (cuts[-1]-.953-1.63,upper)],-.927,.548,'white')
         end=_Frame(b,31.77*side,0,0,side*pi/2)
-        end.box((0,0,7.038),(46.429,1.018,14.076),'plaster')
-        for j in range(-3,4):
-            end.box((j*5.91,-.589,7.31),(4.95,.199,10.87),'glass_dark')
-            for z in [3.98,6.39,8.8,11.21]:
-                end.box((j*5.91,-.765,z),(5.1,.192,.197),'frame')
-            for x in (-1.232,0,1.232):
-                end.box((j*5.91+x,-.738,7.31),(.117,.109,10.87),'frame')
-        end.box((0,-.169,14.418),(48.817,1.227,1.078),'plaster')
+        end.box((0,0,7.092),(48.881,1.018,14.184),'glass_ys_hall')
+        for j in range(-15,16):
+            end.box((1.5*j,-.684,7.025),(.152,.423,14.05),'frame')
+            if b.lod<2:
+                end.box((1.5*j,-.921,7.025),(.053,.051,14.05),'silver')
+        for z in [.293,3.016,7.197,11.341,13.755]:
+            end.box((0,-.602,z),(47.77,.193,.163),'frame')
+        end.box((0,-.807,14.372),(50.48,1.689,1.173),'ys_copper')
+        for s in (-1,1):
+            points=[(s*21.56,.041),(s*25.24,.041),(s*25.24,13.793),(s*23.92,13.793)]
+            if s<0:points.reverse()
+            _panel(end,points,-1.647,1.782,'ys_copper')
+            end.box((s*25.15,-.814,7.456),(.249,1.691,14.912),'white')
+        end.box((0,-1.067,3.589),(11.25,1.146,.214),'ys_copper')
     # Keep the linear clerestory near the SE end, not in the centre.
     for x,w,mat in ((-10.72,45.56,'ys_roof'),(14.576,5.032,'ys_glassroof'),(25.296,16.408,'ys_roof')):
         b.box((x,0,15.094),(w,51,.357),mat)
