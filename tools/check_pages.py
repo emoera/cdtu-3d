@@ -1,5 +1,6 @@
 """Optional Playwright smoke test for a served CDTU Pages build. Read-only."""
 import argparse
+from math import hypot
 from urllib.parse import urljoin, urlsplit
 from pathlib import Path
 
@@ -50,7 +51,7 @@ def main():
         capture('gallery')
         tab.locator('#enter').click()
         tab.locator('#view').wait_for()
-        assert tab.locator('#view option').count()==13
+        assert tab.locator('#view option').count()==14
         assert tab.locator('#view').input_value()=='3'
         print(tab.locator('#stats').text_content(),flush=True)
         capture('square')
@@ -91,6 +92,28 @@ def main():
         tab.locator('#view').wait_for()
         assert tab.locator('#view').input_value()=='12'
         assert tab.locator('#atlas').get_attribute('href')=='../?view=7'
+        tab.locator('#share').click()
+        assert tab.url==view,(tab.url,view)
+        tab.locator('#view').select_option('13')
+        assert tab.locator('#view option:checked').inner_text()=='体育馆'
+        assert tab.locator('#atlas').get_attribute('href')=='../?view=1'
+        assert tab.locator('#guard').get_attribute('aria-pressed')=='true'
+        tab.wait_for_function("document.querySelector('#altitude').textContent==='标高 6.8 m'")
+        capture('gym')
+        # The court is flat, so compare shared positions to check movement.
+        tab.locator('#share').click()
+        x,y,z=map(float,tab.url.split('#p=w,')[1].split(',')[:3])
+        tab.locator('#campus').dispatch_event('wheel',{'deltaY':-120})
+        assert not tab.locator('#status').text_content()
+        tab.locator('#share').click()
+        view=tab.url
+        assert '?view=14#p=w,' in view
+        u,h,v=map(float,view.split('#p=w,')[1].split(',')[:3])
+        assert abs(hypot(u-x,v-z)-1.68)<.002 and h==y
+        tab.reload()
+        tab.locator('#view').wait_for()
+        assert tab.locator('#view').input_value()=='13'
+        assert tab.locator('#atlas').get_attribute('href')=='../?view=1'
         tab.locator('#share').click()
         assert tab.url==view,(tab.url,view)
         tab.locator('#view').select_option('8')

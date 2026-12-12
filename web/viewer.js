@@ -168,7 +168,7 @@ function preset(index) {
   focalLength = lens;
   updateProjection();
   $('#view').value = String(index);
-  if (pages) $('#atlas').href = '../?view=' + ([6,8,5,1,7][index-8] ?? index+1);
+  if (pages) $('#atlas').href = '../?view=' + ([6,8,5,1,7,1][index-8] ?? index+1);
   mode(Boolean(onFoot), true);
 }
 // URL fragments stay in the browser. Explicitly copying a view never posts it.
@@ -257,9 +257,14 @@ function prepare(source) {
     ++primitives;
     const pane=obj.material;
     if (/^(glass|yb_glasscap)/.test(pane.name) && !panes.has(pane)) {
+      if (/^glass_ys_hall(?:[._]\d+)?$/.test(pane.name)) {
+        Object.assign(pane, { transparent: true, opacity: .32, depthWrite: false,
+          side: THREE.DoubleSide, roughness: .12, metalness: .16 });
+      } else {
+        pane.roughness=.115;
+        pane.metalness=.49;
+      }
       pane.envMapIntensity=1.22;
-      pane.roughness=.115;
-      pane.metalness=.49;
       panes.add(pane);
     }
     const m = obj.material;
@@ -397,6 +402,9 @@ async function load(file) {
     const theatre = views.length === 12 && navigation?.theatreView();
     if (theatre) views.push(theatre);
     $('#theatre-guide').hidden = !theatre;
+    const gym = views.length === 13 && navigation?.gymView();
+    if (gym) views.push(gym);
+    $('#gym-guide').hidden = !gym;
     $('#view').replaceChildren(...views.map(([name], i) => new Option(name, String(i))));
     paths = navigation;
     if (campus) { scene.remove(campus); release(campus); }
@@ -409,12 +417,12 @@ async function load(file) {
       + ' MB · ' + primitives.toLocaleString() + ' 个图元合并为 '
       + campus.children.length.toLocaleString() + ' 个绘制对象';
     const start = pages ? Number($('#atlas').dataset.start) - 1 : 0;
-    // A cached model may predate the auditorium. Stay outside the activity
-    // centre and ignore indoor coordinates until the newer GLB is available.
-    const missingTheatre = start === 12 && !theatre;
-    preset(missingTheatre ? 6 : views[start] ? start : 0);
+    // Older cached models have solid walls. Ignore indoor coordinates
+    // and return to the corresponding outdoor view when a hall is missing.
+    const missingHall = (start === 12 && !theatre) || (start === 13 && !gym);
+    preset(missingHall && start === 12 ? 6 : views[start] ? start : 0);
     if (pages) {
-      setupSharing(missingTheatre ? '' : location.hash);
+      setupSharing(missingHall ? '' : location.hash);
       message.textContent = '正在渲染首帧…';
     }
     else {

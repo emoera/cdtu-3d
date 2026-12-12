@@ -45,4 +45,4 @@ python3 tools/package_web.py outputs/yibin/CDTU-Yibin.glb outputs/yibin/CDTU-Yib
 
 ## 在线版
 
-[打开校园图集](https://emoera.github.io/cdtu-3d/)后选择机位，或从[博翠湖拱桥](https://emoera.github.io/cdtu-3d/web/?view=9)开始。公开站点自带引擎和压缩模型，支持[复制自选机位和本地复现](../docs/yibin/pages.md)。线上保留 8 个与影像对应的机位，第 9 个是桥头，第 10 个是田径场。本地版第 8 个为田径场。
+[打开校园图集](https://emoera.github.io/cdtu-3d/)后选择机位，或从[博翠湖拱桥](https://emoera.github.io/cdtu-3d/web/?view=9)开始。公开站点自带引擎和压缩模型，支持[复制自选机位和本地复现](../docs/yibin/pages.md)。线上保留 8 个与影像对应的机位，第 9 个是桥头，第 10 个是田径场。还可以直达[图书馆中庭](https://emoera.github.io/cdtu-3d/web/?view=11)、[西南实训楼](https://emoera.github.io/cdtu-3d/web/?view=12)、[大礼堂](https://emoera.github.io/cdtu-3d/web/?view=13)和[体育馆](https://emoera.github.io/cdtu-3d/web/?view=14)。在室内按 W 或拖动虚拟摇杆向前走。球网和座位挡住去路时，可沿过道绕行。去其他建筑请切换机位。使用旧模型时，不含对应室内空间的链接会返回外景。
