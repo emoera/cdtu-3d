@@ -1,0 +1,271 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3960" height="2970" viewBox="-645 -515 1320 990">
+<rect x="-645" y="-515" width="1320" height="990" fill="#f5f5ef"/>
+<g font-family="Noto Sans CJK SC, sans-serif">
+<text transform="translate(-615.00,-476.00) rotate(0.00)" text-anchor="start" font-size="19.00" fill="#153c48" >成都工业学院   宜宾校区     /     平面索引</text>
+<text transform="translate(645.00,-476.00) rotate(0.00)" text-anchor="end" font-size="8.00" fill="#153c48" >CDTU    /    YIBIN         •         WGS 84   /   AEQD       +X EAST     +Y NORTH</text>
+<text transform="translate(-615.00,-455.00) rotate(0.00)" text-anchor="start" font-size="8.00" fill="#153c48" >图内编号为 OpenStreetMap 要素 ID     ·     原点  104.6910081° E   28.8321458° N     ·     格网  100 m</text>
+<g><title>way/849081801 成都工业学院（宜宾校区）</title>
+<polygon points="237.57,392.22 258.80,369.86 279.56,344.20 306.43,305.74 325.29,270.79 352.11,197.94 403.15,61.33 474.31,-132.57 395.01,-162.24 -38.06,-324.31 -47.28,-330.77 -53.38,-338.79 -64.88,-354.75 -73.99,-365.95 -85.24,-374.60 -99.51,-383.04 -124.00,-388.07 -147.58,-386.56 -175.38,-377.11 -201.15,-358.56 -248.88,-297.33 -363.92,-147.32 -389.58,-104.26 -409.16,-61.20 -421.52,-19.39 -429.81,19.39 -433.02,53.23 -433.17,85.03 -431.42,117.35 -422.56,150.67 -414.77,171.72 -401.33,193.06 -310.72,279.78 -295.46,294.39 -220.31,314.79 -33.22,121.82 93.17,248.34 184.97,339.76 237.57,392.22" fill="#eaf1e4" stroke="#4b7963" stroke-width="1"/>
+</g>
+<g><title>way/1240078047 grass</title>
+<polygon points="187.87,-42.31 260.35,-16.08 248.08,16.27 357.71,57.06 336.07,112.73 227.63,71.96 214.54,106.00 142.86,81.15 187.87,-42.31" fill="#9ecc96" stroke="#78ae73" stroke-width="0.45"/>
+</g>
+<g><title>way/1240078048 grass</title>
+<polygon points="-287.51,276.99 -297.30,287.03 -293.60,291.60 -221.07,312.11 -48.26,133.73 -102.79,77.45 -106.54,89.97 -117.42,108.87 -234.47,227.68 -287.51,276.99" fill="#9ecc96" stroke="#78ae73" stroke-width="0.45"/>
+</g>
+<g><title>way/1280204342 water</title>
+<polygon points="-168.47,-33.67 -144.41,-52.81 -125.65,-66.70 -103.04,-79.14 -88.61,-90.15 -88.61,-120.30 -87.16,-159.56 -70.32,-166.25 -56.85,-158.59 -37.12,-160.99 -26.54,-153.80 -20.29,-127.48 -1.04,-114.56 23.01,-112.16 36.97,-123.17 49.48,-123.66 69.20,-116.00 89.41,-116.47 108.65,-105.95 110.58,-91.11 100.95,-88.23 75.46,-92.06 65.84,-82.97 52.36,-78.66 45.63,-85.36 36.48,-84.89 36.97,-72.92 29.27,-58.55 14.83,-53.29 -2.49,-58.08 -5.86,-78.18 -13.07,-79.62 -12.59,-66.70 -20.77,-67.18 -25.58,-70.05 -33.76,-79.40 -43.55,-67.89 -50.50,-75.91 -67.53,-86.47 -84.32,-82.69 -107.66,-61.88 -125.93,-40.51 -150.04,-17.55 -168.47,-33.67" fill="#85c9da" stroke="#468f9e" stroke-width="0.45"/>
+</g>
+<g><title>way/1280199184 sport</title>
+<polygon points="284.68,-183.70 339.74,-163.63 317.69,-101.54 261.64,-121.11 284.68,-183.70" fill="#e5d6ba" stroke="#b1a17f" stroke-width="0.45"/>
+</g>
+<g><title>way/1280199185 sport</title>
+<polygon points="289.77,-198.25 344.66,-179.02 339.74,-163.63 284.68,-183.70 289.77,-198.25" fill="#e5d6ba" stroke="#b1a17f" stroke-width="0.45"/>
+</g>
+<g><title>way/1280204329 sport</title>
+<polygon points="-203.66,-224.41 -157.61,-180.60 -185.42,-151.69 -231.45,-195.49 -203.66,-224.41" fill="#e5d6ba" stroke="#b1a17f" stroke-width="0.45"/>
+</g>
+<g><title>way/1280204330 sport</title>
+<polygon points="-227.06,-304.04 -213.43,-291.15 -226.89,-277.07 -216.17,-266.94 -229.33,-253.17 -205.56,-230.70 -233.87,-201.06 -281.98,-246.53 -227.06,-304.04" fill="#e5d6ba" stroke="#b1a17f" stroke-width="0.45"/>
+</g>
+<g><title>way/1280204334 sport</title>
+<polygon points="344.66,-179.02 394.35,-161.91 367.40,-84.42 317.69,-101.54 344.66,-179.02" fill="#e5d6ba" stroke="#b1a17f" stroke-width="0.45"/>
+</g>
+<g><title>way/1280204341 sport</title>
+<polygon points="-168.43,-343.12 -97.38,-332.64 -113.56,-224.08 -184.59,-234.56 -168.43,-343.12" fill="#e5d6ba" stroke="#b1a17f" stroke-width="0.45"/>
+</g>
+<g><title>way/1240078037 road</title>
+<polyline points="-40.38,137.71 34.14,57.36 36.60,61.20 44.83,74.08 55.83,90.51 64.68,102.65 75.69,116.02 116.91,153.28 139.58,174.21 152.00,184.92 164.75,194.30 193.43,214.97 225.77,233.31 247.57,241.74 271.02,249.83 280.57,253.33 336.07,112.73 343.38,94.18 346.92,85.25 348.20,82.00 349.65,78.20 357.71,57.06 374.34,13.47 376.80,3.92 377.61,-8.29 376.38,-24.05 372.82,-39.80 364.62,-54.17 356.74,-65.56 350.54,-72.88 343.67,-78.87 333.10,-85.41 318.78,-91.02 306.97,-93.81 288.25,-94.07 267.37,-94.48 220.98,-99.06 209.05,-100.29 202.09,-101.91 183.53,-106.07 159.17,-113.13 155.59,-114.17 128.98,-124.58 86.05,-146.96 64.51,-159.42 46.78,-169.67 18.10,-187.06 0.33,-197.77 -7.86,-202.04 -14.09,-203.77 -45.68,-207.14 -73.09,-208.43 -88.14,-206.55 -98.92,-204.83 -167.88,-160.66 -198.11,-118.47 -227.05,-80.06 -295.23,-31.28 -306.67,-20.24 -326.05,3.00 -332.35,20.60 -336.46,36.53 -337.94,55.18 -336.70,67.58 -332.97,80.52 -328.59,93.10 -319.55,112.49 -309.89,126.86 -297.33,139.91 -276.23,161.44 -230.86,198.38 -119.59,106.16 -112.63,96.19 -108.04,84.98 -102.83,68.65 -93.06,24.21 -42.80,25.59 -26.81,25.91 -9.29,28.37 5.29,34.25 18.63,42.26 27.61,49.65 34.14,57.36" fill="none" stroke="#afbcb5" stroke-width="6" stroke-linejoin="round" />
+<polyline points="-40.38,137.71 34.14,57.36 36.60,61.20 44.83,74.08 55.83,90.51 64.68,102.65 75.69,116.02 116.91,153.28 139.58,174.21 152.00,184.92 164.75,194.30 193.43,214.97 225.77,233.31 247.57,241.74 271.02,249.83 280.57,253.33 336.07,112.73 343.38,94.18 346.92,85.25 348.20,82.00 349.65,78.20 357.71,57.06 374.34,13.47 376.80,3.92 377.61,-8.29 376.38,-24.05 372.82,-39.80 364.62,-54.17 356.74,-65.56 350.54,-72.88 343.67,-78.87 333.10,-85.41 318.78,-91.02 306.97,-93.81 288.25,-94.07 267.37,-94.48 220.98,-99.06 209.05,-100.29 202.09,-101.91 183.53,-106.07 159.17,-113.13 155.59,-114.17 128.98,-124.58 86.05,-146.96 64.51,-159.42 46.78,-169.67 18.10,-187.06 0.33,-197.77 -7.86,-202.04 -14.09,-203.77 -45.68,-207.14 -73.09,-208.43 -88.14,-206.55 -98.92,-204.83 -167.88,-160.66 -198.11,-118.47 -227.05,-80.06 -295.23,-31.28 -306.67,-20.24 -326.05,3.00 -332.35,20.60 -336.46,36.53 -337.94,55.18 -336.70,67.58 -332.97,80.52 -328.59,93.10 -319.55,112.49 -309.89,126.86 -297.33,139.91 -276.23,161.44 -230.86,198.38 -119.59,106.16 -112.63,96.19 -108.04,84.98 -102.83,68.65 -93.06,24.21 -42.80,25.59 -26.81,25.91 -9.29,28.37 5.29,34.25 18.63,42.26 27.61,49.65 34.14,57.36" fill="none" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" />
+</g>
+<g><title>way/1240078038 road</title>
+<polyline points="-93.06,24.21 -125.89,9.04 -139.96,2.22 -153.88,-8.28 -170.15,-17.82 -199.16,-42.65 -227.05,-80.06" fill="none" stroke="#afbcb5" stroke-width="6" stroke-linejoin="round" />
+<polyline points="-93.06,24.21 -125.89,9.04 -139.96,2.22 -153.88,-8.28 -170.15,-17.82 -199.16,-42.65 -227.05,-80.06" fill="none" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" />
+</g>
+<g><title>way/1240078039 road</title>
+<polyline points="-230.86,198.38 -310.72,279.78 -395.51,189.57 -409.10,168.91 -419.86,143.41 -427.55,112.81 -429.09,79.91 -427.55,40.65 -423.45,7.75 -413.19,-34.33 -406.19,-52.65 -395.43,-72.47 -380.63,-90.81 -306.67,-20.24" fill="none" stroke="#afbcb5" stroke-width="6" stroke-linejoin="round" />
+<polyline points="-230.86,198.38 -310.72,279.78 -395.51,189.57 -409.10,168.91 -419.86,143.41 -427.55,112.81 -429.09,79.91 -427.55,40.65 -423.45,7.75 -413.19,-34.33 -406.19,-52.65 -395.43,-72.47 -380.63,-90.81 -306.67,-20.24" fill="none" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" />
+</g>
+<g><title>way/1240078040 road</title>
+<polyline points="209.05,-100.29 187.87,-42.31 142.86,81.15 137.43,95.89 36.60,61.20" fill="none" stroke="#afbcb5" stroke-width="3" stroke-linejoin="round" />
+<polyline points="209.05,-100.29 187.87,-42.31 142.86,81.15 137.43,95.89 36.60,61.20" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round" />
+</g>
+<g><title>way/1240078041 road</title>
+<polyline points="187.87,-42.31 260.35,-16.08 248.08,16.27 237.89,44.02 227.63,71.96 214.54,106.00 142.86,81.15" fill="none" stroke="#afbcb5" stroke-width="3" stroke-linejoin="round" />
+<polyline points="187.87,-42.31 260.35,-16.08 248.08,16.27 237.89,44.02 227.63,71.96 214.54,106.00 142.86,81.15" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round" />
+</g>
+<g><title>way/1240078042 road</title>
+<polyline points="248.08,16.27 357.71,57.06" fill="none" stroke="#afbcb5" stroke-width="3" stroke-linejoin="round" />
+<polyline points="248.08,16.27 357.71,57.06" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round" />
+</g>
+<g><title>way/1240078043 road</title>
+<polyline points="227.63,71.96 336.07,112.73" fill="none" stroke="#afbcb5" stroke-width="3" stroke-linejoin="round" />
+<polyline points="227.63,71.96 336.07,112.73" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round" />
+</g>
+<g><title>way/1240078044 road</title>
+<polyline points="237.89,44.02 346.92,85.25" fill="none" stroke="#afbcb5" stroke-width="3" stroke-linejoin="round" />
+<polyline points="237.89,44.02 346.92,85.25" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round" />
+</g>
+<g><title>way/1240078045 road</title>
+<polyline points="343.38,94.18 406.39,117.78" fill="none" stroke="#afbcb5" stroke-width="3" stroke-linejoin="round" />
+<polyline points="343.38,94.18 406.39,117.78" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round" />
+</g>
+<g><title>way/1240078046 road</title>
+<polyline points="349.65,78.20 412.59,101.19" fill="none" stroke="#afbcb5" stroke-width="3" stroke-linejoin="round" />
+<polyline points="349.65,78.20 412.59,101.19" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round" />
+</g>
+<g><title>way/1240084674 road</title>
+<polyline points="159.17,-113.13 201.55,-221.55 208.28,-240.91 211.26,-248.04" fill="none" stroke="#afbcb5" stroke-width="6" stroke-linejoin="round" />
+<polyline points="159.17,-113.13 201.55,-221.55 208.28,-240.91 211.26,-248.04" fill="none" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" />
+</g>
+<g><title>way/1280204332 road</title>
+<polyline points="-7.86,-202.04 9.07,-247.15 24.02,-286.99" fill="none" stroke="#afbcb5" stroke-width="6" stroke-linejoin="round" />
+<polyline points="-7.86,-202.04 9.07,-247.15 24.02,-286.99" fill="none" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" />
+</g>
+<g><title>way/1280204333 road</title>
+<polyline points="64.51,-159.42 104.23,-260.37" fill="none" stroke="#afbcb5" stroke-width="6" stroke-linejoin="round" />
+<polyline points="64.51,-159.42 104.23,-260.37" fill="none" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" />
+</g>
+<g><title>way/1280204335 road</title>
+<polyline points="-88.14,-206.55 -84.83,-255.90 -74.78,-307.15 -65.98,-314.23 -11.54,-301.74 24.02,-286.99 104.23,-260.37 201.55,-221.55" fill="none" stroke="#afbcb5" stroke-width="6" stroke-linejoin="round" />
+<polyline points="-88.14,-206.55 -84.83,-255.90 -74.78,-307.15 -65.98,-314.23 -11.54,-301.74 24.02,-286.99 104.23,-260.37 201.55,-221.55" fill="none" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" />
+</g>
+<g><title>way/1574360284 road</title>
+<polyline points="-156.62,-403.57 -93.40,-369.93" fill="none" stroke="#afbcb5" stroke-width="6" stroke-linejoin="round" />
+<polyline points="-156.62,-403.57 -93.40,-369.93" fill="none" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" />
+</g>
+<g><title>way/1280199186 building</title>
+<polygon points="212.07,-213.64 274.50,-191.57 247.85,-116.94 185.41,-139.03 212.07,-213.64" fill="#316b81" stroke="#1a5369" stroke-width="0.45"/>
+</g>
+<g><title>way/1280199187 building</title>
+<polygon points="114.76,-255.67 186.24,-226.32 168.12,-182.63 144.73,-192.23 152.32,-210.53 104.22,-230.29 114.76,-255.67" fill="#316b81" stroke="#1a5369" stroke-width="0.45"/>
+</g>
+<g><title>way/1280199188 building</title>
+<polygon points="34.67,-276.40 27.87,-258.57 81.60,-238.30 88.40,-256.14 34.67,-276.40" fill="#316b81" stroke="#1a5369" stroke-width="0.45"/>
+</g>
+<g><title>way/1280199189 building</title>
+<polygon points="16.22,-228.18 8.05,-208.31 62.07,-186.32 70.25,-206.22 16.22,-228.18" fill="#316b81" stroke="#1a5369" stroke-width="0.45"/>
+</g>
+<g><title>way/1280199190 building</title>
+<polygon points="91.32,-205.44 108.55,-197.16 107.10,-186.28 155.16,-163.16 143.76,-139.69 75.36,-172.58 91.32,-205.44" fill="#316b81" stroke="#1a5369" stroke-width="0.45"/>
+</g>
+<g><title>way/1280199191 building</title>
+<polygon points="-47.56,42.09 -24.53,40.84 -4.08,60.13 -35.05,92.63 -67.00,62.50 -47.56,42.09" fill="#316b81" stroke="#1a5369" stroke-width="0.45"/>
+</g>
+<g><title>way/1280204331 building</title>
+<polygon points="-109.44,-28.96 -83.03,-3.72 -63.70,-23.74 -36.44,2.31 -8.35,2.76 -7.77,-33.24 -22.94,-33.48 -23.32,-10.93 -29.32,-11.03 -79.98,-59.46 -109.44,-28.96" fill="#316b81" stroke="#1a5369" stroke-width="0.45"/>
+</g>
+<g><title>way/1280204336 building</title>
+<polygon points="95.30,-44.34 77.36,6.97 132.36,26.00 150.30,-25.33 95.30,-44.34" fill="#316b81" stroke="#1a5369" stroke-width="0.45"/>
+</g>
+<g><title>way/1280204337 building</title>
+<polygon points="219.89,-92.27 269.04,-74.48 256.83,-41.09 349.02,-7.72 331.73,39.54 262.68,14.55 274.86,-18.77 202.58,-44.91 219.89,-92.27" fill="#316b81" stroke="#1a5369" stroke-width="0.45"/>
+</g>
+<g><title>way/1280204338 building</title>
+<polygon points="137.18,134.99 181.77,151.82 194.90,117.38 255.74,140.34 245.55,167.07 215.48,155.72 200.56,194.84 243.94,211.21 269.81,143.39 285.36,149.27 302.11,105.33 241.81,82.58 229.54,114.79 155.53,86.87 137.18,134.99" fill="#316b81" stroke="#1a5369" stroke-width="0.45"/>
+</g>
+<g><title>way/1280204339 building</title>
+<polygon points="46.18,-21.36 67.04,-9.33 44.85,15.67 117.72,66.50 154.16,-29.75 164.21,-37.66 136.98,-56.84 110.60,-67.25 80.86,-63.92 60.75,-53.92 46.18,-21.36" fill="#316b81" stroke="#1a5369" stroke-width="0.45"/>
+</g>
+<g><title>way/1280204340 building</title>
+<polygon points="-158.54,-157.03 -157.44,-119.25 -186.20,-92.47 -167.96,-73.08 -149.75,-90.05 -107.71,-91.25 -109.64,-158.44 -158.54,-157.03" fill="#316b81" stroke="#1a5369" stroke-width="0.45"/>
+</g>
+<path d="M -600 -435 V 414" stroke="#54766d" stroke-opacity=".20" stroke-width=".4" />
+<text transform="translate(-600.00,424.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >-600</text>
+<path d="M -500 -435 V 414" stroke="#54766d" stroke-opacity=".20" stroke-width=".4" />
+<text transform="translate(-500.00,424.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >-500</text>
+<path d="M -400 -435 V 414" stroke="#54766d" stroke-opacity=".20" stroke-width=".4" />
+<text transform="translate(-400.00,424.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >-400</text>
+<path d="M -300 -435 V 414" stroke="#54766d" stroke-opacity=".20" stroke-width=".4" />
+<text transform="translate(-300.00,424.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >-300</text>
+<path d="M -200 -435 V 414" stroke="#54766d" stroke-opacity=".20" stroke-width=".4" />
+<text transform="translate(-200.00,424.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >-200</text>
+<path d="M -100 -435 V 414" stroke="#54766d" stroke-opacity=".20" stroke-width=".4" />
+<text transform="translate(-100.00,424.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >-100</text>
+<path d="M 0 -435 V 414" stroke="#54766d" stroke-opacity=".20" stroke-width=".4" />
+<text transform="translate(0.00,424.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >0</text>
+<path d="M 100 -435 V 414" stroke="#54766d" stroke-opacity=".20" stroke-width=".4" />
+<text transform="translate(100.00,424.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >100</text>
+<path d="M 200 -435 V 414" stroke="#54766d" stroke-opacity=".20" stroke-width=".4" />
+<text transform="translate(200.00,424.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >200</text>
+<path d="M 300 -435 V 414" stroke="#54766d" stroke-opacity=".20" stroke-width=".4" />
+<text transform="translate(300.00,424.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >300</text>
+<path d="M 400 -435 V 414" stroke="#54766d" stroke-opacity=".20" stroke-width=".4" />
+<text transform="translate(400.00,424.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >400</text>
+<path d="M 500 -435 V 414" stroke="#54766d" stroke-opacity=".20" stroke-width=".4" />
+<text transform="translate(500.00,424.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >500</text>
+<path d="M 600 -435 V 414" stroke="#54766d" stroke-opacity=".20" stroke-width=".4" />
+<text transform="translate(600.00,424.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >600</text>
+<path d="M -606 400 H 645" stroke="#54766d" stroke-opacity=".20" stroke-width=".4" />
+<text transform="translate(-619.00,402.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >-400</text>
+<path d="M -606 300 H 645" stroke="#54766d" stroke-opacity=".20" stroke-width=".4" />
+<text transform="translate(-619.00,302.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >-300</text>
+<path d="M -606 200 H 645" stroke="#54766d" stroke-opacity=".20" stroke-width=".4" />
+<text transform="translate(-619.00,202.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >-200</text>
+<path d="M -606 100 H 645" stroke="#54766d" stroke-opacity=".20" stroke-width=".4" />
+<text transform="translate(-619.00,102.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >-100</text>
+<path d="M -606 0 H 645" stroke="#54766d" stroke-opacity=".20" stroke-width=".4" />
+<text transform="translate(-619.00,2.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >0</text>
+<path d="M -606 -100 H 645" stroke="#54766d" stroke-opacity=".20" stroke-width=".4" />
+<text transform="translate(-619.00,-98.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >100</text>
+<path d="M -606 -200 H 645" stroke="#54766d" stroke-opacity=".20" stroke-width=".4" />
+<text transform="translate(-619.00,-198.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >200</text>
+<path d="M -606 -300 H 645" stroke="#54766d" stroke-opacity=".20" stroke-width=".4" />
+<text transform="translate(-619.00,-298.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >300</text>
+<path d="M -606 -400 H 645" stroke="#54766d" stroke-opacity=".20" stroke-width=".4" />
+<text transform="translate(-619.00,-398.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >400</text>
+<text transform="translate(61.24,-160.31) rotate(22.91)" text-anchor="middle" font-size="3.00" fill="#595855" >1240078037</text>
+<text transform="translate(-168.74,-16.00) rotate(34.67)" text-anchor="middle" font-size="3.00" fill="#595855" >1240078038</text>
+<text transform="translate(-426.92,116.31) rotate(80.34)" text-anchor="middle" font-size="3.00" fill="#595855" >1240078039</text>
+<text transform="translate(154.99,48.89) rotate(-69.97)" text-anchor="middle" font-size="3.00" fill="#595855" >1240078040</text>
+<text transform="translate(237.74,45.42) rotate(-69.84)" text-anchor="middle" font-size="3.00" fill="#595855" >1240078041</text>
+<text transform="translate(302.89,37.67) rotate(20.41)" text-anchor="middle" font-size="3.00" fill="#595855" >1240078042</text>
+<text transform="translate(281.85,93.35) rotate(20.61)" text-anchor="middle" font-size="3.00" fill="#595855" >1240078043</text>
+<text transform="translate(292.40,65.63) rotate(20.71)" text-anchor="middle" font-size="3.00" fill="#595855" >1240078044</text>
+<text transform="translate(374.89,106.98) rotate(20.53)" text-anchor="middle" font-size="3.00" fill="#595855" >1240078045</text>
+<text transform="translate(381.12,90.70) rotate(20.07)" text-anchor="middle" font-size="3.00" fill="#595855" >1240078046</text>
+<g transform="translate(238.65 45.32) rotate(19.89)">
+<text transform="translate(0.00,1.48) rotate(0.00)" text-anchor="middle" font-size="3.70" fill="#103742" >1240078047</text>
+</g>
+<g transform="translate(-166.81 205.26) rotate(-47.13)">
+<text transform="translate(0.00,1.48) rotate(0.00)" text-anchor="middle" font-size="3.70" fill="#103742" >1240078048</text>
+</g>
+<text transform="translate(185.50,-179.48) rotate(-68.65)" text-anchor="middle" font-size="3.00" fill="#595855" >1240084674</text>
+<g transform="translate(300.86 -142.45) rotate(-69.97)">
+<text transform="translate(0.00,-0.80) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#103742" >篮球场</text>
+<text transform="translate(0.00,5.60) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#103742" >1280199184</text>
+</g>
+<g transform="translate(314.92 -181.06) rotate(19.30)">
+<text transform="translate(0.00,2.24) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#103742" >1280199185</text>
+</g>
+<g transform="translate(229.96 -165.29) rotate(-70.35)">
+<text transform="translate(0.00,2.24) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#ffffff" >1280199186</text>
+</g>
+<g transform="translate(148.09 -222.25) rotate(22.32)">
+<text transform="translate(0.00,2.24) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#ffffff" >1280199187</text>
+</g>
+<g transform="translate(58.14 -257.35) rotate(20.67)">
+<text transform="translate(0.00,2.24) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#ffffff" >1280199188</text>
+</g>
+<g transform="translate(39.15 -207.26) rotate(22.15)">
+<text transform="translate(0.00,2.24) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#ffffff" >1280199189</text>
+</g>
+<g transform="translate(113.59 -170.67) rotate(25.68)">
+<text transform="translate(0.00,2.24) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#ffffff" >1280199190</text>
+</g>
+<g transform="translate(-35.50 63.01) rotate(-46.39)">
+<text transform="translate(0.00,2.24) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#ffffff" >1280199191</text>
+</g>
+<g transform="translate(-194.54 -188.05) rotate(43.58)">
+<text transform="translate(0.00,-0.80) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#103742" >篮球场</text>
+<text transform="translate(0.00,5.60) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#103742" >1280204329</text>
+</g>
+<g transform="translate(-240.60 -249.38) rotate(-46.32)">
+<text transform="translate(0.00,-0.80) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#103742" >篮球场</text>
+<text transform="translate(0.00,5.60) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#103742" >1280204330</text>
+</g>
+<g transform="translate(-59.16 -24.21) rotate(19.96)">
+<rect x="-19.88" y="-3.78" width="39.76" height="7.56" fill="#fffffb" fill-opacity=".94" rx=".9"/>
+<text transform="translate(0.00,2.24) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#103742" >1280204331</text>
+</g>
+<text transform="translate(8.08,-243.51) rotate(-69.44)" text-anchor="middle" font-size="3.00" fill="#595855" >1280204332</text>
+<text transform="translate(84.37,-208.90) rotate(-68.52)" text-anchor="middle" font-size="3.00" fill="#595855" >1280204333</text>
+<g transform="translate(356.03 -131.72) rotate(-70.82)">
+<text transform="translate(0.00,-0.80) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#103742" >足球场</text>
+<text transform="translate(0.00,5.60) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#103742" >1280204334</text>
+</g>
+<text transform="translate(15.69,-289.45) rotate(21.24)" text-anchor="middle" font-size="3.00" fill="#595855" >1280204335</text>
+<g transform="translate(113.83 -9.17) rotate(19.09)">
+<text transform="translate(0.00,2.24) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#ffffff" >1280204336</text>
+</g>
+<g transform="translate(276.10 -23.24) rotate(39.85)">
+<rect x="-19.88" y="-3.78" width="39.76" height="7.56" fill="#fffffb" fill-opacity=".94" rx=".9"/>
+<text transform="translate(0.00,2.24) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#103742" >1280204337</text>
+</g>
+<g transform="translate(224.67 134.74) rotate(20.87)">
+<rect x="-19.88" y="-3.78" width="39.76" height="7.56" fill="#fffffb" fill-opacity=".94" rx=".9"/>
+<text transform="translate(0.00,2.24) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#103742" >1280204338</text>
+</g>
+<g transform="translate(101.38 -9.90) rotate(-65.95)">
+<text transform="translate(0.00,2.24) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#ffffff" >1280204339</text>
+</g>
+<g transform="translate(-139.50 -118.51) rotate(88.35)">
+<text transform="translate(0.00,2.24) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#ffffff" >1280204340</text>
+</g>
+<g transform="translate(-140.99 -283.60) rotate(-81.53)">
+<text transform="translate(0.00,-0.80) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#103742" >足球场</text>
+<text transform="translate(0.00,5.60) rotate(0.00)" text-anchor="middle" font-size="5.60" fill="#103742" >1280204341</text>
+</g>
+<text transform="translate(-125.01,-385.75) rotate(28.02)" text-anchor="middle" font-size="3.00" fill="#595855" >1574360284</text>
+<text transform="translate(-566.00,-350.00) rotate(0.00)" text-anchor="middle" font-size="11.00" fill="#153c48" >N</text>
+<path d="M -566 -344 l -7 25 7 -5 7 5 Z" fill="#163d48"/>
+<text transform="translate(-566.00,-291.00) rotate(0.00)" text-anchor="middle" font-size="7.00" fill="#153c48" >校园边界   849081801</text>
+<text transform="translate(-566.00,-276.00) rotate(0.00)" text-anchor="middle" font-size="7.00" fill="#317e99" >水体   1280204342</text>
+<text transform="translate(-566.00,-261.00) rotate(0.00)" text-anchor="middle" font-size="7.00" fill="#153c48" >水体  OSM 标注间歇性</text>
+<path d="M 444 386 h 200 M444 382 v 8 M544 382 v 8 M644 382 v 8" stroke="#163d48" stroke-width="1.5"/>
+<text transform="translate(444.00,400.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >0</text>
+<text transform="translate(544.00,400.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >100</text>
+<text transform="translate(644.00,400.00) rotate(0.00)" text-anchor="middle" font-size="6.00" fill="#153c48" >200 m</text>
+<text transform="translate(-615.00,451.00) rotate(0.00)" text-anchor="start" font-size="7.00" fill="#153c48" >© OpenStreetMap contributors     /     openstreetmap.org/copyright     /     ODbL 1.0</text>
+<text transform="translate(645.00,451.00) rotate(0.00)" text-anchor="end" font-size="7.00" fill="#153c48" >仅作建模底图    ·    未核实楼名与用途详见测绘记录</text>
+</g></svg>

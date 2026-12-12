@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*.blend*
+*.glb
+*.mov
+*.mp4
+*.exr
+*.log
+.DS_Store
+.venv/
+build/
+outputs/
+.cache/
+.env*
