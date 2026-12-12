@@ -312,12 +312,12 @@ def _verge(b,d,z):
             q=path[min(i+1,len(path)-1)]
             a=atan2(q[1]-p[1],q[0]-p[0])
             row=[]
-            for shift in (-1.65,0,1.65):
+            for shift in (-1.17,0,1.17):
                 u,v,_=_tangent(x,y,a,0,shift,0)
                 row.append((u,v,ground(u,v)+.15))
             if previous:
                 for j in range(2):
-                    b.face([previous[j],row[j],row[j+1],previous[j+1]],'yo_sand')
+                    b.face([previous[j],row[j],row[j+1],previous[j+1]],'yo_trackearth')
             previous=row
     rng=Random(685190062)
     for shore in d['waterlines']:
@@ -364,7 +364,7 @@ def build(plan,col,lod):
     """Build separately selectable external meshes using the shared Kit."""
     from campuskit import Kit,material
     d = _model()
-    for key, tint in (('tactile','#cb9949'),('alloy','#778287'),('notice','#8fa0a4'),
+    for key, tint in (('trackearth','#6e5d46'),('tactile','#cb9949'),('alloy','#778287'),('notice','#8fa0a4'),
                       ('paint','#dad7cd'),('track','#984939'),('field','#547651'),
                       ('sport','#647878'),('turf','#52746a'),('verge','#6a7650'),('sand','#948f81'),('slab','#a6a297'),('slate','#888a87'),
                       ('sky','#5e8293'),('cloud','#cccac1'),('chalk','#b5b4a5'),

@@ -75,7 +75,7 @@ def _palette(b):
             if p:
                 p.inputs['Emission Color'].default_value=mat.diffuse_color
                 p.inputs['Emission Strength'].default_value={
-                    'yb_warm':3.6,'yb_cool':4.4,'yb_screen':.85,'yb_diode':1.74}[k]
+                    'yb_warm':1.286,'yb_cool':1.542,'yb_screen':.24,'yb_diode':.48}[k]
 
 
 def _travertine(b):
@@ -148,7 +148,7 @@ def _workstation(f,x,y,z,seed,office=False):
     if office or rng.random()>.47:
         f.box(x+.127,y,z+.947,.098,.063,.297,'steel')
         f.box(x+.127,y,z+1.217,.664,.117,.398,'yb_rubber')
-        f.box(x+.127,y-.064,z+1.217,.612,.018,.343,'yb_screen' if seed%3 else 'yb_frame')
+        f.box(x+.127,y-.064,z+1.217,.612,.018,.343,'yb_screen' if office and seed%3 else 'yb_frame')
         f.box(x+.103,y-.212,z+.829,.475,.167,.027,'yb_rubber')
     for j in range(2+seed%3):
         f.box(x-.537,y+.031*j,z+.836+j*.044,.292,.296,.043,
@@ -193,7 +193,7 @@ def _reading(f,a,c,z0,z1,depth,office=False):
             _bookcase(f,x+.521,back-.324,z0+.17,2.28,min(h-.62,2.171),rng)
         if h>2.45 and (office or q>.32):
             _workstation(f,x-.288,front+1.104,z0+.166,i+seed,office)
-        if i%4==2 and h>2.3:
+        if i%4==2 and h>2.3 and z0<1.3 and f.c>.91:
             f.box(x+1.13,front+.541,z0+1.34,.361,.313,2.48,'yb_clay')
             f.box(x+1.13,front+.373,z0+1.67,.283,.031,.479,'yb_screen')
         # Vary the depth and colour of real roller blinds, never over doors.
@@ -229,6 +229,76 @@ class _Side:
                          self.pt(x1, face, z1), self.pt(x0, face, z1)], mat)
 
 
+def _silver_units(b):
+    """Solar-control coatings on the lake and side reading-room elevations.
+
+    At low incidence the silver-blue coating is more reflective than the
+    transparent entrance glass. A low-frequency bump provides slight bowing.
+    """
+    if b.lod>=2:
+        return
+    from lookdev import Graph
+    for i,base in enumerate(('#aec5cf','#99b2bf','#7796a6')):
+        m=b.define('yb_coat'+str(i),base,.047+.013*i,.81)
+        tree=m.node_tree
+        if tree.nodes.get('Library coating'):
+            continue
+        p=tree.nodes.get('Principled BSDF')
+        g=Graph(tree)
+        coords=g.node('NewGeometry',-1630,32,'幕墙坐标').outputs['Position']
+        wave=g.noise(coords,.491,2.35,-1420,123,'板面温差变形')
+        normal=g.bump(wave,.38,.032,-1190,136,'微曲镀膜面')
+        g.set(p.inputs['Normal'],normal)
+        p.inputs['Coat Weight'].default_value=.52
+        p.inputs['Coat Roughness'].default_value=.063
+        p.inputs['Metallic'].default_value=.77+.041*i
+        p.inputs['Base Color'].default_value=((.519,.79,.922,1),
+                                            (.418,.686,.842,1),
+                                            (.372,.622,.813,1))[i]
+        fres=g.node('Fresnel',-940,309,'斜入射')
+        g.set(fres.inputs['Normal'],normal)
+        weight=g.remap(fres.outputs[0],.041,1.,.738-.091*i,1.,-677,331)
+        through=g.node('BsdfTransparent',-504,267,'可见光透射')
+        through.inputs[0].default_value=(.772,.903,.928,1)
+        p.location=(-458,-43)
+        mix=g.node('MixShader',-103,233,'幕墙中空单元')
+        mix.name='Library coating'
+        g.set(mix.inputs[0],weight)
+        g.set(mix.inputs[1],through.outputs[0])
+        g.set(mix.inputs[2],p.outputs[0])
+        out=next(x for x in tree.nodes if x.type=='OUTPUT_MATERIAL')
+        out.location=(116,246)
+        g.set(out.inputs[0],mix.outputs[0])
+        if hasattr(m,'surface_render_method'):
+            m.surface_render_method='DITHERED'
+
+
+def _open_light(f,lo,hi,z,h,push,mat):
+    """Top-hung opening sash, complete perimeter and two extension stays."""
+    a,b=lo+.058,hi-.058
+    top=z+h-.032
+    sill=top-.746
+    extension=.348+.113*sin(lo*2.183+z*.834)
+    corners=[f.pt(a,push-extension,sill),f.pt(b,push-extension,sill),
+             f.pt(b,push-.084,top),f.pt(a,push-.084,top)]
+    f.b.face(corners,mat)
+    for p,q in zip(corners,corners[1:]+corners[:1]):
+        f.b.rod(p,q,.037,'yb_fins',6)
+    for u in (a,b):
+        f.b.rod(f.pt(u,push-.01,sill-.07),f.pt(u,push-extension+.016,sill+.041),.026,'silver',6)
+
+
+def _perimeter(f,a,c,z0,z1,depth):
+    """Thin shadow-box trim with the paired terracotta jamb returns."""
+    for z in (z0,z1):
+        f.box((a+c)*.5,depth*.45,z,c-a,depth+.34,.213,'yb_ivory')
+        f.box((a+c)*.5,-.216,z,c-a,.187,.058,'yb_shadow')
+    for i in range(1,round((c-a)/3.04)):
+        x=a+i*3.04
+        f.box(x,depth-.183,(z0+z1)*.5,.114,.257,z1-z0,'yb_fins')
+        f.box(x,depth-.338,(z0+z1)*.5,.046,.094,z1-z0,'silver')
+
+
 def _ribbon(side,a,b,z0,z1,step=1.33,recess=.22,tint='glass_yb_blue',
             doors=(),lit=False,office=False):
     """Glazed openings. Keep web bands opaque, use single panes in movie views."""
@@ -257,6 +327,8 @@ def _ribbon(side,a,b,z0,z1,step=1.33,recess=.22,tint='glass_yb_blue',
         side.box(x,recess-.07,(z0+z1)/2,mullion,.244 if atrium else .17,z1-z0,'yb_frame')
         side.box(x,recess-(.193 if atrium else .161),(z0+z1)/2,
                  mullion*.32,.021,z1-z0,'yb_fins')
+    if atrium:
+        _perimeter(side,a,b,z0,z1,recess)
     for i in range(bays):
         bottom=z0+(z1-z0)*i/bays
         height=(z1-z0)/bays
@@ -271,8 +343,16 @@ def _ribbon(side,a,b,z0,z1,step=1.33,recess=.22,tint='glass_yb_blue',
                 t=0
             # Very slight variations in glazing normals break repeated highlights.
             delta=rng.uniform(-.013,.013)
-            _pane(side,lo,hi,bottom,transom,recess,t,delta)
-            _pane(side,lo,hi,transom,top,recess,2 if j%5 else 3,delta*.7)
+            if atrium:
+                tint=rng.choice(('yb_coat0','yb_coat0','yb_coat1','yb_coat2'))
+                _pane(side,lo,hi,bottom,transom,recess,tint,delta*2.81)
+                if rng.random() < (.19,.0,.472,.022)[min(3,i)]:
+                    _open_light(side,lo,hi,transom,top-transom,recess,'yb_coat0')
+                else:
+                    _pane(side,lo,hi,transom,top,recess,tint,delta*1.83)
+            else:
+                _pane(side,lo,hi,bottom,transom,recess,t,delta)
+                _pane(side,lo,hi,transom,top,recess,2 if j%5 else 3,delta*.7)
             if atrium and rng.random()<.26:
                 drop=rng.uniform(.163,.698)*height
                 side.box((lo+hi)/2,recess+.236,top-drop*.5,hi-lo,.042,drop,'yb_drape')
@@ -293,7 +373,7 @@ def _ribbon(side,a,b,z0,z1,step=1.33,recess=.22,tint='glass_yb_blue',
         side.box(x,recess-.019,z0+1.432,3.715,.022,.092,'yb_pale')
         side.box(x,recess-.018,z0+1.364,3.715,.023,.028,'yb_canopy')
         side.box(x,recess-.087,z0+2.927,.627,.071,.49,'yb_frame')
-        side.box(x,recess-.149,z0+2.927,.494,.042,.217,'yb_diode')
+        side.box(x,recess-.149,z0+2.927,.494,.042,.217,'yb_diode' if z0<1.3 else 'yb_fins')
         if not office:
             side.box(x,recess-.591,z0+.083,2.731,.858,.043,'yb_rubber')
 
@@ -350,13 +430,13 @@ def _tiles(side,a,b,z0,rows,pitch,course,rng,phase=0,margin=1.6):
                         side.box(k,.34,(bot+top)*.5,.063,.331,course,'yb_edge')
                     if light<.161:
                         side.box(mid,depth+.159,(bot+top)*.5,hi-lo,.053,course,
-                                 'yb_drape' if light<.103 else 'yb_warm')
+                                 'yb_drape' if light<.103 else 'yb_blackout')
                     if side.b.lod==0 and .17<light<.226:
                         side.b.face([side.pt(lo,.326,bot+.08),side.pt(mid,.326,bot+.08),
                                      side.pt(mid,.47,top-.047),side.pt(lo,.47,top-.047)],
                                     'glass_yb_smoke')
-                    if .28<light<.396:
-                        side.box(mid,.175,bot+.063,(hi-lo)*.648,.072,.048,'yb_warm')
+                    if .28<light<.318:
+                        side.box(mid,.175,bot+.063,(hi-lo)*.528,.069,.036,'yb_pale')
             x+=2*pitch
 
 
@@ -535,30 +615,153 @@ def _terrace(b, west, back, x0, y0, h):
     b.box((x, y2+1.64, h/2), (4.34,3.3,h), 'yb_lime')
 
 
-def _annex(b, w, d, plinth):
-    """Lake-facing lower pavilion. Recessed sloping glazing under a turf roof."""
+def _annex(b,w,d,plinth):
+    """Two turf-covered wings. Y21 places the clay facing at the right-hand
+    end when looking towards the library from the lake."""
     for a,c,xy,turn in ((-24,7,(0,d/2+17.5),pi),(-8,12,(w/2+12,13),pi/2)):
-        s = _Side(b,xy,turn)
-        h = plinth*.52
-        recess = 2.14
-        depth = 18 if turn == pi else 12.2
-        _ramp(b,s.pt(a,0,h),s.pt(c,0,h),.41,.55,'yb_ivory')
-        s.box((a+c)/2,(recess+depth)*.5,-.075,c-a,depth-recess,.18,'concrete')
-        s.box((a+c)/2,depth*.5,h-.31,c-a,depth,.62,'yb_lime')
-        s.box((a+c)/2,depth*.5,h+.06,c-a-.39,depth-.32,.12,'yb_sedge')
+        f=_Side(b,xy,turn)
+        h=plinth*.52
+        recess=1.91
+        depth=17.72 if turn==pi else 12.2
+        centre=(a+c)*.5
+        width=c-a
+        f.box(centre,(recess+depth)*.5,-.044,width,depth-recess,.197,'concrete')
+        f.box(centre,depth*.5,h-.32,width,depth,.642,'yb_lime')
+        f.box(centre,depth*.5,h+.059,width-.388,depth-.314,.121,'yb_sedge')
+        f.box(centre,.024,h-.31,width+.228,.32,.81,'yb_ivory')
+        f.box(centre,-.142,h+.077,width+.302,.12,.136,'yb_sand')
+        f.box(centre,.412,h-.748,width,.294,.21,'yb_shadow')
+        # The wall at each end returns from the tilted glass rather than
+        # closing the deep shade underneath with a flat blank white box.
         for x in (a,c):
-            s.box(x,depth*.5,h*.5,.37,depth,h,'yb_lime')
-            _ramp(b,s.pt(x,recess,.04),s.pt(x,0,h),.56,.50,'yb_lime')
-        x1=a+(c-a)*.22
-        for x,y,mat in ((a,x1,'yb_clay'),(x1,c,'glass_yb_blue')):
-            b.face([s.pt(x,recess,0),s.pt(y,recess,0),s.pt(y,.03,h),
-                    s.pt(x,.03,h)],mat)
-        for i in range(16):
-            x = x1+(c-x1)*i/15
-            b.rod(s.pt(x,recess-.05,0),s.pt(x,-.02,h),.083,'yb_frame',6)
-        _ribbon(s, a+.2,c-.2,0,h-.58,1.72,3.8)
+            f.box(x,(depth+recess)*.5,h*.5,.357,depth-recess+.112,h,'yb_lime')
+            _ramp(b,f.pt(x,recess,.14),f.pt(x,0,h+.107),.431,.483,'yb_ivory')
+            f.box(x,depth*.5,h+.067,.31,depth,.283,'yb_ivory')
+        # Clay cladding around the recessed service entrance, only on the
+        # lake-facing wing. The side pavilion is glazed to both jambs.
+        start=a+.119
+        end=c-(6.157 if turn==pi else .119)
+        glass_h=h-.703
+        def pt(u,z):
+            t=z/glass_h
+            return f.pt(u,recess*(1-t)+.327*t,z)
+        if turn==pi:
+            f.box((end+c)/2,recess+.237,glass_h*.5,c-end,.461,glass_h,'yb_canopy')
+            f.box(c-.211,recess-.072,glass_h*.5,.469,.312,glass_h,'yb_lime')
+            for j in range(1,12):
+                f.box(end+j*(c-end)/12,recess-.023,glass_h*.5,.025,.047,glass_h,'yb_brown')
+            for z in (.227,2.184,4.332):
+                f.box((end+c)/2,recess-.056,z,c-end-.352,.131,.064,'yb_brown')
+            u=end+1.284
+            f.box(u,recess-.142,1.572,1.962,.219,3.141,'yb_frame')
+            f.box(u,recess-.257,1.561,1.754,.067,2.893,'glass_yb_tea')
+            for x in (u-.071,u+.071):
+                f.box(x,recess-.335,1.243,.033,.128,.615,'silver')
+            f.box(u,recess-.309,.434,1.738,.026,.258,'yb_fins')
+            f.box(u,recess-.546,3.216,2.371,1.56,.137,'yb_brown')
+            f.box(end,.97,glass_h/2,.203,1.991,glass_h,'yb_frame')
+        _reading(f,start,end,.04,glass_h,recess+.13)
+        n=max(9,round((end-start)/1.371))
+        rng=Random(131+round(turn*39))
+        for i in range(n):
+            x,y=start+(end-start)*i/n,start+(end-start)*(i+1)/n
+            tint='glass_yb_blue' if b.lod>=2 else 'glass_room'+str(rng.choice((1,2,2,3,4)))
+            b.face([pt(x,0),pt(y,0),pt(y,glass_h),pt(x,glass_h)],tint)
+            b.rod(pt(x,0),pt(x,glass_h),.09,'yb_frame',6)
+            if b.lod<2:
+                b.rod(pt(x,3.33),pt(y,3.33),.058,'yb_fins',6)
+                b.rod(pt(x,.32),pt(y,.32),.066,'yb_frame',6)
+            if turn==pi and i in (5,6,11,12):
+                f.box((x+y)*.5,recess-.057,1.406,y-x-.079,.13,2.812,'glass_yb_tea')
+                for u in (x+.031,y-.031):
+                    f.box(u,recess-.138,1.407,.082,.163,2.814,'steel')
+                f.box((x+y)*.5,recess-.173,2.794,y-x,.146,.122,'yb_frame')
         for j in range(1,4):
-            s.box(a+(c-a)*j/4,depth-.25,h*.5,.48,.42,h,'concrete')
+            f.box(a+width*j/4,depth-.57,h*.5,.48,.42,h,'concrete')
+        if b.lod<2:
+            for i in range(1,round(width/.931)):
+                f.box(a+i*.931,-.143,h-.318,.021,.044,.698,'yb_edge')
+            for i in range(8):
+                f.box(a+width*(i+.5)/8,.932,h-.685,.357,.217,.113,
+                      'yb_warm' if i%3==0 else 'yb_pale')
+            # Drainage down the white side returns and gravel margins to turf.
+            for x in (a+.285,c-.285):
+                f.box(x,depth/2,h+.113,.287,depth-.523,.057,'yb_shadow')
+                b.rod(f.pt(x,recess+.55,.02),f.pt(x,recess+.55,h-.342),
+                      .068,'yb_fins',8)
+    # Slender rear reading-room columns and the planted library terrace.
+    f=_Side(b,(0,d/2),pi)
+    f.box(-10.86,-6.81,plinth*.52+.11,31.43,14.074,.514,'yb_lime')
+    f.box(-10.86,-6.79,plinth*.52+.376,31.16,13.711,.073,'yb_sedge')
+    f.box(-10.86,-6.914,plinth*.52+.49,25.44,1.496,.184,'paving')
+    for u in (-23.61,-17.369,-11.086,-4.691,1.635):
+        f.box(u,-.328,plinth*.761,.886,1.46,plinth*.469,'yb_ivory')
+    f.box(-10.57,-.262,plinth-.234,31.742,1.758,.491,'yb_lime')
+    if b.lod<2:
+        for i in range(21):
+            u=-25.674+i*1.451
+            f.box(u,-13.523,plinth*.52+.88,.069,.077,.976,'silver')
+        for z in (.796,1.338):
+            f.box(-11.16,-13.523,plinth*.52+z,29.187,.088,.071,'steel')
+
+
+def _court_gardens(b):
+    """Raised beds, shrub skirts and young trees at the two library courts.
+
+    Library local coordinates. The tree meshes keep their own leaf UVs and
+    are linked inside the same editable parent as the building.
+    """
+    if b.lod>=2:
+        return
+    from campuskit import Kit
+    import botany
+    palette={}
+    rng=Random(13051)
+    def plant(kind,x,y,z,scale):
+        if kind not in palette:
+            proto=Kit('图书馆庭院 · '+kind,b.collection,lod=1,parent=b.parent,uv=False)
+            obj=botany.build(proto,kind,seed=13051)
+            palette[kind]=obj
+            b.objects.append(obj)
+        else:
+            obj=palette[kind].copy()
+            b.link(obj)
+        obj.location=(x,y,z)
+        obj.rotation_euler.z=rng.uniform(-pi,pi)
+        obj.scale=(scale,scale*rng.uniform(.93,1.076),scale*rng.uniform(.91,1.051))
+    # Leave the travel lanes, rear service door and front cycle racks clear.
+    rear=[(-43.102,34.451,12.08,3.253,1.04),(-26.452,35.17,11.13,3.277,.9),
+          (-12.858,42.781,6.971,3.26,.94),(27.41,41.207,6.035,3.15,.817),
+          (35.213,32.916,8.114,3.514,1.04)]
+    front=[(-48.044,-33.225,4.461,2.782,.765),
+           (-13.347,-33.45,4.469,2.115,.568),(29.621,-33.121,3.651,2.44,.789)]
+    for i,(x,y,w,d,scale) in enumerate(rear+front):
+        b.box((x,y,.086),(w,d,.435),'stone')
+        b.box((x,y,.31),(w-.283,d-.284,.11),'soil')
+        for k in (-1,1):
+            b.box((x,y+k*(d/2-.066),.364),(w+.073,.204,.134),'yb_lime')
+            b.box((x+k*(w/2-.061),y,.366),(.213,d-.057,.127),'yb_lime')
+        plant('camphor' if i in (0,2,4) else 'sapling',x+.14,y,.32,scale)
+        if w>8:
+            plant('sapling',x-w*.294,y+.11,.319,scale*.897)
+        for j in range(round(w*.87)):
+            xx=x+w*((j+.5)/round(w*.87)-.5)
+            plant('shrub',xx,y-.291*d,.341,rng.uniform(.516,.984))
+            if w>5:
+                plant('shrub',xx+.166,y+.259*d,.356,rng.uniform(.571,.811))
+        if i<5:
+            for k in (-1,1):
+                b.rod((x+k*.891,y+.477,.296),(x+.146,y,2.086),.035,'wood',6)
+    # A ground path from the lake-side glazed wing back past the reading room.
+    b.box((8.568,47.542,-.021),(31.822,3.45,.106),'paving')
+    b.box((-8.449,38.812,-.03),(3.087,20.892,.129),'paving')
+    for j in range(7):
+        x=-5.729+j*4.57
+        b.box((x,49.496,.226),(.211,.212,.721),'yb_frame')
+        b.box((x,49.496,.546),(.218,.217,.238),'yb_pale')
+    # Low exterior landings at the independent doors.
+    for x in (-39.531,-3.163,6.512,16.403):
+        b.box((x,-29.196,.061),(3.95,1.104,.11),'stone')
 
 
 def _entrance(f,ledge):
@@ -615,6 +818,7 @@ def library(b, w=54.0, d=58.0, h=40.2, floors=8):
     and is not interpreted as a count of alternating rows in the stone screen.
     """
     _palette(b)
+    _silver_units(b)
     rng = Random(231)
     u = h/60.5
     pitch = w/29
@@ -701,16 +905,21 @@ def library(b, w=54.0, d=58.0, h=40.2, floors=8):
     for s,p,q,opening,upper_slot in (
         (right,-back,back,8.9,True), (rear,a,c,4.75,False)):
         _ribbon(s,p,q,0,ledge,1.38,.57)
-        fascia(s,p,q,ledge,plinth,10,1,1.3)
         if upper_slot:
+            fascia(s,p,q,ledge,plinth,10,1,1.3)
             fascia(s,p,opening,z1,z3,19,1,2.5)
             _ribbon(s,p,opening,z3,z4,1.48,1.15)
             _ribbon(s,opening,q,z1,z4,1.53,1.1)
         else:
+            _ribbon(s,p,opening,ledge,plinth,1.346,.917,doors=(-11.81,))
+            fascia(s,opening,q,ledge,plinth,10,1,1.3)
             _ribbon(s,p,opening,z1,z4,1.48,1.04)
             _ribbon(s,opening,q,z1,z2,1.58,1.32)
             fascia(s,opening,q,z2,z4,19,0,2.1)
-        s.box(opening,.47,(z1+z4)*.5,.32,1.35,z4-z1,'yb_clay')
+        s.box(opening,.47,(z1+z4)*.5,.491,1.71,z4-z1,'yb_canopy')
+        if b.lod<2:
+            for j in range(20):
+                s.box(opening,-.405,z1+(j+.5)*(z4-z1)/20,.501,.055,.024,'yb_brown')
         s.box((p+q)/2, .72,z4,q-p,1.54,.15,'yb_ivory')
         fascia(s,p,q,z4,h-2*u,17,1,.85)
         fill(s,p,q,h-2*u,h)
@@ -722,6 +931,7 @@ def library(b, w=54.0, d=58.0, h=40.2, floors=8):
     _roof(b,w,d,h)
     if b.lod<2:
         _entrance(f,ledge)
+        _court_gardens(b)
 
 
 # Brush centrelines measured against the front stone. Each tuple is x,y,width

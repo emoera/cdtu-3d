@@ -222,6 +222,24 @@ def _gallery(b, hole, level, floors, gallery, gap):
         f.box(0,-.101,level*floors+.77,span+.05,.263,.044,'frame')
 
 
+# Exposed spans along joined wings, in metres along each outside wall.
+# Computed from data/yibin/site.json by cutting each parapet centreline
+# against the adjoining oriented envelope inset 105 mm. Keys are the
+# two matched Zhixing dorm pairs and the three waterside wings only.
+# Empty spans suppress the short end walls buried inside another wing.
+_SHARED_ROOF = {
+    ('dorm',77.,26.5): {0: ((-38.5,12.924),(37.714,38.5))},
+    ('dorm',22.,25.): {0: ((-11.,10.2),), 1: (), 2: ((-10.2,11.),)},
+    ('dorm',76.,25.8): {0: ((-38.,17.671),(37.461,38.))},
+    ('dorm',15.5,20.): {0: ((-4.76,7.75),), 2: ((-7.75,4.76),), 3: ()},
+    ('waterside',46.,16.2): {
+        0: ((-17.486,23.),), 1: ((-7.905,.129),),
+        2: ((-14.635,23.),), 3: ((-7.905,3.207),)},
+    ('waterside',36.,15.4): {2: ((-18.,12.732),), 3: ((-2.543,7.505),)},
+    ('waterside',41.,36.5): {0: ((-20.5,-11.749),(-.342,20.5))},
+}
+
+
 def _roof(b,w,d,h,hole,seed,kind):
     """Parapets with a drip cap, access hatch, roof plant and pipe supports."""
     gym = kind=='gym'
@@ -229,11 +247,14 @@ def _roof(b,w,d,h,hole,seed,kind):
     _ring(b,w,d,hole,h-.04,h+.04,'cdtuf_roof' if not gym else 'cdtuf_ceiling')
     for i,f in enumerate(_sides(b,w,d)):
         length = f.length-(.39 if i%2 else 0)
-        f.box(0,-.104,h+parapet*.5,length,.218,parapet,'cdtuf_panel')
-        f.box(0,-.104,h+parapet,length+.037,.285,.063,'frame')
-        if not b.lod:
-            for x in _centers(length, max(1,round(length/4.2))):
-                f.sheet(x,.009,h+parapet*.5,.014,parapet,'stone')
+        spans = _SHARED_ROOF.get((kind,w,d),{}).get(i,((-length/2,length/2),))
+        for lo,hi in spans:
+            center, width = (lo+hi)*.5, hi-lo
+            f.box(center,-.104,h+parapet*.5,width,.218,parapet,'cdtuf_panel')
+            f.box(center,-.104,h+parapet,width+.037,.285,.063,'frame')
+            if not b.lod:
+                for x in _centers(width, max(1,round(width/4.2))):
+                    f.sheet(center+x,.009,h+parapet*.5,.014,parapet,'stone')
     if gym:
         divisions = max(2, round(w/(1.55 if not b.lod else 3.5)))
         for x in _centers(w, divisions):
@@ -967,7 +988,8 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
                 _office_corner(f,i-2,h,pitch)
         elif kind=='waterside':
             if roomed:
-                rooms.lakeside(f,i,z0,pitch,n,seed)
+                spans = _SHARED_ROOF.get((kind,w,d),{}).get(i)
+                rooms.lakeside(f,i,z0,pitch,n,seed,exposed=spans)
             else:
                 _screen_wall(f,i,z0,pitch,n,rng)
         else:

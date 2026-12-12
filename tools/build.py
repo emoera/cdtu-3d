@@ -88,6 +88,9 @@ for j,part in enumerate(plan['buildings']):
         b.box((0,0,-.105),(w-.6,d-.6,.204),'concrete')
         b.flush()
     if j%10==0:report(j+1,label)
+if not pidu:
+    import yibin_roofs
+    yibin_roofs.build(plan,cols[2],lod)
 for i,x,y in plan['sports']:
     name='体育设施 '+str(i)
     root=bpy.data.objects.new(name,None);cols[4].objects.link(root)

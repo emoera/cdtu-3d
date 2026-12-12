@@ -365,7 +365,7 @@ def lake_band(f,x,width,z,step,rng):
             f.box(u,-.132,mid,.041,.09,hh-.104,'steel')
 
 
-def lakeside(f,side,z0,step,n,seed):
+def lakeside(f,side,z0,step,n,seed,exposed=None):
     rng = Random(str(seed)+'lake'+str(side))
     length = f.length
     tower = side==0 and 45.<length<47.5
@@ -394,8 +394,10 @@ def lakeside(f,side,z0,step,n,seed):
             f.box(x+sign*bay*.5,.047,z0+step,.446,.834,step*2,'plaster')
             f.box(x,.05,z0+step*(1+sign),bay+.53,.886,.237,'plaster')
     top = z0+n*step
-    f.box(0,.116,top+.164,length,.469,.283,'cdtuf_panel')
-    f.box(0,.201,top+.335,length,.638,.064,'frame')
+    # The fascia stops at the roof re-entrant corners of the joined wings.
+    for lo,hi in (((-length/2,length/2),) if exposed is None else exposed):
+        f.box((lo+hi)*.5,.116,top+.164,hi-lo,.469,.283,'cdtuf_panel')
+        f.box((lo+hi)*.5,.201,top+.335,hi-lo,.638,.064,'frame')
     f.box(0,.147,z0-.022,length,.676,.271,'room_flash')
     f.box(0,.082,z0-.169,length,.433,.069,'room_grout')
     if side%2==0 and length>27:

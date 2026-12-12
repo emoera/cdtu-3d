@@ -17,30 +17,34 @@ def daylight(scene,hour=10.1):
     heading.rotation_type='Z_AXIS'
     g.set(heading.inputs[0],tc.outputs['Generated'])
     direction=_sun(hour)
-    heading.inputs['Angle'].default_value=radians(-37.178)-atan2(direction.y,direction.x)
-    sky=g.node('TexEnvironment',-670,240,'Farm Field Pure Sky · Poly Haven CC0')
-    sky.image=bpy.data.images.load(str(ASSETS/'farm_field_puresky_4k.hdr'),check_existing=True)
+    heading.inputs['Angle'].default_value=radians(-34.23)-atan2(direction.y,direction.x)
+    sky=g.node('TexEnvironment',-670,240,'Kloofendal 48d Partly Cloudy Pure Sky · Poly Haven CC0')
+    sky.image=bpy.data.images.load(str(ASSETS/'kloofendal_48d_partly_cloudy_puresky_4k.hdr'),check_existing=True)
     sky.interpolation='Linear'
     g.set(sky.inputs['Vector'],heading.outputs[0])
     light=g.node('Background',100,240,'漫射与云隙光')
-    g.set(light.inputs[0],sky.outputs[0])
-    # The diffuse integral of this soft sky is 1.368. Match incident skylight
-    # independently of the camera's much brighter, forward-scattered veil.
+    # Remove the solar disc from the diffuse integral. The directional lamp
+    # supplies its energy and sharp shadows without drawing a second sun.
+    cap=g.node('VectorMath',-350,300,'天光亮度上限')
+    cap.operation='MINIMUM'
+    g.set(cap.inputs[1],(6.,6.,6.))
+    g.set(cap.inputs[0],sky.outputs[0])
+    g.set(light.inputs[0],cap.outputs[0])
     ray=g.node('LightPath',-665,-60,'相机与环境光路')
     glint=g.op('MULTIPLY',ray.outputs['Is Glossy Ray'],.21,-428,-140)
     step=g.op('MULTIPLY',ray.outputs['Is Camera Ray'],.83,-428,10)
     gain=g.op('ADD',step,glint,-240,-26)
-    power=g.op('ADD',.251,gain,-86,-92)
+    power=g.op('ADD',.675,gain,-86,-92)
     g.set(light.inputs[1],power)
     out=g.node('OutputWorld',390,240)
     g.set(out.inputs[0],light.outputs[0])
     sun=scene.objects[SUN]
-    sun.data.energy=4.25
-    sun.data.angle=radians(2.35)
+    sun.data.energy=4.95
+    sun.data.angle=radians(.96)
     sun.data.color=(1.,.923,.82)
     scene.view_settings.view_transform='AgX'
-    scene.view_settings.look='AgX - Medium High Contrast'
-    scene.view_settings.exposure=.11
+    scene.view_settings.look='AgX - High Contrast'
+    scene.view_settings.exposure=.285
     if hasattr(scene,'cycles'):
         scene.cycles.transparent_max_bounces=32
         scene.cycles.use_light_tree=True
@@ -147,13 +151,14 @@ def apply(scene,quality='final',hour=10.1):
     daylight(scene,hour)
     for m in bpy.data.materials:
         if m.name.startswith('glass_room'):glass(m)
+        elif m.name=='mountain':reflected_air(m)
         elif m.name in _SCANS:scans(m)
     if quality=='movie':
         scene.cycles.sample_clamp_direct=3.8
     optics(scene)
     if abs(hour-10.1)<.001:
         day_cycle(scene)
-    scene['lighting']='Farm Field Pure Sky / Poly Haven / CC0, sun in local AEQD coordinates'
+    scene['lighting']='Kloofendal 48d Partly Cloudy Pure Sky / Poly Haven / CC0, sun in local AEQD coordinates'
 
 # Values in metres. Coordinates are part of editable geometry, not a camera projection.
 _SCANS = {
@@ -200,6 +205,16 @@ def scans(m):
         patina=g.noise(uv,.162,5,-1290,-730,'广场排水色差')
         k=g.remap(patina,.22,.75,.66,1.12,-920,-784)
         base=g.vec('SCALE',base[:3],k,-688,-604)
+        # Each cut stone ages separately. A mortar joint collects silt
+        # below the sawn edges and remains visible in the low sun.
+        slab=g.node('TexBrick',-1850,-2840,'板块风化与沟缝')
+        slab.offset=0.
+        g.set(slab.inputs['Vector'],uv)
+        for pin,value in [('Color1',(.49,.49,.48,1.)),('Color2',(1.25,1.23,1.22,1.)),
+                          ('Mortar',(.11,.085,.075,1.)),('Scale',1.),
+                          ('Mortar Size',.005),('Mortar Smooth',.6),('Brick Width',.68),('Row Height',.68)]:
+            g.set(slab.inputs[pin],value)
+
     colour=g.mix(base,tint,strength,-260,1130,label='扫描颜色与基层')
     # Soiling accumulates around upright edges. Vary the oxidation and
     # wetness on two different metre scales instead of repeating the scan.
@@ -211,6 +226,14 @@ def scans(m):
         else:
             tones=g.mix((.51,.53,.55,1.),(1.2,1.17,1.12,1.),field,-770,-2420)
         colour=g.mix(colour,tones,.74,-120,965,mode='MULTIPLY')
+    if m.name=='paving':
+        colour=g.mix(colour,slab.outputs[0],.48,62,430,mode='MULTIPLY')
+    elif key=='grass_ground':
+        position=g.node('NewGeometry',-1600,-2800,'场地坐标').outputs['Position']
+        drainage=g.noise(position,.032,6.,-1230,-2790,'地表持水量')
+        wet=g.remap(drainage,.285,.69,0.,1.,-975,-2820)
+        pigment=g.mix((1.38,1.05,.65,1.),(.26,.5,.4,1.),wet,-710,-2820)
+        colour=g.mix(colour,pigment,.78,62,430,mode='MULTIPLY')
     ao=g.node('AmbientOcclusion',-590,-2670,'基脚与窗缘接触遮蔽')
     ao.samples=5
     ao.inputs['Distance'].default_value=1.17 if m.name in ('paving','grass','asphalt') else .58
@@ -240,5 +263,33 @@ def day_cycle(scene):
             sun.keyframe_insert('rotation_euler',frame=frame)
             sun.data.color=(1.,.92-.075*abs(hour-13.02)/4,.87-.215*abs(hour-13.02)/4)
             sun.data.keyframe_insert('color',frame=frame)
-            heading.inputs['Angle'].default_value=radians(-37.178)-atan2(d.y,d.x)
+            heading.inputs['Angle'].default_value=radians(-34.23)-atan2(d.y,d.x)
             heading.inputs['Angle'].keyframe_insert('default_value',frame=frame)
+
+
+def reflected_air(m):
+    """Match the primary compositor haze on reflected mountain rays."""
+    if m.name != 'mountain' or not m.node_tree:
+        return
+    tree=m.node_tree
+    if tree.nodes.get('YB reflected mountain air'):
+        return
+    g=Graph(tree)
+    ray=g.node('LightPath',-920,-1690,'反射光程')
+    distance=g.op('MULTIPLY',ray.outputs['Ray Length'],-1.23/2350,-675,-1580)
+    k=g.op('POWER',2.718282,distance,-465,-1580)
+    k=g.op('SUBTRACT',1.,k,-255,-1580)
+    k=g.op('MULTIPLY',k,.27,-45,-1580)
+    k=g.op('MULTIPLY',k,ray.outputs['Is Glossy Ray'],182,-1580)
+    emit=g.node('Emission',371,-810,'远山散射')
+    g.set(emit.inputs[0],(.57,.70,.87,1.))
+    out=next(n for n in tree.nodes if n.type=='OUTPUT_MATERIAL')
+    mix=g.node('MixShader',680,132,'玻璃与湖面反射的山色')
+    mix.name='YB reflected mountain air'
+    g.set(mix.inputs[0],k)
+    g.set(mix.inputs[1],out.inputs[0].links[0].from_socket)
+    g.set(mix.inputs[2],emit.outputs[0])
+    g.set(out.inputs[0],mix.outputs[0])
+    out.location=(930,132)
+    if hasattr(m,'cycles'):
+        m.cycles.emission_sampling='NONE'

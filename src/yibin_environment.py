@@ -16,6 +16,12 @@ def _group_planting(plan):
     from botany import TREES
 
     blocked = defaultdict(list)
+    pond_surface = defaultdict(list)
+    footprints = []
+    for building in plan["buildings"]:
+        x, y, yaw = building["pose"]
+        w, d, _ = building["size"]
+        footprints.append((x, y, cos(radians(yaw)), sin(radians(yaw)), w / 2, d / 2))
     for surface in plan["surfaces"]:
         if surface["mat"] not in (
             "asphalt",
@@ -34,17 +40,23 @@ def _group_planting(plan):
             for i in range(floor(min(xx) / 8), floor(max(xx) / 8) + 1):
                 for j in range(floor(min(yy) / 8), floor(max(yy) / 8) + 1):
                     blocked[i, j].append((a, b, c))
+                    if surface["mat"] == "water":
+                        pond_surface[i, j].append((a, b, c))
 
-    def paved(x, y):
-        for a, b, c in blocked.get((floor(x / 8), floor(y / 8)), ()):
+    def contains(x, y, layer=blocked):
+        for a, b, c in layer.get((floor(x / 8), floor(y / 8)), ()):
             s = [(x - u) * (w - v) - (y - v) * (t - u) for (u, v), (t, w) in ((a, b), (b, c), (c, a))]
             if min(s) >= 0 or max(s) <= 0:
                 return True
         return False
 
     def clear(x, y, radius):
-        if paved(x, y):
+        if contains(x, y):
             return False
+        for u, v, c, t, w, d in footprints:
+            ax, ay = x - u, y - v
+            if abs(ax * c + ay * t) < w + radius and abs(ay * c - ax * t) < d + radius:
+                return False
         for bridge in plan["bridges"]:
             for (u, v), (p, q) in zip(bridge, bridge[1:]):
                 dx, dy = p - u, q - v
@@ -52,7 +64,7 @@ def _group_planting(plan):
                 if hypot(x - u - dx * t, y - v - dy * t) < 4.66 + radius:
                     return False
         return not any(
-            paved(x + dx * radius, y + dy * radius) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+            contains(x + dx * radius, y + dy * radius) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
         )
 
     rng = Random(23156)
@@ -124,7 +136,106 @@ def _group_planting(plan):
             s *= rng.uniform(0.78, 1.17)
             a += rng.uniform(-90.0, 90.0)
         res.append([k, x, y, z, a, s, l, v])
-    return res
+    # Y20 has supported young trees, clipped evergreens and marginal aquatic
+    # plants at the pond by Zhonghong Hall. No row of mature willow crowns.
+    # Preserve all surveyed anchors. Sizes, groups and plant taxa are inferred.
+    extra = []
+    r = Random(410613)
+    yaw = radians(plan["yaw"])
+    c, t = cos(yaw), sin(yaw)
+    ox, oy = plan["origin"]
+    for row in res:
+        k, x, y, z, a, s, l, v = row
+        u = (x - ox) * c + (y - oy) * t
+        w = (y - oy) * c - (x - ox) * t
+        hall = -7 < u < 65 and 74 < w < 222
+        pond = -138 < u < 103 and 53 < w < 285
+        if not pond:
+            continue
+        if k == "reed" and z < -1.0:
+            # Existing underwater samples are already clear of bridge decks.
+            # Clusters of pickerelweed reach above the boulder line.
+            if r.random() < (0.95 if hall else 0.51):
+                row[0] = "rushes"
+                row[5] = r.uniform(0.95, 1.63)
+                row[3] = -1.77
+                if hall and r.random() < 0.84:
+                    size = r.uniform(0.99, 1.52)
+                    for angle in (a, a + 90.0, a + 180.0, a - 90.0):
+                        ax, ay = x + 0.81 * cos(radians(angle)), y + 0.81 * sin(radians(angle))
+                        if contains(ax, ay, pond_surface) and hypot(ax + 21.44, ay - 64.30) > 9.5:
+                            extra.append(["rushes", ax, ay, -1.80, a + 67, size, 1, 0])
+                            break
+        if k not in TREES:
+            continue
+        if hall and k == "willow":
+            row[0] = "shore_tree" if r.random() < 0.74 else "topiary"
+            row[5] = r.uniform(0.88, 1.21)
+        elif k == "willow" and r.random() < 0.52:
+            row[0] = "shore_tree"
+        elif hall and k == "camphor":
+            row[5] *= r.uniform(0.66, 0.91)
+        # Ground vegetation loosely follows the outer edge of the canopy.
+        # Keep the walking surface and masonry apron clear. A second age class
+        # of clipped trees is interleaved only on the photographed bank.
+        if hall and r.random() < 0.82:
+            for _ in range(6):
+                az = r.random() * tau
+                separation = r.uniform(2.36, 3.81)
+                ax, ay = x + cos(az) * separation, y + sin(az) * separation
+                if clear(ax, ay, 1.04):
+                    extra.append(
+                        [
+                            r.choice(["shore_tree", "topiary", "topiary"]),
+                            ax,
+                            ay,
+                            0,
+                            r.uniform(0, 360),
+                            r.uniform(0.63, 1.11),
+                            1,
+                            0,
+                        ]
+                    )
+                    break
+        if hall or k == "willow":
+            for j in range(r.randint(12, 24) if hall else 6):
+                az = r.random() * tau
+                radius = 0.55 + 4.2 * r.random() ** 0.68
+                ax, ay = x + radius * cos(az), y + radius * sin(az)
+                size = r.uniform(0.51, 1.72)
+                if not clear(ax, ay, 0.65 * size):
+                    continue
+                kind = "sward" if r.random() < 0.88 else r.choice(("grass", "shrub"))
+                extra.append(
+                    [
+                        kind,
+                        ax,
+                        ay,
+                        -0.009,
+                        r.uniform(0, 360),
+                        size if kind == "sward" else size * 0.51,
+                        1,
+                        0,
+                    ]
+                )
+
+    # Supplemental lower emergent leaves around outer bank stones.
+    # Keep the central arc of the steps and the open bank at the bridge bare.
+    for k, x, y, z, a, s, l, v in plan["props"]:
+        if k != "reed" or z > -1.0 or not contains(x, y, pond_surface):
+            continue
+        u = (x - ox) * c + (y - oy) * t
+        w = (y - oy) * c - (x - ox) * t
+        if 0.5 < u < 53 and 80 < w < 210 and hypot(u - 12, w - 146) > 10.4 and r.random() < 0.79:
+            # The source bearing follows the bank. Offset each clump along
+            # the tangent so its roots never coincide with an existing stem.
+            dx, dy = .57*cos(radians(a)), .57*sin(radians(a))
+            for sign in (-1,1):
+                ax, ay = x+sign*dx, y+sign*dy
+                if contains(ax, ay, pond_surface):
+                    extra.append(["rushes", ax, ay, -1.78, a + 24, r.uniform(.72, 1.28), 1, 0])
+                    break
+    return res + extra
 
 
 def surfaces(plan,col,level):
@@ -232,6 +343,14 @@ def surfaces(plan,col,level):
     forest *= 1 - .96*open_ground
     exposed = np.clip((priority*1.32+.18*bands+.31*parcel),0.,1.)
     soil = soil*(1-open_ground)+open_ground*(.25+.48*exposed)
+    # Narrow contour bands break up old clearings. Small gullies remain
+    # noticeably cooler/darker than convex crests when sun is overcast.
+    benches = np.cos(heights*.702+.024*cross+.64*parcel)
+    forest = np.clip(forest + open_ground*(.127+.19*benches),0.,1.)
+    soil = np.clip(soil-.046*open_ground*benches,0.,1.)
+    relief = heights - blur(blur(blur(heights)))
+    slope = np.clip(.47+.17*dx-.09*dy+.043*relief,.17,.86)
+    slope += .11*benches*open_ground
     # Keep the apron unbroken, including a narrow subsurface overlap on the
     # inside edge. Do not cut water or terrestrial geometry to fit a shot.
     core = mask.copy()
@@ -250,7 +369,7 @@ def surfaces(plan,col,level):
     v = np.stack((i*step-3000,j*step-3000,heights),axis=-1)
     a = (i+j*n)[1:,1:][~cut]
     f = np.vstack((np.stack((a-n-1,a-n,a),axis=-1),np.stack((a-n-1,a,a-1),axis=-1)))
-    attributes = np.stack((forest,soil,np.full_like(soil,.52),edge),axis=-1)
+    attributes = np.stack((forest,soil,slope,edge),axis=-1)
     terrain_object('宜宾 · 远山与地形 GLO-30',v,f,attributes)
     if level != 2:
         from yibin_outskirts import exclude
@@ -333,8 +452,39 @@ def surfaces(plan,col,level):
         leaf[:,:,0] = .96
         leaf[:,:,1] = r.uniform(.1,.86,(count,1))
         light = np.clip((canopies[:,:,2]-cz[:,None])/height[:,None],0.,1.)
-        leaf[:,:,2] = np.clip((.17+.53*light)*r.uniform(.77,1.24,(count,1)),0.,1.)
+        sunlight = sample(slope,cx,cy)[:,None]
+        exposure = r.uniform(.69,1.29,(count,1))*(.32+1.32*sunlight)
+        leaf[:,:,2] = np.clip((.17+.55*light)*exposure,0.,1.)
         terrain_object('山林 · 混交林冠 WorldCover',canopies,indices,leaf)
+
+        # Several smaller crowns can emerge from the same stand, particularly
+        # on the backlit ridge line. Root each at a point inside the existing
+        # upper shoulder and let the outer lobes catch independent highlights.
+        keep = (cz>7.) & (dist<2010.) & (density>.13)
+        source = np.repeat(np.flatnonzero(keep),2)
+        count = len(source)
+        angle = r.uniform(0,tau,(count,1))
+        reach = radius[source,None]*r.uniform(.24,.65,(count,1))
+        stem = base[source].copy()
+        stem[:,:2] += skew[source]*.74 + np.hstack([np.cos(angle),np.sin(angle)])*reach
+        stem[:,2] += height[source]*r.uniform(.39,.71,count)
+        spread = r.uniform(.75,1.72,(count,1))
+        radial = np.arange(5)*tau/5+angle
+        angles = radial+r.uniform(-.34,.34,radial.shape)
+        stem0 = stem.copy()
+        stem0[:,2] -= .31*height[source]
+        crown = np.stack((spread*np.cos(angles),spread*np.sin(angles),spread*r.uniform(.7,1.6,radial.shape)),axis=2)
+        crown += stem[:,None,:]
+        tip = stem.copy()
+        tip[:,2] += spread[:,0] * r.uniform(1.57,2.46,count)
+        twig = np.concatenate([stem0[:,None,:],crown,tip[:,None,:]],axis=1)
+        fan = [(0,1+(k+1)%5,1+k) for k in range(5)]+[(6,1+k,1+(k+1)%5) for k in range(5)]
+        triangles = np.arange(count)[:,None,None]*7+np.array(fan)[None,:,:]
+        light2 = np.ones((count,7,4),dtype='f')
+        light2[:,:,1] = r.uniform(.14,.83,(count,1))
+        light2[:,:,2] = np.clip(r.uniform(.56,1.06,(count,7))*(.61+.76*sunlight[source]),0.,1.)
+        light2[:,0,2]=.32
+        terrain_object('山脊 · 新生树梢',twig,triangles,light2)
     for p in plan['bridges']:stone_bridge(p,col,level)
 
 def stone_bridge(p,col,level):

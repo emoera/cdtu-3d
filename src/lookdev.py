@@ -219,27 +219,27 @@ def _ridge(g, p, quality):
     # Vary stand age and the amount of exposed substrate at subpixel boundaries.
     stands = g.noise(xyz,.008,3.,-2070,770,"林班与开阔地")
     local = g.noise(xyz,.181,3.0 if quality=="preview" else 4.1,-2070,355,"林冠空隙")
-    edge = g.remap(local,.22,.75,-.23,.23,-1760,770)
+    edge = g.remap(local,.22,.75,-.36,.36,-1760,770)
     density = g.op("ADD",rgb.outputs["X"],edge,-1500,1060)
-    canopy = g.remap(density,.095,.86,0.,1.,-1250,1060,"乔木覆盖率")
+    canopy = g.remap(density,.15,.765,0.,1.,-1250,1060,"乔木覆盖率")
     canopy.node.interpolation_type = "SMOOTHERSTEP"
     age = g.remap(stands,.29,.72,0.,1.,-1770,520,"常绿乔木与嫩梢")
-    forest = g.mix((.003,.013,.014,1),(.046,.099,.021,1),age,-1450,490)
+    forest = g.mix((.002,.010,.012,1),(.042,.095,.014,1),age,-1450,490)
     # A muted avocado understory and a scattering of fresh, brighter leaves.
-    sunleaf = g.remap(local,.55,.81,0.,.36,-1520,200)
-    forest = g.mix(forest,(.102,.155,.024,1),sunleaf,-1220,505)
-    light = g.remap(rgb.outputs["Z"],.10,.86,.28,1.37,-1660,1370,"枝叶上下明暗")
+    sunleaf = g.remap(local,.51,.81,0.,.47,-1520,200)
+    forest = g.mix(forest,(.134,.213,.029,1),sunleaf,-1220,505)
+    light = g.remap(rgb.outputs["Z"],.13,.90,.16,1.63,-1660,1370,"枝叶上下明暗")
     rough = g.remap(local,.26,.76,.41,1.47,-1230,262)
     relief = g.op("MULTIPLY",light,rough,-943,509)
     forest = g.mix(forest,relief,.94,-710,540,"MULTIPLY","林中遮蔽")
 
     # Warm earth, darker cultivated ground and a desaturated urban fringe.
-    open_land = g.mix((.035,.082,.021,1),(.152,.177,.048,1),age,-1550,-225)
+    open_land = g.mix((.035,.082,.021,1),(.12,.148,.046,1),age,-1550,-225)
     earth = g.remap(rgb.outputs["Y"],.37,.71,0.,1.,-1810,-480,"低植被与裸土")
     gravel = g.remap(rgb.outputs["Y"],.73,.935,0.,1.,-1790,-712,"建设用地")
-    low = g.mix(open_land,(.244,.145,.082,1),earth,-1250,-244)
+    low = g.mix(open_land,(.194,.119,.058,1),earth,-1250,-244)
     low = g.mix(low,(.153,.142,.105,1),gravel,-1020,-233)
-    low = g.mix(low,rough,.44,-780,-175,"MULTIPLY")
+    low = g.mix(low,relief,.71,-780,-175,"MULTIPLY")
     terrain = g.mix(low,forest,canopy,-440,345,label="林地边界")
 
     # The campus edge interpolates into the very same lawn material at Z=0.

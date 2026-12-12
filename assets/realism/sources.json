@@ -327,5 +327,21 @@
       127.87,
       254.0
     ]
+  },
+  {
+    "asset": "kloofendal_48d_partly_cloudy_puresky",
+    "filename": "kloofendal_48d_partly_cloudy_puresky_4k.hdr",
+    "source": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+    "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/kloofendal_48d_partly_cloudy_puresky_4k.hdr",
+    "license": "CC0-1.0",
+    "license_url": "https://polyhaven.com/license",
+    "author": "Greg Zaal / Jarod Guest",
+    "width": 4096,
+    "height": 2048,
+    "bytes": 20674857,
+    "sha256": "3061c00a16ecae748e84fd6c44c04804f539c118bb66325db858bad87b11bf88",
+    "md5": "816340c969d2e60d659051d13ac3c4dc",
+    "sun_azimuth_4k": -34.23,
+    "sun_elevation_4k": 47.86
   }
 ]
