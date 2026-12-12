@@ -1,0 +1,100 @@
+"""Metric bank profiles shared by the lake planting and stone meshes."""
+from math import cos, floor, hypot, pi, sin, tau
+from random import Random
+
+# The inferred submerged planting ledge is 11 cm below the waterline.
+# Its outside face returns to the lake bed at -3.15 m.
+LEDGE = -1.69
+ROOT = LEDGE - .045
+
+
+class Bank:
+    """Local tangent and water-facing normal from the survey polygon."""
+    def __init__(self, plan):
+        self.cells = {}
+        self.rings = []
+        for ring in plan['shore']:
+            pairs = list(zip(ring, ring[1:]))
+            sign = 1 if sum(x*v-y*u for (x,y),(u,v) in pairs) < 0 else -1
+            edges = []
+            for (x,y),(u,v) in pairs:
+                length = hypot(u-x, v-y)
+                if length < .00001:
+                    continue
+                a, b = (u-x)/length, (v-y)/length
+                edge = x, y, a, b, length, sign*b, -sign*a
+                edges.append(edge)
+                for i in range(floor((min(x,u)-4)/8), floor((max(x,u)+4)/8)+1):
+                    for j in range(floor((min(y,v)-4)/8), floor((max(y,v)+4)/8)+1):
+                        self.cells.setdefault((i,j), []).append(edge)
+            self.rings.append(edges)
+
+    def nearest(self, x, y):
+        best = float('inf')
+        hit = None
+        for u,v,a,b,length,nx,ny in self.cells.get((floor(x/8),floor(y/8)), ()):
+            s = max(0, min(length, (x-u)*a+(y-v)*b))
+            px, py = u+s*a, v+s*b
+            d = hypot(px-x, py-y)
+            if d < best:
+                best = d
+                hit = px, py, nx, ny, (x-px)*nx+(y-py)*ny
+        return hit
+
+    def seat(self, x, y, setback):
+        """Keep the entire root disk on its side of the coping, even at bends."""
+        for _ in range(6):
+            hit = self.nearest(x,y)
+            if hit is None:
+                break
+            px,py,nx,ny,d = hit
+            if (d-setback)*setback >= -1e-6:
+                break
+            x,y = px+nx*setback, py+ny*setback
+        return x,y
+
+    def shelf(self, b):
+        for ring in self.rings:
+            rows = []
+            for i,(x,y,_,_,_,nx,ny) in enumerate(ring):
+                ax,ay = ring[i-1][-2:]
+                scale = 1/max(.95, 1+ax*nx+ay*ny)
+                rows.append([(x+(nx+ax)*r*scale, y+(ny+ay)*r*scale, h)
+                             for r,h in ((0.,LEDGE),(2.92,LEDGE),(3.58,-3.16))])
+            for prev,row in zip(rows[-1:]+rows,rows):
+                for j in (0,1):
+                    b.face([prev[j],prev[j+1],row[j+1],row[j]], 'soil')
+
+
+def boulder(b, x, y, radius, height, material):
+    """Closed, water-worn stone. Correlated relief retains bedding and chips."""
+    rng = Random(round(x*31091+y*9888))
+    angle = rng.random()*tau
+    ux,uy = cos(angle),sin(angle)
+    width = rng.uniform(.57,.94)
+    skew = rng.uniform(-.27,.27)
+    slope = rng.uniform(-.28,.28)
+    p,q,t = (rng.random()*tau for _ in range(3))
+    # The base penetrates the ledge. A low shoulder undercuts the crown.
+    base = LEDGE - .09
+    vertices = [(x,y,base)]
+    faces = []
+    n = (18,14,8)[b.lod] if radius > .43 else (12,10,7)[b.lod]
+    layers = (8,6,4)[b.lod] if radius > .43 else (6,5,4)[b.lod]
+    for j in range(1,layers):
+        v = pi*j/layers
+        w = .5-.5*cos(v)
+        ring = len(vertices)
+        for i in range(n):
+            a = tau*i/n
+            r = sin(v)**.62 * (1+.105*cos(3*a+p+w)+.067*sin(4*a+q)+.039*sin(7*a+t-2*w))
+            dx = r*cos(a) + skew*w
+            dy = r*sin(a)*width
+            h = w + w*(1-w)*(slope*dx+.15*cos(a+q)+.09*sin(3*a+p+v)+.05*sin(6*a+t))
+            vertices.append((x+radius*(ux*dx-uy*dy),y+radius*(uy*dx+ux*dy),base+height*h))
+            k,m = ring+i,ring+(i+1)%n
+            faces.append((0,m,k) if j==1 else (k-n,m-n,m,k))
+            if j==layers-1:
+                faces.append((k,m,ring+n))
+    vertices.append((x+radius*ux*skew,y+radius*uy*skew,base+height))
+    b.mesh(vertices,faces,material)

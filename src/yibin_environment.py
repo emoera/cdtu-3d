@@ -2,6 +2,7 @@
 from math import sin,cos,pi,tau,atan2,hypot,radians
 from random import Random
 from campuskit import material,Kit
+from yibin_shore import Bank, ROOT, boulder
 
 def _group_planting(plan):
     """Vary the existing survey placements without losing path clearances.
@@ -235,6 +236,19 @@ def _group_planting(plan):
                 if contains(ax, ay, pond_surface):
                     extra.append(["rushes", ax, ay, -1.78, a + 24, r.uniform(.72, 1.28), 1, 0])
                     break
+    # Earlier samples lie on the retaining wall at -0.23 m. Seat both
+    # generations after the seeded layout pass so other groves stay fixed.
+    bank = Bank(plan)
+    for row in res + extra:
+        k, x, y, z, a, s, l, v = row
+        if k in ("reed", "rushes"):
+            # Include the outermost offset shoot of the detailed prototypes.
+            radius = (.42 if k == "reed" else .78)*s
+            setback = radius + (.62+.26*sin(1.7*x+.92*y) if z > -1 else .14)
+            row[1], row[2] = bank.seat(x, y, setback)
+            row[3] = ROOT
+        elif k == "sward" and not clear(x, y, 1.04*s):
+            row[5] *= .62
     return res + extra
 
 
@@ -672,20 +686,29 @@ def axis(plan,col,level):
             arc(6.1+j*.97,6.9+j*.97,.417+.31*j,.48+.31*j,a,c,'wood')
     arc(5.62,6.04,-2.4,-.67,-pi/2,pi/2,'stone')
     o=b.flush();o.location=(*plan['origin'],0);o.rotation_euler.z=radians(plan['yaw'])
-    # Layered rock and sedge shelves break up the vertical edge of the pond.
-    b=Kit('博翠湖 · 岸石',col,lod=level)
-    rng=Random(710)
-    for ring in plan['shore']:
-        for one,two in zip(ring,ring[1:]):
-            length=hypot(one[0]-two[0],one[1]-two[1])
-            n=round(length/.97)
-            for j in range(n):
-                u=(j+rng.random())/n
-                x,y=[a0+(a1-a0)*u for a0,a1 in zip(one,two)]
-                if (abs(x+88.91)<10.5 and abs(y-108.38)<16.5) or hypot(x+21.44,y-64.30)<8.5:continue
-                rr=rng.uniform(.38,1.06)
-                b.sphere((x,y,-1.22+(.16*sin(x*.48)+rng.uniform(-.21,.19))),(rr,rr*.78,rr*.6),'sandstone',8,4)
-    b.v=[(x+rng.uniform(-.11,.11),y+rng.uniform(-.1,.1),z+rng.uniform(-.12,.12)) for x,y,z in b.v]
+    # A submerged soil ledge supports the marginal plants and riprap.
+    bank = Bank(plan)
+    b = Kit('博翠湖 · 种植浅滩',col,lod=level)
+    bank.shelf(b)
     b.flush()
+    b = Kit('博翠湖 · 岸石',col,lod=level)
+    rng = Random(710)
+    for ring in bank.rings:
+        for x,y,u,v,length,nx,ny in ring:
+            n = round(length/.97)
+            for j in range(n):
+                t = length*(j+rng.random())/n
+                a,c = x+u*t, y+v*t
+                if (abs(a+88.91)<10.5 and abs(c-108.38)<16.5) or hypot(a+21.44,c-64.30)<8.5:
+                    continue
+                radius = rng.uniform(.38,1.06)
+                height = .23+radius*rng.uniform(.50,1.02)+.13*sin(a*.48)
+                # Vary submergence and move the centre out of the wall.
+                offset = radius*(.49+.28*cos(c*1.7+a*.7))
+                boulder(b,a+nx*offset,c+ny*offset,radius,height,'sandstone')
+    stones = b.flush()
+    if stones:
+        for face in stones.data.polygons:
+            face.use_smooth = True
     import yibin_fountain
     yibin_fountain.build(plan,col,level)

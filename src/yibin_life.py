@@ -8,6 +8,7 @@ from math import cos, sin, radians, hypot, pi, tau, ceil, sqrt
 from random import Random
 
 from campuskit import Kit
+from yibin_shore import Bank, ROOT, boulder
 import props
 
 
@@ -39,32 +40,9 @@ def _leaf(b, rng, x, y, z, size=1., floating=False):
            [(6,i,(i+1) % 6) for i in range(6)], tint)
 
 
-def _gravel(b, rng, x, y, z, r, wet):
-    """Low, irregular, stratified shoreline stone with a broken top rim."""
-    # Split the original six radial samples into irregular strata, then
-    # slant their bedding planes. Derive dressing from stone coordinates
-    # so a change in lithology never moves the other shore props.
-    n = 6 if b.lod < 2 else 5
-    shape = [(i*tau/n+rng.uniform(-.18,.18), rng.uniform(.76,1.18)) for i in range(n)]
-    dx, dy = rng.uniform(-.23,.23), rng.uniform(-.15,.15)
-    pts = []
-    for h, scale in ((-.86,.77),(-.04,1.),(.38,.71)):
-        for a, q in shape:
-            pts.append((x+r*(q*scale*cos(a)+h*dx), y+r*(q*scale*sin(a)*.77+h*dy),
-                        z+r*(h+rng.uniform(-.086,.086))))
-    if wet and b.lod<2:
-        detail=Random(round(x*31091+y*9888))
-        slope=detail.uniform(-.41,.42)
-        tilt=detail.uniform(-.38,.32)
-        shift=detail.uniform(-.21,.14)*r
-        flat=detail.uniform(.48,1.21)
-        for k,(a,c,h) in enumerate(pts):
-            pts[k]=(a,c,z+flat*(h-z)+(a-x)*slope+(c-y)*tilt+shift)
-    faces = [(k+i, k+(i+1)%n, k+n+(i+1)%n, k+n+i)
-             for k in (0,n) for i in range(n)]
-    faces.extend([tuple(reversed(range(n))), tuple(range(2*n,3*n))])
-    b.mesh(pts, faces, rng.choice(('life_wet','life_lichen','life_river') if wet else
-                                  ('life_river','life_shale','life_lichen')))
+def _gravel(b, rng, x, y, radius):
+    tint = rng.choice(('life_wet','life_lichen','life_river'))
+    boulder(b, x, y, radius, .17+radius*rng.uniform(.48,.92), tint)
 
 
 def _tuft(b, rng, x, y, z, height, count, damp=False):
@@ -104,6 +82,7 @@ def _wateredge(b, plan):
     # Shore ring can have many short segments near bends. Cluster density
     # depends on arc length and exposure, not the number of vertices.
     rng = Random(21082023)
+    bank = Bank(plan)
     # Allow the full 9 m width of the arched deck plus a 3 m fringe for
     # individual blade tips, not just the centre points of shore clumps.
     bridges = [(path[0],path[-1]) for path in plan['bridges'] if len(path) > 1]
@@ -162,17 +141,19 @@ def _wateredge(b, plan):
                 for _ in range(1 if b.lod == 2 else rng.randrange(2,6)):
                     a, c, _ = pt(t+rng.uniform(-1.28,1.28), rng.uniform(.21,1.28), 0.)
                     r = size*rng.uniform(.135,.67)
-                    _gravel(b, rng, a, c, -1.5+r*.16, r, True)
+                    _gravel(b, rng, a, c, r)
                 if rng.random() > .8:
                     continue
                 count = rng.randint(3,8) if b.lod < 2 else 3
                 for _ in range(count):
                     a, c, _ = pt(t+rng.uniform(-1.54,1.54), rng.uniform(.47,1.72), 0.)
-                    _tuft(b,rng,a,c,-1.64,size*rng.uniform(.39,1.18),
+                    a, c = bank.seat(a,c,.44)
+                    _tuft(b,rng,a,c,ROOT,size*rng.uniform(.39,1.18),
                           (18,12,7)[b.lod],True)
-                # Scatter pockets of taller grasses down the retaining wall.
+                # Keep the dry root fans in soil behind the 28 cm coping.
                 for _ in range(2 if b.lod == 2 else rng.randint(3,7)):
-                    a, c, _ = pt(t+rng.uniform(-1.52,1.52), rng.uniform(-.73,.03), 0.)
+                    a, c, _ = pt(t+rng.uniform(-1.52,1.52), rng.uniform(-1.03,-.52), 0.)
+                    a, c = bank.seat(a,c,-.52)
                     _tuft(b,rng,a,c,-.013,size*rng.uniform(.21,.75),
                           (14,10,6)[b.lod], True)
                 if b.lod < 2:
@@ -204,7 +185,7 @@ def _bottle(b,x,y,z):
 
 
 def _book(b,x,y,z):
-    b.box((x,y,z+.014),(.208,.293,.024),'life_flax',-.12)
+    b.box((x,y,z+.013),(.208,.293,.026),'life_flax',-.12)
     b.box((x,y,z+.029),(.217,.301,.006),'life_binding',-.12)
     b.box((x,y-.052,z+.033),(.139,.035,.003),'paving',-.12)
 
@@ -222,10 +203,12 @@ def _stairs(b):
             for s in (-1,1):
                 b.box((x+s*bench*.469,y,z+.069),(.075,.495,.134),'life_oak')
                 b.box((x+s*bench*.42,y,z+.128),(.058,.43,.019),'steel')
-            if i in (6,9):
-                _satchel(b,x-1.21,y,z+.117, 'life_bag' if i == 6 else 'life_mint')
-                _bottle(b,x-.71,y,z+.117)
-                _book(b,x-.191,y,z+.117)
+            # One occupied seat. The bottle stands on the middle slat
+            # and the notebook spans all three boards at the opposite end.
+            if i == 6:
+                _satchel(b,x-1.21,y+.032,z+.117,'life_bag')
+                _bottle(b,x-.87,y-.018,z+.117)
+                _book(b,x+.42,y+.023,z+.117)
             # Vary slats with narrow endgrain caps and the occasional scar.
             if b.lod < 2:
                 for _ in range(12):
@@ -485,11 +468,17 @@ def build(plan,col,lod):
     def part(title,proc,origin=axis,angle=yaw):
         b = Kit('校园生活 · '+title, col, lod=lod, uv=False)
         _palette(b)
-        proc(b)
+        if proc is _wateredge:
+            proc(b,plan)
+        else:
+            proc(b)
         o = b.flush()
+        if proc is _wateredge:
+            for face in o.data.polygons:
+                face.use_smooth = True
         o.location = origin
         o.rotation_euler.z = angle
-    part('岸石与水草', lambda b:_wateredge(b,plan), (0.,0.,0.), 0.)
+    part('岸石与水草', _wateredge, (0.,0.,0.), 0.)
     stage = next(q for q in plan['buildings'] if q['kind']=='activity')
     x,y,a = stage['pose']
     part('临水台阶',_stairs,(x,y,.134),radians(a))
