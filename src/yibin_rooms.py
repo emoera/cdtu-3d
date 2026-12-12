@@ -161,6 +161,41 @@ def glass(u):
     return 'glass_room'+str(max(0,min(4,int(u))))
 
 
+def front_blinds(f,center,span,panes,base,height,*,link=False):
+    """Lower neighbouring rollers by room, clipping fabric at the partitions.
+
+    In Y23 (675.jpg) and Y24 the blinds on the same wall stop at different
+    heights. Which rooms are shading a projection is an assumption.
+    """
+    length = f.length-(.65 if link else .70)
+    count = max(1,round(length/7.98))
+    pitch = span/panes
+    depth = -.32 if link else -.514
+    head = base+height-.212
+    for i in range(count):
+        rng = Random(f'roller/{f.length}/{f.a}/{base}/{i}')
+        # The open, partly shaded and darkened rooms share the same fabric.
+        setting = rng.random()
+        if setting<.23:
+            continue
+        lower = rng.uniform(.09,.29) if setting<.56 else (
+            rng.uniform(.34,.57) if setting<.8 else rng.uniform(.68,.91))
+        # The outer bays of a link terminate inside the adjoining wings.
+        left = length*(i/count-.5)+(.34 if link and not i else .082)
+        right = length*((i+1)/count-.5)-(.34 if link and i==count-1 else .082)
+        for j in range(panes):
+            edge = center-span*.5+pitch*j
+            a,b = max(edge+.023,left),min(edge+pitch-.023,right)
+            if b-a<.24:
+                continue
+            x = (a+b)*.5
+            drop = min(.93,max(.05,lower+rng.uniform(-.115,.115)))*(height-.51)
+            f.sheet(x,depth,head-drop*.5,b-a,drop,'room_shade2')
+            f.box(x,depth,head-drop,b-a,.034,.038,'room_guide')
+            if not f.lod:
+                f.box(x,depth,head,b-a,.089,.078,'room_ceiling')
+
+
 def _drape(f,x,dep,z,w,h,rng,mat):
     """One pleated curtain. The hem is never coincident with the sill."""
     n = max(4,round(w/(.087 if f.lod==0 else .149)))
@@ -1105,7 +1140,75 @@ def _classroom(f,x,w,start,depth,floor,rng,detailed=False):
                 _table(f,tx,y,floor,span,not f.lod,rng)
 
 
-def room(f,x,w,start,depth,z0,pitch,rng,office=False,detailed=False):
+def _turned(f,x,y,angle):
+    """Return a wall frame and its u coordinate at the pivot (x,y)."""
+    c,s = cos(angle),sin(angle)
+    v = f.r+y
+    return type(f)(f.b,f.length,v*c-x*s,f.a-angle),x*c+v*s
+
+
+def _link_door(f,x,w,rear,floor,top,angle):
+    """Two thin walls enclose the existing core. Each leaf swings into its room."""
+    door = x-w*.32
+    # Keep the original jamb centres and stop the skirting at the opening.
+    for a,b in ((x-w/2,door-.56),(door+.56,x+w/2)):
+        f.box((a+b)/2,rear-.041,(floor+top)/2,b-a,.082,top-floor,'room_paint')
+        f.box((a+b)/2,rear+.018,floor+.057,b-a,.036,.114,'room_base')
+    f.box(door,rear-.041,(floor+2.27+top)/2,1.12,.082,top-floor-2.27,'room_paint')
+    for sign in (-1,1):
+        f.box(door+sign*.526,rear,floor+1.093,.068,.164,2.186,'room_base')
+    f.box(door,rear,floor+2.228,1.12,.164,.084,'room_base')
+    # A single pivot moves both sides of the hardware and the glazed light.
+    leaf,u = _turned(f,door-.486,rear+.084,angle)
+    if not f.lod:
+        for h in (.24,1.11,1.97):
+            leaf.line((u,0,floor+h-.064),(u,0,floor+h+.064),.011,'silver',8)
+    for h,t in ((.664,1.30),(2.063,.222)):
+        leaf.box(u+.4875,-.026,floor+h,.975,.052,t,'room_timber')
+    for sign in (-1,1):
+        leaf.box(u+.4875+sign*.343,-.026,floor+1.633,.289,.052,.638,'room_timber')
+        leaf.box(u+.4875+sign*.191,-.026,floor+1.633,.015,.061,.638,'room_chair')
+        leaf.box(u+.4875,-.026,floor+1.633+sign*.312,.367,.061,.014,'room_chair')
+        if not f.lod:
+            leaf.box(u+.874,-.026+sign*.037,floor+1.016,.064,.022,.175,'frame')
+            leaf.box(u+.874,-.026+sign*.077,floor+1.05,.039,.068,.038,'silver')
+            leaf.box(u+.818,-.026+sign*.118,floor+1.05,.138,.023,.024,'silver')
+    leaf.sheet(u+.4875,-.026,floor+1.633,.367,.61,'glass_room2')
+
+
+def _link_tables(f,x,w,start,depth,floor,rng):
+    """Movable study tables on either side of the structural pier.
+
+    The study use and orientation are estimates. Loose seat dimensions use
+    the 400 x 360 mm example in Y46. The fixed classroom rows stay in place.
+    """
+    for sign in (-1,1):
+        # Preserve the aisle in front of the filing shelves and the door arc.
+        tx = x+sign*w*.247
+        y = start-depth*.44
+        table,u = _turned(f,tx,y,rng.choice((0,pi/2,pi,-pi/2)))
+        table.box(u,0,floor+.737,1.30,.665,.028,'room_timber')
+        for side in (-1,1):
+            for end in (-1,1):
+                table.box(u+.583*side,.271*end,floor+.3615,.046,.046,.723,'room_rail')
+        if rng.random()<.42:
+            table.box(u+rng.uniform(-.39,.39),.04,floor+.775,.304,.216,.048,'room_shade0')
+        # Some seats have been pulled back or turned to face a neighbour.
+        facing = rng.random()<.42
+        for side in (-1,1):
+            offset = -1 if side<0 and facing else 1
+            pull = rng.uniform(.39,.685)
+            turn = rng.uniform(-.35,.35) if pull>.49 else rng.uniform(-.09,.09)
+            chair,c = _turned(table,u+side*.316,offset*pull,turn+(pi if offset<0 else 0))
+            chair.box(c,0,floor+.391,.40,.36,.018,'room_timber')
+            chair.box(c,.173,floor+.71,.40,.018,.17,'room_timber')
+            for end in (-1,1):
+                dx = c+end*.166
+                chair.box(dx,.154,floor+.393,.027,.027,.786,'room_rail')
+                chair.box(dx,-.147,floor+.191,.027,.027,.382,'room_rail')
+
+
+def room(f,x,w,start,depth,z0,pitch,rng,office=False,detailed=False,study=False):
     """Set dressing in the actual space between windows and a recessed core."""
     rear = start-depth
     if w<1.45 or depth<1.24:
@@ -1114,8 +1217,9 @@ def room(f,x,w,start,depth,z0,pitch,rng,office=False,detailed=False):
     # reveal. Elsewhere the floor surface is .092 m above the level datum.
     floor = z0+(.165 if start>-.2 else .092)
     top = z0+pitch-.122
-    # The structural slab and back wall are provided continuously by the caller.
-    f.box(x,rear+.018,floor+.057,w,.036,.114,'room_base')
+    # The teaching links have openings in their two corridor walls.
+    if not study:
+        f.box(x,rear+.018,floor+.057,w,.036,.114,'room_base')
     if not f.lod:
         for sign in (-1,1):
             f.box(x+sign*(w*.5-.083),start-depth*.5,floor+.057,.022,depth,.114,'room_base')
@@ -1144,7 +1248,14 @@ def room(f,x,w,start,depth,z0,pitch,rng,office=False,detailed=False):
     if w<3.4 or depth<2.38:
         return
     door_x = x-w*.32
-    if detailed:
+    if study:
+        # The open timber door in the Y23 computer-room photo (674.jpg)
+        # informs the finish. The angles and use of each bay are inferred.
+        # Opening a door must not reshuffle the furniture or cabinet contents.
+        hinge = Random(f'hinge/{f.length}/{f.a}/{z0:.3f}/{x:.3f}')
+        angle = hinge.uniform(.72,1.55) if hinge.random()<(.59 if on else .16) else 0.
+        _link_door(f,x,w,rear,floor,top,angle)
+    elif detailed:
         _laminates(f.b)
         _study_finishes(f.b)
         _door_trim(f,door_x,rear,floor)
@@ -1187,6 +1298,9 @@ def room(f,x,w,start,depth,z0,pitch,rng,office=False,detailed=False):
                       .072,.157,binder,rng.choice(('room_chair','room_guide','room_shade1')))
     if depth<3.86:
         return
+    if study:
+        _link_tables(f,x,w,start,depth,floor,rng)
+        return
     rows = 1 if office else 2
     cols = 2 if w<7.15 else 3
     for i in range(rows):
@@ -1198,7 +1312,7 @@ def room(f,x,w,start,depth,z0,pitch,rng,office=False,detailed=False):
             _table(f,tx,y,floor,min(w*.62/cols,1.54),not f.lod,rng)
 
 
-def floor_zone(f,side,z,pitch,depth,seed,*,start=-.35,office=False,gap=0.):
+def floor_zone(f,side,z,pitch,depth,seed,*,start=-.35,office=False,gap=0.,study=False):
     """Trim side rooms so corners remain buildable and passages stay open."""
     border = max(.325,-start) if not side%2 else max(depth-start+.055,1.564)
     length = f.length-2*border
@@ -1215,7 +1329,7 @@ def floor_zone(f,side,z,pitch,depth,seed,*,start=-.35,office=False,gap=0.):
             # classroom in Zaoqing A, front wing, fourth storey (site seed 103).
             detailed = (f.lod==0 and not office and side==0 and seed==103 and
                         i==n//2 and abs(z-3*pitch)<.001)
-            room(f,middle+w*(i+.5-n/2),w,start,depth,z,pitch,rng,office,detailed)
+            room(f,middle+w*(i+.5-n/2),w,start,depth,z,pitch,rng,office,detailed,study)
 
 
 def frame_trim(f,x,dep,z,w,h):

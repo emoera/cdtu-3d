@@ -389,6 +389,11 @@ def _glazed_front(f, kind, h, pitch, count):
     for i in range(1,count):
         base = z+(i-1)*pitch
         stride = min(pitch,top-base)
+        # Zaoqing's lower gallery and the floor with the fitted classroom
+        # already have their own rollers and window fittings.
+        grouped = not (left and i in (1,3))
+        if grouped and f.lod<2:
+            rooms.front_blinds(f,u,span,2*panels,base,stride)
         f.box(u,-.202,base+.22,span,.265,.44,'cdtuf_gasket')
         if left:
             f.box(u,.089,base+.032,span,.57,.15,'cdtuf_sunshade')
@@ -402,7 +407,7 @@ def _glazed_front(f, kind, h, pitch, count):
                 for s in (-1,1):
                     x = pos+s*bay*.25
                     rooms.light(f,x,base+stride*.5,half_width,stride,-.30,rng,
-                                clerestory=True,curtain=not (left and i==1))
+                                clerestory=True,curtain=left and i==3)
                     if left and i==1:
                         # Independent use of blinds behind the recessed office
                         # gallery, including two groups on the same tube.
@@ -702,15 +707,22 @@ def _sports(f, side, h):
 def _bridge(b,w,d,h,n):
     """Recessed ground floor, glass sides and a supported overhead link."""
     start = h/max(2,n) if n>1 else h*.55
+    # The wider teaching links have room to open doors inwards while
+    # keeping an aisle behind the tables. Retain the narrow dorm link core.
+    study = d>=12 and w>=7
     for x in _centers(w,max(1,round(w/8))):
         for s in (-1,1):
             b.box((x,d*s*.35,h*.493),(.65,.6,h*.986),'plaster')
     if b.lod==2:
         b.box((0,0,(h+start)*.5),(w,d-.16,h-start),'glass_dark')
     else:
-        b.box((0,0,(h+start)*.5),(w,1.23,h-start),'room_paint')
+        if not study:
+            b.box((0,0,(h+start)*.5),(w,1.23,h-start),'room_paint')
         for s in (-1,1):
             b.box((s*(w-.2)*.5,0,(h+start)*.5),(.208,d-.222,h-start),'room_paint')
+            if study:
+                # Join the corridor linings to the original closed ends.
+                b.box((s*(w/2-.2645),0,(h+start)*.5),(.121,1.236,h-start),'room_paint')
     for i in range(max(1,n-1)):
         step = (h-start)/max(1,n-1)
         z = start+i*step
@@ -720,7 +732,9 @@ def _bridge(b,w,d,h,n):
                 count = max(2,round(w/1.52))
                 for j,x in enumerate(_centers(w,count)):
                     f.sheet(x,-.101,z+step*.5,w/count,step,rooms.glass((j//3+2*i+side)%3+1))
-                rooms.floor_zone(f,0,z,step,d*.5-.799,i+side,start=-.181,office=True)
+                rooms.floor_zone(f,0,z,step,d*.5-.799,i+side,start=-.181,office=True,study=study)
+                if study:
+                    rooms.front_blinds(f,0,w,count,z,step,link=True)
                 f.box(0,-.092,z+step*.728,w,.105,.083,'frame')
                 f.box(0,-.091,z+.422,w,.114,.289,'room_guide')
     for f in _sides(b,w,d)[::2]:
