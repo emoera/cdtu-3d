@@ -62,7 +62,7 @@ def arch(i,title,kind,x,y,w,d,h,n,a=0,court=False,entry=True,source='实景估�
         doors.append((x+sin(radians(a))*d/2,y-cos(radians(a))*d/2,a))
 # Local x is camera right at the gate. Retain the architecture's orthogonal wings,
 # separating bridges from occupied volumes. Heights are estimates to the parapet.
-arch(1280204336,'图书馆','library',0,0,54,58,40.2,7,source='Y30 楼层索引 1–7F，檐高估计',note='另有 −1F 书库，未建地下空间。含 1280204339 裙房。对齐校徽和正门轴。')
+arch(1280204336,'图书馆','library',0,0,54,58,40.2,7,source='按 Y30 导视建 1–7F，Y23 记地上 8 层',note='Y23 报道总高 42 m，建模檐高为估计。另有 −1F 书库，未建地下。含 1280204339 裙房，塔楼对齐校门轴。')
 built.append(fs[1280204339])
 arch('G','大学路校门','gate',2,-270,62,10,6,1)
 arch('E','校徽','emblem',1.8,-221,8,8,2.65,0)

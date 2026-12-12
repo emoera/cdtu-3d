@@ -13,8 +13,8 @@ OUT = ROOT / 'docs/yibin/atlas.html'
 # The tuples contain the display name, label position in the east/north grid,
 # evidence numbers, and a concise interpretation of the public references.
 GROUPS = {
-    'lib': ('图书馆', (111, -62), '19 20 21 22 30 32 33',
-            '主楼和裙房共用基座。面向校门的一面有方印和两道横向凹口，湖侧是大面积玻璃。导视牌列地上 7 层，另有负一层书库。檐高仍为估计值。'),
+    'lib': ('图书馆', (111, -62), '19 20 21 22 23 30 32 33',
+            '主楼和裙房共用基座。面向校门的一面有方印和两道横向凹口，湖侧是大面积玻璃。启用报道写地上 8 层、总高 42 米，现场导视只列至 7 楼。模型按导视重建，未建负一层书库。'),
     'gate': ('大学路校门', (397, -141), '05 11 21',
              '以两侧门岗和中间的独立校名石定位。尺寸为整组门区的建模范围，历年照片的石材颜色有变化。'),
     'badge': ('校徽广场', (315, -110), '19 21',
