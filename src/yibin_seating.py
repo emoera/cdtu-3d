@@ -11,6 +11,7 @@ DRILLED = 'yb_seat_perforated'
 RIM = 'yb_seat_ply'
 METAL = 'yb_seat_casting'
 CAP = 'yb_seat_cast_cap'
+SOCKET = 'yb_seat_socket'
 COVER = 'yb_seat_ebony'
 WIRE = 'yb_seat_wire'
 FELT = 'yb_seat_felt'
@@ -170,11 +171,29 @@ def _cushion(b, mat, variant, folded=False):
                    (-.259, 1.036), (-.275, 1.026), (-.281, 1.007),
                    (-.277, .979), (-.262, .93), (-.256, .906), (-.25, .887))
         cx, cz, rake, bow, half_height = -.214, .957, -.27, BACK_BOW, .083
+        # Quadratic B-spline through the foam section. Sample the exposed
+        # edge of the pillow more tightly than the part tucked behind the
+        # plywood. This also rounds both end panels and the inset welt.
+        rounded = []
+        for i, (x, z) in enumerate(profile):
+            x0, z0 = profile[i-1]
+            x1, z1 = profile[(i+1) % len(profile)]
+            steps = 1
+            if not b.lod and 2 <= i <= 14:
+                steps = 3 if 8 <= i <= 12 else 2
+            for j in range(steps):
+                u = j/steps
+                a, c = .5*(1.-u)**2, .5*u*u
+                rounded.append((x+a*(x0-x)+c*(x1-x), z+a*(z0-z)+c*(z1-z)))
+        profile = rounded
     # First value is half span, second is the roll-off at that section.
     # The 1.2 mm undercut gathers the cover just before the sewn side panel.
+    shoulder = ((.203, .004), (.213, .009))
+    if not folded and not b.lod:
+        shoulder = ((.196, .0026), (.203, .004), (.209, .0063), (.213, .009), (.216, .012))
     half = ((0., 0.), (.058, 0.), (.107, 0.), (.153, .0004), (.185, .0015),
-            (.203, .004), (.213, .009), (.218, .015), (.219, .017),
-            (.2178, .018), (.2196, .0194), (.222, .027), (.223, .038))
+            *shoulder, (.218, .015), (.219, .017), (.2178, .018), (.2196, .0194),
+            (.222, .027), (.223, .038))
     rings = []
     pressure = (.0026, .0065, .0048)[variant]
     bias = (.12, -.22, .31)[variant]
@@ -200,21 +219,49 @@ def _cushion(b, mat, variant, folded=False):
     _loft(b, rings, mat)
 
 
+def _ply(b):
+    """Exposed glued plies run parallel to the curved veneer."""
+    mat = b.define(RIM, '#dfb77e', .44)
+    if not b.uv or not getattr(mat, 'node_tree', None) or mat.get('soft_fabric'):
+        return
+    from lookdev import Graph
+    mat['soft_fabric'] = True
+    g = Graph(mat.node_tree)
+    p = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    uv = g.node('TexCoord', -1500, 60).outputs['UV']
+    across = g.vec('DOT_PRODUCT', uv, (0., 3.*tau, 0.), -1280, 110)
+    ply = g.op('COSINE', across, 0., -1010, 110)
+    glue = g.remap(ply, -.98, -.37, .59, 1., -748, 138, '胶合板层纹')
+    g.set(p.inputs['Base Color'], g.mix(mat.diffuse_color, glue, 1., -477, 136, 'MULTIPLY'))
+    g.set(p.inputs['Coat Weight'], .21)
+
+
 def _shell(b, rows, bow, folded=False):
-    """Bent veneer. Keep a solid unperforated border around the tip-up pan."""
+    """Bent veneer with rounded corners and a rolled 1.2 mm lip."""
     direction = 1 if folded else -1
-    span = (-1., -.982, -.938, -.876, -.61, -.31, 0., .31, .61, .876, .938, .982, 1.)
-    width = .208
-    n = len(span)
-    verts = []
-    for i, (z, x) in enumerate(rows):
-        for s in span:
-            radius = {1.: .023, .982: .011, .938: .003}.get(abs(s), 0.)
-            dz = radius if i == 0 else -radius if i == len(rows)-1 else 0.
-            y = s*width
-            verts.append((x + bow*(y/.223)**2 + direction*.31*dz, y, z+dz))
-    count = len(verts)
-    verts.extend((x-.011*direction, y, z) for x, y, z in verts[:count])
+    width, radius, depth = .208, .023, .011
+    steps, center = (5, 8) if folded or b.lod else (8, 12)
+    # The last straight section is tangent to each quadrant. Carry these
+    # sections to both faces and to the smaller radius on each bevel.
+    def surface(inset, offset):
+        r = radius-inset
+        middle = width-radius
+        arc = [(middle+r*sin(j*tau/(4*steps)), radius-r*cos(j*tau/(4*steps)))
+               for j in range(steps+1)]
+        span = [(-y, h) for y, h in reversed(arc)]
+        span.extend((middle*(2*j/center-1.), inset) for j in range(1, center))
+        span.extend(arc)
+        verts = []
+        for i, (z, x) in enumerate(rows):
+            for y, h in span:
+                dz = h if i == 0 else -h if i == len(rows)-1 else 0.
+                verts.append((x + bow*(y/.223)**2 + direction*(.31*dz-offset), y, z+dz))
+        return verts
+
+    bevel = .0012
+    verts = surface(bevel, 0.)
+    count, n = len(verts), 2*steps+center+1
+    verts.extend((x-depth*direction, y, z) for x, y, z in verts[:count])
     finishes = {BEECH: [], DRILLED: [], RIM: []}
     for i in range(len(rows)-1):
         for j in range(n-1):
@@ -222,14 +269,28 @@ def _shell(b, rows, bow, folded=False):
             face = (k, k+1, k+n+1, k+n)
             if not folded:
                 face = face[::-1]
-            holes = folded and 2 < j < n-4 and 0 < i < len(rows)-2
+            holes = folded and steps <= j < steps+center and 0 < i < len(rows)-2
             finishes[DRILLED if holes else BEECH].append(face)
             finishes[BEECH].append(tuple(v+count for v in face[::-1]))
     edge = (list(range(n)) + list(range(2*n-1, count, n)) +
             list(range(count-2, count-n-1, -1)) + list(range(count-2*n, 0, -n)))
-    for j, k in zip(edge, edge[1:]+edge[:1]):
-        face = (k, j, j+count, k+count)
-        finishes[RIM].append(face if folded else face[::-1])
+    prev, v0 = edge, 0.
+    start = len(b.f) + len(finishes[BEECH]) + len(finishes[DRILLED])
+    for offset in (bevel, depth-bevel, depth):
+        if offset < depth:
+            plane = surface(0., offset)
+            inside = list(range(len(verts), len(verts)+len(edge)))
+            verts.extend(plane[v] for v in edge)
+        else:
+            inside = [v+count for v in edge]
+        uv = ((1., v0), (0., v0), (0., offset/depth), (1., offset/depth))
+        for i, j in enumerate(prev):
+            k = (i+1) % len(edge)
+            face = (prev[k], j, inside[i], inside[k])
+            if b.uv:
+                b.print_uv[start+len(finishes[RIM])] = uv if folded else uv[::-1]
+            finishes[RIM].append(face if folded else face[::-1])
+        prev, v0 = inside, offset/depth
     # Keep the bent surface watertight across the two veneer finishes.
     faces = [face for group in finishes.values() for face in group]
     b.mesh(verts, faces, BEECH)
@@ -289,7 +350,7 @@ def chair(b, variant=0):
                    (.143, .675), (.117, .648)), .221, velvet, {1: BEECH})
         return
     _beech(b, DRILLED)
-    b.define(RIM, '#dfb77e', .44)
+    _ply(b)
     b.define(COVER, '#29262b', .54)
     thread = b.define(SEAM, '#751e2e', .85)
     if getattr(thread, 'node_tree', None):
@@ -318,6 +379,40 @@ def _rail(b, start, end, bottom, top, radius, mat, width=.037):
     _loft(b, rings, mat)
 
 
+def _socket(b):
+    """Rotate the recessed Allen key impression independently on linked arms."""
+    mat = b.define(SOCKET, '#ac9784', .34, .74)
+    if not getattr(mat, 'node_tree', None):
+        return
+    from lookdev import Graph
+    g = Graph(mat.node_tree)
+    p = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    if p.inputs['Base Color'].is_linked:
+        return
+    seed = g.node('ObjectInfo', -2540, 182).outputs['Random']
+    local = g.node('TexCoord', -2540, 575).outputs['Object']
+    turn = g.node('VectorRotate', -2080, 482, '装配角度')
+    turn.rotation_type = 'Y_AXIS'
+    g.set(turn.inputs['Vector'], local)
+    g.set(turn.inputs['Center'], (.234, 0., .64))
+    g.set(turn.inputs['Angle'], g.op('MULTIPLY', seed, tau, -2300, 114))
+    delta = g.vec('SUBTRACT', turn.outputs[0], (.234, 0., .64), -1870, 482)
+    # Largest projection onto the three pairs of opposite flat normals.
+    facets = []
+    for j in range(3):
+        t = tau*j/6
+        d = g.vec('DOT_PRODUCT', delta, (cos(t), 0., sin(t)), -1650, 850-290*j)
+        facets.append(g.op('ABSOLUTE', d, 0., -1440, 850-290*j))
+    d = g.op('MAXIMUM', facets[0], facets[1], -1220, 830)
+    d = g.op('MAXIMUM', d, facets[2], -1020, 570)
+    height = g.remap(d, .0012, .0045, 0., 1., -775, 553, '内六角')
+    patina = g.mix((.355, .196, .096, 1.), (.45, .47, .49, 1.), seed, -915, 920)
+    tone = g.mix((.145, .079, .041, 1.), patina, height, -482, 730)
+    g.set(p.inputs['Base Color'], tone)
+    g.set(p.inputs['Roughness'], g.remap(seed, 0., 1., .39, .22, -639, 152))
+    g.set(p.inputs['Normal'], g.bump(height, .94, .0028, -424, -88))
+
+
 def _end_cap(b):
     """Rolled alloy nose over the wood arm, with a pivot on each cheek."""
     cap = b.define(CAP, '#bdcad4', .31, .68)
@@ -331,38 +426,54 @@ def _end_cap(b):
             xyz = _cut(g, local, -2420, 72)
             abrasion = g.vec('MULTIPLY', xyz, (1.9, 14., 9.), -1660, 190)
             hairline = g.noise(abrasion, 83., 2., -1210, -250, '拉丝')
-            tarnish = g.noise(xyz, 28., 4.6, -1600, 508, '手部接触')
+            tarnish = g.noise(xyz, 43., 4.6, -1600, 508, '手部接触')
             wear = g.mix(tarnish, hairline, .22, -925, 152)
             # Neighbouring caps have different amounts of hand polishing.
             seed = g.node('ObjectInfo', -1310, -535, '表面抛光').outputs['Random']
-            polish = g.remap(seed, 0., 1., -.055, .055, -1020, -535)
+            polish = g.remap(seed, 0., 1., -.066, .076, -1020, -535)
             satin = g.remap(wear, .25, .74, .21, .47, -710, 69)
             g.set(p.inputs['Roughness'], g.op('ADD', satin, polish, -372, 85))
-            tint = g.remap(tarnish, .23, .76, .82, 1.08, -971, 519)
+            tint = g.remap(tarnish, .24, .75, .78, 1.09, -971, 519)
             g.set(p.inputs['Base Color'], g.mix(cap.diffuse_color, tint, 1., -504, 478, 'MULTIPLY'))
-            g.set(p.inputs['Normal'], g.bump(hairline, .12, .000082, -583, -260))
+            g.set(p.inputs['Normal'], g.bump(hairline, .17, .000114, -583, -260))
     rings = []
     # The upper bearing radius continues down to a short flat underside.
     # Leave flats either side of the bevel for a narrow reflected strip.
     cheek = ((.029, .0), (.034, .0), (.037, .0013), (.0385, .004), (.0385, .006))
     for y, inset in tuple(reversed(cheek)) + tuple((-y, r) for y, r in cheek):
-        ring = [(.157+inset, y, .609+inset), (.166, y, .609+inset)]
+        # Twelve facets on the round nose. The intermediate points along
+        # the flat align the cheek with the other half of the pivot ring.
+        ring = [(x, y, .609+inset) for x in (.157+inset, .166, .195, .217)]
         for k in range(13):
             angle = (k/6-1)*tau/4
             ring.append((.234+(.031-inset)*cos(angle), y, .64+(.031-inset)*sin(angle)))
-        ring.extend(((.171, y, .671-inset), (.157+inset, y, .671-inset),
-                     (.157+inset, y, .661), (.157+inset, y, .619)))
+        ring.extend((x, y, .671-inset) for x in (.217, .195, .171, .157+inset))
+        ring.extend((.157+inset, y, z) for z in (.661, .64, .619))
         rings.append(ring)
+    # Turn the flat cheek into a countersunk seat, gasket and screw head.
+    # The profile runs continuously between the two socket faces so no
+    # part of a screw floats or disappears into an overlapping flat cap.
+    _socket(b)
+    profile = ((.0385, .0154, CAP), (.0385, .014, CAP),
+               (.03725, .0127, CAP), (.0371, .0117, COVER),
+               (.03825, .0104, CAP), (.03844, .00955, CAP))
+    n = len(rings[0])
+    for y, r, _ in profile:
+        # Vertex 10 is the forward tip of the semicircle.
+        ring = [(.234+r*cos((j-10)*tau/n), y, .64+r*sin((j-10)*tau/n))
+                for j in range(n)]
+        rings.insert(0, ring)
+        rings.append([(x, -y, z) for x, y, z in ring])
+    start = len(b.f)
     _loft(b, rings, CAP)
+    b.indices[start:start+2] = [b.slots.setdefault(SOCKET, len(b.slots))]*2
+    for j, (_, _, mat) in enumerate(profile):
+        for k in (len(profile)-1-j, len(rings)-1-len(profile)+j):
+            offset = start+2+k*n
+            b.indices[offset:offset+n] = [b.slots[mat]]*n
     for sign in (-1, 1):
         # Joint behind the circular cheek, visible on the close arms in 007.
         b.box((.187, sign*.0385, .64), (.00085, .0003, .050), METAL)
-        for y, radius, end, mat, n in ((.039, .014, .013, COVER, 16),
-                                       (.040, .012, .009, CAP, 16),
-                                       (.0403, .005, .0047, FELT, 6),
-                                       (.0407, .0038, .0023, METAL, 6)):
-            b.rod((.234, sign*(y-.0014), .64), (.234, sign*y, .64),
-                  radius, mat, n, end)
     b.box((.206, 0., .671), (.024, .011, .001), COVER)
 
 
