@@ -16,7 +16,11 @@ sys.path.insert(0,str(ROOT/'src'))
 from campuskit import Kit, base_palette
 from yibin_facades import _palette, _water_stairs, _Wall
 from yibin_shore import stair_returns
-from yibin_waterfront import CURB, CURB_WIDTH, SEATS, SEAT_HEIGHT, tread
+from yibin_waterfront import (
+    CURB, CURB_WIDTH, END, HIGH, LAMPS, LANDING, LEFT, LOW, LOWER_START, LOWER_STEPS,
+    MAIN_END, MAIN_STEPS, POSTS, RISE, SEATS, SEAT_HEIGHT, START, STEPS, grade,
+    post_x, right, seat_centre, tread,
+)
 
 
 def check(plan, lod):
@@ -38,22 +42,54 @@ def check(plan, lod):
 
     # Free route and all six boards at both ends of every seat. A frontal
     # probe below each overhang must hit its timber apron before the riser.
-    assert sorted(SEATS)==[3,6,8,12,16]
-    for i in range(18):
+    assert (MAIN_STEPS,LOWER_STEPS,STEPS)==(27,4,31)
+    assert sorted(SEATS)==[1,5,11,17,23]
+    assert .57 < (right(MAIN_END)-LEFT)/(right(START)-LEFT) < .61
+    assert LOWER_START-MAIN_END > 1.5
+    for i in range(STEPS):
         t,z = tread(i)
+        # Compare actual slab tops against a full independent interpolation.
+        assert abs(z-(1.70-2.69*(i+1)/31)) < 1e-6
         y = -d/2-t
-        for x in (-28.6,-27.8,-10.2):
+        for x in (-28.6,-27.8,right(t)-.81):
             hit,n,_ = cast((x,y,4))
             assert abs(hit.z-z)<.01 and n.z>.99, ('route',lod,i,hit)
         if i in SEATS:
             x,width = SEATS[i]
+            cy = -d/2-seat_centre(i)
             for u in (x-width*.493,x+width*.493):
-                for board in range(-2,4):
-                    hit,n,mat = cast((u,y-board*.14,4))
+                for board in range(6):
+                    hit,n,mat = cast((u,cy-(board-2.5)*.14,4))
                     assert mat=='quay_teak' and abs(hit.z-z-SEAT_HEIGHT)<.001 and n.z>.99
-                hit,n,mat = cast((u,y-.8,z-.082),(0,1,0))
+                hit,n,mat = cast((u,cy-.68,z-RISE-.023),(0,1,0))
                 assert mat=='quay_end' and n.y<-.99, ('apron',lod,i,hit)
-    for u in (-30.4,-7.35):
+    # The landing fills the entire width below the last planter, including
+    # the strip that would otherwise expose the concrete slab at the left.
+    for t,expected in [(3.85,HIGH),(END+.15,LOW)]+[
+            (MAIN_END+(LOWER_START-MAIN_END)*(i+.5)/7,LANDING) for i in range(7)]:
+        for u in (-30.17,-28.66,-23.17,-19.45,right(t)-.23):
+            hit,n,_ = cast((u,-d/2-t,4))
+            assert abs(hit.z-expected)<.01 and n.z>.99, ('landing',lod,u,t,hit)
+    for side in (-1,1):
+        for t in POSTS:
+            u = post_x(t,side)
+            hit,n,mat = cast((u,-d/2-t,4))
+            assert mat=='silver' and 1.188<hit.z-grade(t)<1.231, ('rail',lod,u,t,hit)
+            # Cast under the footplate and off-centre along the coping.
+            for offset in (-.097,.097):
+                cap,_,_ = cast((u+offset,-d/2-t,grade(t)+.214))
+                assert abs(cap.z-grade(t)-.167)<.002, ('coping',lod,u,t,cap)
+    # The lower paving extends into the recess under the upper terrace.
+    for u in (-9.5,-8.,-6.):
+        for t in (12.21,13.,14.):
+            inside = (u,-d/2-t,0.)
+            floor,_,_ = cast(inside)
+            soffit,_,_ = cast(inside,(0,0,1))
+            upper,_,_ = cast((u,-d/2-t,4.))
+            assert abs(floor.z-LOW)<.005 and abs(upper.z-HIGH)<.005, (lod,inside,floor,upper)
+            assert soffit.z-floor.z>2.25, ('low soffit',lod,inside)
+    assert len(LAMPS)==2 and 1 < LAMPS[1]-right(END) < 2
+    for u in LAMPS:
         # Probe the exposed flange, the adjacent slab and the post cap.
         flange,_,_ = cast((u+.16,-41.1,-.90))
         foot,_,_ = cast((u+.20,-41.1,-.90))
@@ -79,12 +115,12 @@ def check(plan, lod):
     returns = BVHTree.FromPolygons([local @ Vector(v) for v in bank.v],bank.f)
     for side in (-1,1):
         u = CURB+CURB_WIDTH*.5+side*.073
-        for v in (37.15,38.365,39.58,40.53):
+        for v in (d/2+t for t in POSTS):
             assert returns.ray_cast((u,-v,4),(0,0,-1))[0] is None, ('buried post',u,v)
     obj = stair.flush()
     data = obj.data
     assert not data.validate() and all(face.area>1e-10 for face in data.polygons)
-    print('Waterfront LOD',lod,probes,'rays and 8 post clearances,',len(data.loop_triangles),'triangles')
+    print('Waterfront LOD',lod,probes,'rays and',2*len(POSTS),'post clearances,',len(data.loop_triangles),'triangles')
     bpy.data.objects.remove(obj,do_unlink=True)
     bpy.data.meshes.remove(data)
 

@@ -159,6 +159,8 @@ if not web:
     render_yibin.configure(sc,args)
     lookdev.apply(sc,quality=args.quality,hour=args.hour)
     if not pidu:
+        import yibin_emergents
+        report("湖岸水草避让",yibin_emergents.seat(sc))
         import yibin_foliage
         report("叶片",yibin_foliage.apply(sc))
         import photography

@@ -47,6 +47,9 @@ def _gravel(b, rng, x, y, radius):
 
 def _tuft(b, rng, x, y, z, height, count, damp=False):
     """Asymmetric arching iris / sedge blades, bent midrib in the near LODs."""
+    from yibin_shore import activity_bank
+
+    close = damp and b.lod < 2 and activity_bank(x,y)
     groups = {}
     lean = rng.uniform(-.29,.08)*height
     for _ in range(count):
@@ -61,6 +64,31 @@ def _tuft(b, rng, x, y, z, height, count, damp=False):
         verts, faces = groups.setdefault(color, ([], []))
         base = len(verts)
         steps = 1 if b.lod == 2 else 2 if b.lod else 3
+        if close:
+            # Fold the two halves along a curved keel. The shared rib runs
+            # from the original root to a wind-bent tip and twists with age.
+            rx = x+u*reach*.12
+            ry = y+v*reach*.12
+            tip = (x+u*reach+lean,y+v*reach,z+h-droop)
+            for side in (-1,1):
+                for j in range(steps):
+                    t = j/steps
+                    run = reach*(.23*t+.65*t*t)
+                    px,py = rx+u*run+lean*t,ry+v*run
+                    pz = z+h*t-droop*t**3
+                    w = width*(.56+.23*sin(3.8*t)-.24*t)
+                    twist = a+.67*t*sin(3*a)
+                    edge = (px+side*w*sin(twist),py-side*w*cos(twist),
+                            pz+w*t*(.36+side*.29*cos(2*a)))
+                    rib = (px,py,pz)
+                    verts.extend((edge,rib) if side == -1 else (rib,edge))
+                    if j:
+                        k = len(verts)-2
+                        faces.append((k-2,k-1,k+1,k))
+                k = len(verts)
+                verts.append(tip)
+                faces.append((k-2,k-1,k))
+            continue
         for j in range(steps):
             t = j/steps
             px = x+u*reach*(.12+t*t*.72)+lean*t
@@ -194,29 +222,35 @@ def _book(b,x,y,z):
 
 
 def _stairs(b):
-    from yibin_waterfront import LEFT, RUN, SEATS, SEAT_HEIGHT, STEPS, right, tread
+    from yibin_waterfront import (BAG_SEAT, CURB, CURB_WIDTH, LEFT, LOWER_RUN,
+                                  MAIN_STEPS, RISE, RUN, SEATS, SEAT_HEIGHT,
+                                  STEPS, right, seat_centre, tread)
     rng = Random(10546)
     for i in range(STEPS):
         t,z = tread(i)
         y = -21.-t
-        if i == 6:
-            # These three items keep their local positions on the second seat.
-            x = SEATS[i][0]
-            _satchel(b,x-.04,y+.032,z+SEAT_HEIGHT,'life_bag')
-            _bottle(b,x+.30,y-.018,z+SEAT_HEIGHT)
-            _book(b,x+1.59,y+.023,z+SEAT_HEIGHT)
+        if i == BAG_SEAT:
+            x,width = SEATS[i]
+            cy = -21.-seat_centre(i)
+            _satchel(b,x-.04,cy+.032,z+SEAT_HEIGHT,'life_bag')
+            _bottle(b,x+.30,cy-.018,z+SEAT_HEIGHT)
+            _book(b,x+width*.36,cy+.023,z+SEAT_HEIGHT)
         if b.lod == 2:
             continue
+        left,run = (LEFT,RUN) if i<MAIN_STEPS else (CURB+CURB_WIDTH,LOWER_RUN)
         for side in (-1,1):
-            edge = LEFT+.31 if side<0 else right(t+RUN*.5)-.31
-            for k in range(rng.randrange(2,12)):
-                _leaf(b,rng,edge-side*rng.random()**2*1.25,y+rng.uniform(-.26,.34),z+.007,1.22)
-            b.box((edge-side*.32,y+.365,z+.006),(.91,.047,.004),'life_silt')
+            edge = left+.31 if side<0 else right(t+run*.5)-.31
+            # Keep leaves on their own tread and out from under timber seats.
+            reach = .78 if side<0 else 1.25
+            for k in range(rng.randrange(1,7)):
+                _leaf(b,rng,edge-side*rng.random()**2*reach,
+                      y+rng.uniform(-.2,.2)*run,z+.007,1.12)
+            b.box((edge-side*.32,y+run*.38,z+.006),(.91,.047,.004),'life_silt')
             if i % 3 == 1 and i<STEPS-1:
-                # Side scuppers under the recessed nosing light.
-                b.box((edge,y-.412,z-.117),(.325,.029,.048),'life_damp')
+                # Narrow scuppers sit below the diffuser on these low risers.
+                b.box((edge,y-run*.5-.012,z-RISE+.013),(.325,.029,.015),'life_damp')
                 for j in range(-2,3):
-                    b.box((edge+j*.051,y-.43,z-.117),(.017,.009,.042),'frame')
+                    b.box((edge+j*.051,y-run*.5-.028,z-RISE+.013),(.017,.009,.014),'frame')
     # Landing paving expansion joints and two narrow slotted drains.
     for x in [-29.8,-6.2]:
         b.box((x,-41.87,-.987),(.134,4.5,.012),'life_damp')

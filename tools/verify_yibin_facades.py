@@ -114,12 +114,13 @@ def check_geometry(obj, details, lod):
         if inspect:
             check_terrace(mesh, details, bvh)
         # Sample a clear route, off the seats and the railing uprights.
-        ys = [-24] + [-25 - .81 * (i + .5) for i in range(18)] + [-42]
+        from yibin_waterfront import STEPS, RISE, tread
+        ys = [-24] + [-21 - tread(i)[0] for i in range(STEPS)] + [-42]
         heights = [elevation(-27.8, y) for y in ys]
         assert abs(heights[0] - 1.70) < .02, heights
         assert abs(heights[-1] + .99) < .02, heights
-        for upper, lower in zip(heights[:18], heights[1:19]):
-            assert .13 < upper - lower < .17, (upper, lower)
+        for upper, lower in zip(heights[:STEPS], heights[1:STEPS+1]):
+            assert abs(upper - lower - RISE) < .01, (upper, lower)
     return probes
 
 

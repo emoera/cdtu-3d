@@ -20,6 +20,8 @@ from yibin_environment import _group_planting, _shore_stones
 from yibin_life import _stairs, _wateredge
 from yibin_shore import Bank, stair_returns
 from yibin_camera import pose
+from yibin_waterfront import (BAG_SEAT, CURB, END, HIGH, LANDING, LOWER_START,
+                              MAIN_END, SEAT_HEIGHT, SEATS, START, STEPS, tread)
 
 
 def elevation(mesh, x, y):
@@ -49,6 +51,9 @@ def check_seats(plan, lod):
         vertices = [props.v[i] for face,k in zip(props.f,props.indices)
                     if k == props.slots[name] for i in face]
         x,y,z = min(vertices,key=lambda p:p[2])
+        cx,width = SEATS[BAG_SEAT]
+        assert all(abs(v[0]-cx)<width*.5 for v in vertices), (lod,name,'overhang')
+        assert abs(z-tread(BAG_SEAT)[1]-SEAT_HEIGHT) < .011, (lod,name,z)
         assert abs(elevation(seats,x,y)-z) < .011, (lod,name,x,y,z)
 
 
@@ -63,7 +68,7 @@ def check_stair_cut(plan):
     site = Kit()
     site.mesh([local @ Vector(v) for v in stair.v],stair.f,'stone')
     for patch in plan['surfaces']:
-        if patch['mat'] not in ('sandstone','grass','water','concrete'):
+        if patch['mat'] not in ('sandstone','grass','water','concrete','paving'):
             continue
         top = [(u,v,patch['z']) for u,v in patch['v']]
         site.mesh(top,patch['f'],patch['mat'])
@@ -73,6 +78,23 @@ def check_stair_cut(plan):
                            (*patch['v'][i],patch['bottom'])],patch['mat'])
     stair_returns(site,plan)
     mesh = BVHTree.FromPolygons(site.v,site.f)
+    # Inspect the fitted geometry in situ, including the lawn and paving
+    # which still occupy the shallow part of the old stair excavation.
+    rows = [(START-.13,HIGH),*(tread(i) for i in range(STEPS)),
+            ((MAIN_END+LOWER_START)*.5,LANDING)]
+    for t,z in rows:
+        for u in (-28.6,-27.8):
+            p = local @ Vector((u,-d/2-t,3.))
+            assert abs(elevation(mesh,p.x,p.y)-.134-z)<.01, ('site',u,t,z)
+    # Vertical holes near either coping would show the original concrete
+    # plinth at -1.10 or the lake at -1.58. Sample the full width up to the deck.
+    for i in range(53):
+        t = 12.+(END-12.)*(i+.5)/53
+        for j in range(127):
+            u = CURB+(25.6*(j+.5)/127)
+            p = local @ Vector((u,-d/2-t,3.))
+            assert elevation(mesh,p.x,p.y)>-1., ('uncovered plinth',u,t)
+    print('Site stair route',2*len(rows),'probes and',53*127,'plinth checks')
     pos,angle,lens = pose(1171)
     mirror = local @ Matrix.Translation((-36,0,0)) @ Matrix.Diagonal((-1,1,1,1)) @ local.inverted()
     for view in (Matrix.Identity(4),mirror):

@@ -722,6 +722,8 @@ def flowerbed(b, r, gold=False):
 
 def _rush_material(b):
     """Diffuse transmission through a thin blade preserves shade below the canopy."""
+    from yibin_blades import venation
+
     name = "Botany.Rush.Lamina"
     m = b.define(name, "#507032", 0.58)
     nt = m.node_tree
@@ -738,8 +740,9 @@ def _rush_material(b):
         mix.inputs[0].default_value = 0.26
         out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
         out.location = (620, 160)
-        nt.links.new(dye.outputs["Color"], p.inputs["Base Color"])
-        nt.links.new(dye.outputs["Color"], through.inputs["Color"])
+        colour = venation(nt, p, dye)
+        nt.links.new(colour, p.inputs["Base Color"])
+        nt.links.new(colour, through.inputs["Color"])
         nt.links.new(p.outputs[0], mix.inputs[1])
         nt.links.new(through.outputs[0], mix.inputs[2])
         nt.links.new(mix.outputs[0], out.inputs[0])
@@ -787,8 +790,9 @@ def _rushes(b, r, lance=False):
     else:
         swatches = [b.define(f"Botany.Rush.{i}", c, 0.65) for i, c in enumerate(colors)]
     if detailed:
-        from yibin_blades import rosette_leaf
+        from yibin_blades import rosette_leaf, inflorescence, tag_shoots
         micro = Random(str(r.getstate()[1][1]) + ' lamina')
+        shoot_ends = []
     # The light web asset has no separate stalk.
     sections = (
         (0.0, 0.19, 0.34, 0.46, 0.58, 0.7, 0.81, 0.91, 1.0),
@@ -816,6 +820,8 @@ def _rushes(b, r, lance=False):
             height = r.uniform(1.04,1.46)
         if i in spikes and b.lod < 2:
             flowering.append((root, height * r.uniform(0.93, 1.18)))
+        elif lance and detailed and micro.random() < .32:
+            flowering.append((root, height * micro.uniform(.97, 1.23)))
         phase = r.uniform(0, tau)
         for j in range((9, 7, 5)[b.lod]):
             d = axis(phase + 2.4 * j + r.uniform(-0.28, 0.28))
@@ -835,6 +841,7 @@ def _rushes(b, r, lance=False):
             if detailed:
                 rosette_leaf(b,start,d,side,drift,h,reach,bend,width,roll,tint,
                              pigments,leaf,age,lance,micro)
+                shoot_ends.append(len(b.v))
                 continue
             # Narrow petiole, broad shoulders and a pointed, curling tip.
             # The local cross section rolls about the tangent as it arches.
@@ -869,11 +876,16 @@ def _rushes(b, r, lance=False):
             for i, c in enumerate(("#514d89", "#756ab7", "#a59ac7"))
         ]
         for root, height in flowering:
-            _pickerel_spike(b, r, root, height, stem, violet)
+            if detailed:
+                inflorescence(b, micro, root, height, stem, violet, lance)
+                shoot_ends.append(len(b.v))
+            else:
+                _pickerel_spike(b, r, root, height, stem, violet)
     obj = b.flush()
     mesh = obj.data
     mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
     if detailed:
+        tag_shoots(mesh, shoot_ends)
         pigments.extend([1.0] * (len(mesh.vertices) * 4 - len(pigments)))
         attr = mesh.color_attributes.new(name=leaf.name, type="BYTE_COLOR", domain="POINT")
         attr.data.foreach_set("color", pigments)

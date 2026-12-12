@@ -1,11 +1,16 @@
 """Metric bank profiles shared by the lake planting and stone meshes."""
-from math import cos, floor, hypot, pi, radians, sin, tau
+from math import cos, floor, hypot, pi, radians, sin, tanh, tau
 from random import Random
 
 # The inferred submerged planting ledge is 11 cm below the waterline.
 # Its outside face returns to the lake bed at -3.15 m.
 LEDGE = -1.69
 ROOT = LEDGE - .045
+
+
+def activity_bank(x, y):
+    """The stepped quay and adjoining curved bank in survey metres."""
+    return -96. < x < -58. and 74. < y < 161.
 
 
 def stair_returns(b, plan):
@@ -104,6 +109,16 @@ def boulder(b, x, y, radius, height, material):
     faces = []
     n = (18,14,8)[b.lod] if radius > .43 else (12,10,7)[b.lod]
     layers = (8,6,4)[b.lod] if radius > .43 else (6,5,4)[b.lod]
+    close = b.lod < 2 and activity_bank(x,y)
+    if close:
+        if material in ('life_lichen','life_wet','life_river'):
+            # Secondary gravel fills the interstices of the primary riprap.
+            # Boulder-sized rubble would cover entire nearby root disks.
+            size = .24*tanh(radius/.24)
+            height = .17+(height-.17)*size/radius
+            radius = size
+        n += 9
+        layers += 4
     for j in range(1,layers):
         v = pi*j/layers
         w = .5-.5*cos(v)
@@ -114,6 +129,16 @@ def boulder(b, x, y, radius, height, material):
             dx = r*cos(a) + skew*w
             dy = r*sin(a)*width
             h = w + w*(1-w)*(slope*dx+.15*cos(a+q)+.09*sin(3*a+p+v)+.05*sin(6*a+t))
+            if close:
+                # Local fracture planes cut the otherwise rounded shoulders.
+                # Shallow recesses follow sloping bedding into the wet zone.
+                bed = h+.13*dx-.09*dy
+                seam = max(0., 1.-abs(bed-.45-.11*sin(q))/.11)
+                chip = max(0., cos(a+t)-.71)*.62
+                scale = 1.-sin(v)*(.082*seam+chip+.029*sin(11*a+4*v+p))
+                dx *= scale
+                dy *= scale
+                h += w*(1.-w)*(.092*sin(7*a+3*v+t)-chip)
             vertices.append((x+radius*(ux*dx-uy*dy),y+radius*(uy*dx+ux*dy),base+height*h))
             k,m = ring+i,ring+(i+1)%n
             faces.append((0,m,k) if j==1 else (k-n,m-n,m,k))
