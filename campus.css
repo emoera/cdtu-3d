@@ -83,3 +83,7 @@ dialog :is(img,video){width:100%;height:100%;object-fit:contain;display:block}
 }
 @media(max-width:400px){.repo{display:none}.film span{display:none}.change{bottom:auto;top:15px;left:18px;right:auto}nav a{gap:2px}}
 @media(orientation:landscape) and (max-height:550px){header{height:54px}.rail{padding-block:12px}.shot{flex-basis:102px}.shot img{height:54px}.stage{flex-basis:295px;min-height:295px}h1{font-size:32px;margin:6px 0 14px}.intro,.change{bottom:19px}.actions>*{height:42px}}
+
+.dusk{position:absolute;right:calc(var(--gutter) + 54px);top:25px;height:40px;padding-inline:16px;font-size:14px;background:#0a191ab3;border:1px solid #fffa;border-radius:25px;backdrop-filter:blur(12px)}
+.dusk:hover{background:#0a191ae3}
+@media(max-width:720px){.dusk{top:15px;height:36px;right:calc(var(--gutter) + 45px);font-size:13px}}

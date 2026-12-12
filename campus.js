@@ -19,14 +19,21 @@ for(const [i,shot] of shots.entries()){
   thumb.addEventListener('click',()=>select(i));
   rail.append(thumb);
 }
-function select(i) {
+function select(i, blue=false) {
   const n=(i+shots.length)%shots.length;
-  const [title,,kind,anchor]=shots[n];
+  const option=n===3&&document.documentElement.dataset.dusk==='true';
+  blue=option&&blue;
+  $('.dusk').hidden=!option;
+  $('.dusk').setAttribute('aria-pressed',String(blue));
+  $('.dusk').textContent=blue?'查看日景':'查看夜景';
+  const [title,,kind,anchor]=blue?['校徽广场','','蓝调时刻',57]:shots[n];
   const changed=current!==n;
   current=n;
   const id=String(n+1);
   const url=new URL(location.href);
   url.searchParams.set('view',id);
+  if(blue)url.searchParams.set('light','dusk');
+  else url.searchParams.delete('light');
   if (location.search||n!==0) history.replaceState(null,'',url);
   $('#title').textContent=title;
   document.title=title+' · 成都工业学院宜宾校区';
@@ -38,7 +45,8 @@ function select(i) {
   photo.onerror=()=>{$('.failure').hidden=false};
   photo.style.setProperty('--anchor',anchor+'%');
   photo.alt='成都工业学院宜宾校区 · '+title+'三维渲染';
-  if (photo.getAttribute('src')!=='media/'+id+'.jpg') photo.src='media/'+id+'.jpg';
+  const src='media/'+(blue?'dusk':id)+'.jpg';
+  if (photo.getAttribute('src')!==src)photo.src=src;
   for (const [k,b] of [...rail.children].entries()) b.setAttribute('aria-current',k===n?'true':'false');
   if (changed && rail.scrollWidth>rail.clientWidth) {
     const b=rail.children[n];
@@ -55,6 +63,7 @@ function show(movie=false) {
   if(movie){film.src='media/campus.mp4';film.play().catch(()=>{})}
 }
 $('.expand').onclick=()=>show();
+$('.dusk').onclick=()=>select(3,$('.dusk').getAttribute('aria-pressed')!=='true');
 $('.film').onclick=()=>show(true);
 $('.close').onclick=()=>full.close();
 full.onclose=()=>{film.pause();film.removeAttribute('src');film.load()};
@@ -76,4 +85,4 @@ stage.addEventListener('touchend',e=>{
   start=null;
 },{passive:true});
 const view=new URLSearchParams(location.search).get('view');
-select(/^[1-8]$/.test(view)?Number(view)-1:0);
+select(/^[1-8]$/.test(view)?Number(view)-1:0,new URLSearchParams(location.search).get('light')==='dusk');

@@ -115,3 +115,27 @@ small, #stats { display: block; font-size: 12px; color: #52706b }
 }
 @keyframes loading { to { transform: rotate(360deg) } }
 @media (prefers-reduced-motion: reduce) { #message.loading::before { animation: none } }
+
+/* Keep review tools accessible over a changing background. */
+[data-pages] { --paper:rgba(252,251,247,.96); --ink:#252c2e; --accent:#a6402c }
+[data-pages] :is(.title,.actions button,#atlas,.dock,#guard,.pad,.vertical,#message) { border-radius:8px }
+[data-pages] .title strong { font-family:"Songti SC","Noto Serif CJK SC",serif; letter-spacing:.08em }
+[data-pages] :is(#readout,#status:not(:empty),footer) { background:#182328bd }
+[data-pages] :is(#atlas,.actions button,.dock button:not([aria-pressed=true]),.dock select):hover { background:#f4e9df }
+[data-pages] canvas { background:#acc7d3 }
+#share { display:inline-flex; align-items:center; justify-content:center; gap:8px }
+#share svg { width:17px; height:17px }
+#toast { position:absolute; bottom:115px; left:50%; transform:translateX(-50%); white-space:nowrap;
+  padding:11px 17px; background:#132021e8; color:white; border-radius:8px; pointer-events:none }
+@media(max-width:720px){
+  #share span { display:none }
+  #share { width:40px; padding:0 }
+  [data-pages] .actions { gap:5px }
+  [data-pages] #atlas { padding-inline:8px }
+  [data-pages] .title span { display:none }
+  #toast { bottom:auto; top:30% }
+}
+@media(max-width:340px){
+  [data-pages] .title strong { font-size:13px; letter-spacing:0 }
+  [data-pages] .title { padding-inline:7px }
+}

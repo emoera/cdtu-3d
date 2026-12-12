@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { WalkSurface } from './walking.js';
+import { enhanceTerrain } from './terrain.js';
 
 const $ = selector => document.querySelector(selector);
 const canvas = $('#campus');
@@ -17,7 +18,7 @@ renderer.shadowMap.enabled = !matchMedia('(pointer: coarse)').matches;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0xd6e3ea, .00053);
+scene.fog = new THREE.FogExp2(0xd6e3ea, .00064);
 const sun = new THREE.DirectionalLight(0xffefcd, 2.45);
 sun.position.set(580, 820, 305);
 sun.castShadow = true;
@@ -30,14 +31,60 @@ scene.add(sun, new THREE.HemisphereLight(0xf3faff, 0xc1c2a9, 1.42));
 
 // A light probe for the Web PBR materials, independent of viewing direction.
 const sky = document.createElement('canvas');
-sky.width = 512;
-sky.height = 256;
+sky.width = 1024;
+sky.height = 512;
 const ctx = sky.getContext('2d');
-const gradient = ctx.createLinearGradient(0, 0, 0, 256);
+const gradient = ctx.createLinearGradient(0, 0, 0, sky.height);
 for (const [stop, colour] of [[0, '#4583ad'], [.28, '#80b6e1'], [.51, '#e5eee9'],
   [.58, '#b6c4b4'], [.72, '#667962'], [1, '#7c776a']]) gradient.addColorStop(stop, colour);
 ctx.fillStyle = gradient;
-ctx.fillRect(0, 0, 512, 256);
+ctx.fillRect(0, 0, sky.width, sky.height);
+// The sky is a direction field on the sphere. Sampling an elevated cloud
+// layer along each ray avoids the poles and the equirectangular seam.
+function cloudLayer(ctx, w, h) {
+  const image=ctx.getImageData(0,0,w,h);
+  const pixels=image.data;
+  const table=new Float32Array(256*256);
+  let seed=271;
+  for (let i=0;i<table.length;i++) {
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    table[i]=seed/4294967296;
+  }
+  const at=(x,y)=>table[(x&255)+((y&255)<<8)];
+  const smooth=t=>t*t*(3-2*t);
+  function value(x,y) {
+    const i=Math.floor(x),j=Math.floor(y);
+    const a=smooth(x-i),b=smooth(y-j);
+    return (at(i,j)*(1-a)+at(i+1,j)*a)*(1-b)+(at(i,j+1)*(1-a)+at(i+1,j+1)*a)*b;
+  }
+  const light=sun.position.clone().normalize();
+  for(let row=0;row<h/2;row++) {
+    const alt=(.5-(row+.5)/h)*Math.PI;
+    const z=Math.sin(alt),radius=Math.cos(alt);
+    for(let col=0;col<w;col++) {
+      const az=(2*(col+.5)/w-1)*Math.PI;
+      const x=Math.cos(az)*radius,y=Math.sin(az)*radius;
+      let a=2.2*x/(z+.12),b=1.75*y/(z+.12);
+      let density=0,weight=.54;
+      for(let i=0;i<6;i++) {
+        density+=value(a,b)*weight;
+        [a,b]=[1.72*a-1.18*b+2,1.18*a+1.72*b-7];
+        weight*=.49;
+      }
+      const cover=smooth(THREE.MathUtils.clamp((density-.445)*4.2,0,1))*Math.min(z*7,1);
+      const forward=Math.max(0,x*light.x+z*light.y+y*light.z);
+      const haze=Math.pow(forward,12)*.45+Math.pow(forward,150)*.6;
+      const idx=(col+row*w)*4;
+      for(let j=0;j<3;j++) {
+        const tint=250-j*2;
+        const tone=pixels[idx+j]*(1-cover)+tint*cover;
+        pixels[idx+j]=tone+(tint-tone)*haze;
+      }
+    }
+  }
+  ctx.putImageData(image,0,0);
+}
+cloudLayer(ctx,sky.width,sky.height);
 const skyMap = new THREE.CanvasTexture(sky);
 skyMap.colorSpace = THREE.SRGBColorSpace;
 skyMap.mapping = THREE.EquirectangularReflectionMapping;
@@ -113,6 +160,59 @@ function preset(index) {
   if (pages) $('#atlas').href = '../?view=' + (index === 8 ? 6 : Math.min(8, index + 1));
   mode(Boolean(onFoot), true);
 }
+// URL fragments stay in the browser. Explicitly copying a view never posts it.
+function setupSharing() {
+  const hash = location.hash;
+  const format = /^#p=([afw]),([-0-9.,]+)$/;
+  const match = hash.length < 96 && hash.match(format);
+  if (match) {
+    const fields = match[2].split(',');
+    const [x,y,z,tilt,yaw] = fields.map(Number);
+    if (fields.length===5 && fields.every(v => /^-?\d+(?:\.\d+)?$/.test(v)) &&
+        Math.abs(x)<6000 && Math.abs(z)<6000 && y>0 && y<=1400 &&
+        Math.abs(tilt)<=1.58 && Math.abs(yaw)<=3.15) {
+      mode(match[1] !== 'a',true);
+      camera.position.set(x,y,z);
+      camera.rotation.set(tilt,yaw,0,'YXZ');
+      if (walk) {
+        protect = match[1]==='w' && !!paths?.available;
+        updateGuard();
+        if (protect) {
+          // The preset lenses are at different heights from a walking eye.
+          // Keep the exact lens position unless it would put us in an obstacle.
+          const spot=paths.sample(x,z);
+          if (spot.blocked || (spot.y!==null && Math.abs(y-spot.y)>1)) land();
+        }
+      }
+    }
+  }
+  $('#sharing').hidden=false;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.id = 'share';
+  button.setAttribute('aria-label','复制当前机位链接');
+  button.title = '复制当前机位链接';
+  button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg><span>复制机位</span>';
+  $('#atlas').after(button);
+  let toast;
+  button.onclick=async()=>{
+    const p=camera.position, r=camera.rotation;
+    const url=new URL(location.href);
+    url.searchParams.set('view',String(1+Number($('#view').value)));
+    const values=[p.x,p.y,p.z,r.x,Math.atan2(Math.sin(r.y),Math.cos(r.y))];
+    url.hash='p='+(walk?(protect?'w':'f'):'a')+','+values.map((v,i)=>v.toFixed(i<3?3:5)).join(',');
+    history.replaceState(null,'',url);
+    try {
+      await navigator.clipboard.writeText(url.href);
+      $('#toast').textContent='已复制当前机位链接';
+      $('#toast').hidden=false;
+      clearTimeout(toast);
+      toast=setTimeout(()=>{$('#toast').hidden=true},2400);
+    } catch {
+      window.prompt('复制当前机位链接',url.href);
+    }
+  };
+}
 function resize() {
   camera.aspect = innerWidth / innerHeight;
   camera.fov = THREE.MathUtils.clamp(49 / Math.sqrt(camera.aspect / 1.25), 47, 81);
@@ -128,6 +228,7 @@ window.addEventListener('resize', resize);
 // parts by mesh, material and spatial cell so an unseen grove can be culled.
 function prepare(source) {
   const batches = new Map();
+  const panes = new Set();
   const group = new THREE.Group();
   const floor = [];
   let primitives = 0;
@@ -135,6 +236,13 @@ function prepare(source) {
   source.traverse(obj => {
     if (!obj.isMesh) return;
     ++primitives;
+    const pane=obj.material;
+    if (/^(glass|yb_glasscap)/.test(pane.name) && !panes.has(pane)) {
+      pane.envMapIntensity=1.22;
+      pane.roughness=.115;
+      pane.metalness=.49;
+      panes.add(pane);
+    }
     const m = obj.material;
     const p = obj.matrixWorld.elements;
     const canBatch = !m.transparent && !obj.isSkinnedMesh && !obj.isInstancedMesh &&
@@ -251,6 +359,7 @@ async function load(file) {
     if (pages) await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
     const gltf = await loader.parseAsync(bytes, '');
     if (token !== loading) { release(gltf.scene); return; }
+    enhanceTerrain(THREE, gltf.scene);
     const { group, floor, primitives } = prepare(gltf.scene);
     // Keep free viewing available for older exports without named walk surfaces.
     let navigation = null;
@@ -276,7 +385,10 @@ async function load(file) {
       + campus.children.length.toLocaleString() + ' 个绘制对象';
     const start = pages ? Number($('#atlas').dataset.start) - 1 : 0;
     preset(views[start] ? start : 0);
-    if (pages) message.textContent = '正在渲染首帧…';
+    if (pages) {
+      setupSharing();
+      message.textContent = '正在渲染首帧…';
+    }
     else {
       $('#navigation').hidden = false;
       message.hidden = true;
