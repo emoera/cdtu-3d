@@ -106,10 +106,38 @@ def wheel(b, x, y, k, drive=False):
         b.rod(point(0, 0, start), point(0, 0, end), radius, mat, n)
 
 
+def _drop(path):
+    """Round a folded nib imprint, retaining its measured width and position."""
+    from mathutils.geometry import convex_hull_2d
+
+    hull = [path[i] for i in convex_hull_2d(path)]
+    run = [0.]
+    for p, q in zip(hull, hull[1:]+hull[:1]):
+        run.append(run[-1]+(p-q).length)
+    # Space control points by arc length so paired samples on the inside
+    # of a sharp turn cannot leave a crease on the crest of a dot.
+    points = []
+    j = 0
+    for i in range(16):
+        t = run[-1]*i/16
+        while run[j+1] < t:
+            j += 1
+        points.append(hull[j].lerp(hull[(j+1)%len(hull)], (t-run[j])/(run[j+1]-run[j])))
+    for _ in range(3):
+        points = [(points[i-1]+2*p+points[(i+1)%len(points)])*.25 for i, p in enumerate(points)]
+    for axis in (0, 1):
+        x = [p[axis] for p in points]
+        y = [p[axis] for p in hull]
+        scale = (max(y)-min(y))/(max(x)-min(x))
+        for p in points:
+            p[axis] = min(y)+scale*(p[axis]-min(x))
+    return points
+
+
 def _outline(edges):
     """Round the perimeter of the measured brush stroke, including both ends."""
     from mathutils import Vector
-    from mathutils.geometry import convex_hull_2d, intersect_line_line_2d
+    from mathutils.geometry import intersect_line_line_2d
 
     left, right = zip(*edges)
     path = [Vector(p) for p in (*left, *reversed(right))]
@@ -119,7 +147,7 @@ def _outline(edges):
     if width > length*.55:
         # Compact ink drops (成, 業 and 院) turn more sharply than the nib
         # radius. Use the outer contact points, with no fold through the neck.
-        path = [path[i] for i in convex_hull_2d(path)]
+        path = _drop(path)
     else:
         # Remove the small loops an offset curve makes where a brush hooks
         # back over itself. Keep the uninterrupted outer run at each bend.
