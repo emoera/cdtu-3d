@@ -46,12 +46,12 @@ MODEL = '/outputs/yibin/CDTU-Yibin.glb'
 class Handler(SimpleHTTPRequestHandler):
     extensions_map = dict(SimpleHTTPRequestHandler.extensions_map, **{
         '.js': 'text/javascript', '.glb': 'model/gltf-binary',
-        '.html': 'text/html', '.css': 'text/css',
+        '.html': 'text/html', '.css': 'text/css', '.svg': 'image/svg+xml',
     })
 
     def send_head(self):
         path = urlsplit(self.path).path
-        valid = path in ('/web/', MODEL) or path.startswith('/web/') and path.endswith(('.js', '.css', '.html'))
+        valid = path in ('/web/', MODEL) or path.startswith('/web/') and path.endswith(('.js', '.css', '.html', '.svg'))
         if not valid or any(part in path for part in ('..', '%', chr(92))):
             self.send_error(404)
             return None
@@ -134,7 +134,7 @@ def offline_html():
     base = f'https://cdn.jsdelivr.net/npm/three@{VERSION}/'
     if html.count(base) != 2:
         raise ValueError('Viewer import map and package version no longer match')
-    html = html.replace(base, './vendor/three/')
+    html = html.replace(base, './vendor/three/').replace('../pages/mark.svg','./mark.svg')
     # Preserve the map attribution. No remote assets, prefetches or API calls.
     html = html.replace(
         '<meta charset="UTF-8">',
@@ -168,6 +168,7 @@ def package(source, destination, three_tgz):
             z.writestr(entry('离线使用说明.txt'), README.encode('utf-8-sig'))
             z.writestr(entry('start.py'), LAUNCHER)
             z.writestr(entry('web/index.html'), offline_html())
+            z.writestr(entry('web/mark.svg'), (ROOT/'pages/mark.svg').read_bytes())
             for name in ('web/viewer.css', 'web/viewer.js', 'web/walking.js', 'web/terrain.js'):
                 z.writestr(entry(name), (ROOT / name).read_bytes())
             for name, contents in modules(three_tgz):

@@ -50,7 +50,7 @@ def main():
     for name in ('index.html','campus.css','campus.js','mark.svg'):
         shutil.copyfile(ROOT/'pages'/name,dest/name)
     atlas=(ROOT/'docs/yibin/atlas.html').read_text(encoding='utf-8')
-    (dest/'atlas.html').write_text(atlas.replace('<title>', '<link rel="icon" href="mark.svg"><title>',1),encoding='utf-8')
+    (dest/'atlas.html').write_text(atlas.replace('<title>', '<link rel="icon" href="mark.svg?v=cdtu"><title>',1),encoding='utf-8')
     media=dest/'media'
     media.mkdir()
     for i in range(1,9):
