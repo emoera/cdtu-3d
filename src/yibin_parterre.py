@@ -2,6 +2,7 @@
 
 The survey locates nursery patches along arcs. Each patch is a linked mesh
 with a mix of single and double daisies, buds, and basal and stem leaves.
+A low clipped hedge surrounds the yellow flowers at the name stone.
 Film and stills share the same planting, independent of the camera.
 """
 from math import cos, hypot, sin, tau
@@ -136,10 +137,56 @@ class Patch:
             bud = i > 0 and self.rng.random() < .19
             self.bloom(end, a+u(-1.23, 1.23), u(.031, .048)*vigor**.43, color, double, bud)
 
+    def sprig(self, base, tip, axis, spread):
+        """A woody shoot curving up, with successive pairs of opposite leaves."""
+        u = self.rng.uniform
+        side = UP.cross(axis)
+        knee = base.lerp(tip, .34) + axis*(.053*spread)
+        stem = self.ring(base, axis, side, .0033, (92, 81, 43), 3)
+        stem = self.ring(knee, axis, side, .0021, (81, 83, 41), 3, stem)
+        self.ring(tip, axis, side, .0012, GREENS[0], 3, stem)
+        mature = ((48, 78, 37), (60, 87, 35), (74, 101, 42))
+        angle = u(0., tau)
+        for n in range(5):
+            node = knee.lerp(tip, n/4)
+            a = angle + n*tau/4 + u(-.23, .23)
+            palette = GREENS[:3] if n >= 3 else mature
+            for sign in (-1, 1):
+                d = _dir(a + u(-.15, .15))*sign
+                length = u(.044, .07)
+                end = node + (d+UP*(u(-.17, .35)+.097*n))*length
+                flank = (UP.cross(d)+UP*u(-.6, .6))*(length*u(.28, .44))
+                # Two facets meet along the raised midrib.
+                mid = node.lerp(end, .6) - UP*(length*.085)
+                tint = self.rng.choice(palette)
+                b = self.point(node, tint, .79)
+                self.point(mid-flank, tint)
+                self.point(end, tint, 1.09)
+                self.point(mid+flank, tint)
+                self.faces.extend(((b, b+1, b+2), (b, b+2, b+3)))
+                self.leaves += 1
+
+    def hedge(self):
+        """Small-leaved, clipped border around the central name stone."""
+        u = self.rng.uniform
+        phase = u(0., tau)
+        for i in range(8):
+            for j in range(3):
+                p = Vector(((i-3.5)*.183+u(-.02, .02), (j-1)*.194+u(-.015, .015), 0.))
+                height = .192+.019*sin(phase+5*p.x)+u(-.024, .02)
+                angle = u(0., tau)
+                for k in range(8):
+                    d = _dir(angle+k*2.4+u(-.16, .16))
+                    spread = ((k+.5)/8)**.5
+                    top = p + d*(.134*spread) + UP*(height+u(-.019, .035))
+                    self.sprig(p, top, d, spread)
+
     def mesh(self, name, habit):
         u = self.rng.uniform
         if habit == 'accent':
             self.clump(Vector((0., 0., 0.)), u(1.09, 1.24), True)
+        elif habit == 'hedge':
+            self.hedge()
         elif habit == 'edge':
             # The lower row has no exposed flower stems. Stagger the
             # crowns so that older leaves drape over the outer kerb.
@@ -182,6 +229,8 @@ def _stock(habit, index):
         'accent': ('外缘花丛', 7, 7),
         'edge': ('压边地被', 3, 14),
         'scarlet': ('朱红花带', 3, 17),
+        # One distinct tray per section along the front, reused on the returns.
+        'hedge': ('校名石矮篱', 10, 20),
     }[habit]
     variant = index % count
     name = f'花境 · {title} {variant+1}'
@@ -192,18 +241,27 @@ def gate(b, x, y, width, depth, side):
     """Linked trays in the entry sign's local frame, inside the stone rim."""
     rng = Random(4101 + side)
     index = 0
+    border = 'edge' if side else 'hedge'
 
     def row(habit, cx, cy, span, across, height, turn=False):
         nonlocal index
         n = max(1, round(span/1.48))
+        facing = {}
         for j in range(n):
             index += 1
             mesh = _stock(habit, index)
             obj = b.link(bpy.data.objects.new('校门 · 花境', mesh))
             step = span*((j+.5)/n-.5)
             obj.location = (cx if turn else cx+step, cy+step if turn else cy, .096)
-            obj.rotation_euler.z = (tau/4 if turn else 0.) + rng.choice((0., tau/2))
-            obj.scale = (span/n/1.48, across/(.60 if habit == 'edge' else .74),
+            # The yellow row is two trays longer than the nursery stock.
+            # Turn repeated clumps so the same flower heads never face out twice.
+            angle = rng.choice((0., tau/2))
+            if habit == 'gold':
+                if mesh in facing:
+                    angle = tau/2 - facing[mesh]
+                facing[mesh] = angle
+            obj.rotation_euler.z = (tau/4 if turn else 0.) + angle
+            obj.scale = (span/n/1.48, across/(.60 if habit == border else .74),
                          height*rng.uniform(.945, 1.063))
 
     # Recess the taller flowers on the lamp side of the central bed.
@@ -213,10 +271,10 @@ def gate(b, x, y, width, depth, side):
     count = max(1, round(d/.79))
     for i in range(count):
         row('scarlet' if side else 'gold', x, cy+d*((i+.5)/count-.5), w, d/count, 1.34)
-    row('edge', x, y+(.12+front-depth)/2, width-.29, front-.12, 1.03)
-    row('edge', x, y+(depth-.12-back)/2, width-.29, back-.12, 1.09)
+    row(border, x, y+(.12+front-depth)/2, width-.29, front-.12, 1.03)
+    row(border, x, y+(depth-.12-back)/2, width-.29, back-.12, 1.09)
     for sign in (-1, 1):
-        row('edge', x+sign*(width/2-.40), cy, d, .55, 1.04, True)
+        row(border, x+sign*(width/2-.40), cy, d, .55, 1.04, True)
 
 
 def apply(scene):
