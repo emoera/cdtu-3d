@@ -50,7 +50,7 @@ def main():
         capture('gallery')
         tab.locator('#enter').click()
         tab.locator('#view').wait_for()
-        assert tab.locator('#view option').count()==12
+        assert tab.locator('#view option').count()==13
         assert tab.locator('#view').input_value()=='3'
         print(tab.locator('#stats').text_content(),flush=True)
         capture('square')
@@ -73,6 +73,26 @@ def main():
             if name=='图书馆中庭':
                 assert tab.locator('#guard').get_attribute('aria-pressed')=='true'
         capture('training')
+        tab.locator('#view').select_option('12')
+        assert tab.locator('#view option:checked').inner_text()=='大礼堂'
+        assert tab.locator('#atlas').get_attribute('href')=='../?view=7'
+        assert tab.locator('#guard').get_attribute('aria-pressed')=='true'
+        tab.wait_for_function("document.querySelector('#altitude').textContent==='标高 6.3 m'")
+        capture('theatre')
+        # The centre of the aisle is straight ahead. One wheel tick descends
+        # several half-steps without passing through a seat or leaving the hall.
+        tab.locator('#campus').dispatch_event('wheel',{'deltaY':-120})
+        tab.wait_for_function("document.querySelector('#altitude').textContent==='标高 5.7 m'")
+        assert not tab.locator('#status').text_content()
+        tab.locator('#share').click()
+        view=tab.url
+        assert '?view=13#p=w,' in view
+        tab.reload()
+        tab.locator('#view').wait_for()
+        assert tab.locator('#view').input_value()=='12'
+        assert tab.locator('#atlas').get_attribute('href')=='../?view=7'
+        tab.locator('#share').click()
+        assert tab.url==view,(tab.url,view)
         tab.locator('#view').select_option('8')
         assert tab.locator('#atlas').get_attribute('href')=='../?view=6'
         tab.locator('#atlas').click()

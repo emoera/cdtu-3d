@@ -6,8 +6,9 @@ const CELL = 12;
 const RADIUS = .31;
 const STRIDE = .18;
 const EYE = 1.65;
-const STEP = .20; // The tallest riser is 17.2 cm. A stride spans at most one.
+const STEP = .20; // Stage treads rise 18 cm. A stride spans at most one.
 const ROOM_CELL = 2; // Keep indoor geometry out of the coarser outdoor grid.
+const SEAT_FACE = [0,1,2,0,2,3];
 const GALLERY = 19.8 + RADIUS; // Outer edge of the upper slabs in yibin_atrium.py.
 const outside = (a,b,c) => Math.min(a,b,c)>GALLERY || Math.max(a,b,c)< -GALLERY;
 const key = (i, j) => i * 4096 + j;
@@ -39,12 +40,18 @@ export class WalkSurface {
     this.water = false;
     this.deck = null;
     this.library = null;
+    this.theatre = null;
     source.updateMatrixWorld(true);
-    // Only an export with the new lobby floor can open this route. Older
-    // models with a solid core keep the original conservative boundary.
+    // Open a building's footing only when its own interior floor is present.
+    // Older models with a solid core keep the original conservative boundary.
     source.traverse(obj => {
-      if (this.library || !obj.isMesh || !/^lib_grey(?:[._]\d+)?$/.test(obj.material.name)) return;
-      if (!/图书馆/.test(obj.name + ' ' + obj.parent?.name)) return;
+      if (!obj.isMesh) return;
+      const name = obj.name + ' ' + obj.parent?.name;
+      if (!this.theatre && /大礼堂.*观众席地坪/.test(name) && /^theatre_carpet(?:[._]\d+)?$/.test(obj.material.name)) {
+        const world = obj.matrixWorld.clone();
+        this.theatre = { world, inverse: world.clone().invert(), cells: new Map() };
+      }
+      if (this.library || !/图书馆/.test(name) || !/^lib_grey(?:[._]\d+)?$/.test(obj.material.name)) return;
       const world = obj.matrixWorld.clone();
       this.library = {
         world, inverse: world.clone().invert(), cells: new Map(), base: Infinity,
@@ -78,9 +85,16 @@ export class WalkSurface {
           if (material === 'yb_sand') this.addMesh(obj, 'library');
           type = /^(lib_grey|lib_white|lib_step)$/.test(material) ? 'floor' : 'room';
         }
+      } else if (this.theatre && /礼堂/.test(name)) {
+        if (/^(theatre_carpet|stage_maple)$/.test(material)) type = 'floor';
+        else if (/^yb_seat_/.test(material)) type = 'seat';
+        else if (/声学侧墙|台口与侧幕/.test(name)) type = 'room';
+        else return;
+        this.addMesh(obj, type, this.theatre);
+        return;
       } else if (/勒脚/.test(name)) {
         this.footings++;
-        type = 'footing';
+        type = this.theatre && /学生活动中心.*勒脚/.test(name) && !/西翼/.test(name) ? 'theatre' : 'footing';
       } else if (/图书馆/.test(name) && material === 'yb_sand') {
         // Library's west podium extends roughly 23 m beyond its main footing.
         type = 'podium';
@@ -96,28 +110,43 @@ export class WalkSurface {
     this.available = this.footings > 0 && this.water;
   }
 
-  addMesh(obj, type) {
+  addMesh(obj, type, interior = this.library) {
     const { attributes: { position }, index } = obj.geometry;
-    const points = Array.from({ length: position.count }, (_, i) =>
-      new Vector3().fromBufferAttribute(position, i).applyMatrix4(obj.matrixWorld));
-    const vertex = i => index ? index.getX(i) : i;
-    const indoor = type === 'floor' || type === 'room';
-    const cells = indoor ? this.library.cells : this.cells;
+    // Use the footprints of the linked chairs and armrests. Avoid expanding
+    // thousands of repeated upholstery and hardware meshes into triangles.
+    const seat = type === 'seat';
+    let points;
+    if (seat) {
+      if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+      const { min, max } = obj.geometry.boundingBox;
+      points = [[min.x,min.z],[min.x,max.z],[max.x,max.z],[max.x,min.z]]
+        .map(([x,z]) => new Vector3(x,max.y,z).applyMatrix4(obj.matrixWorld));
+    } else {
+      points = Array.from({ length: position.count }, (_, i) =>
+        new Vector3().fromBufferAttribute(position, i).applyMatrix4(obj.matrixWorld));
+    }
+    const vertex = i => seat ? SEAT_FACE[i] : index ? index.getX(i) : i;
+    const count = seat ? SEAT_FACE.length : index?.count ?? points.length;
+    const indoor = seat || type === 'floor' || type === 'room';
+    const cells = indoor ? interior.cells : this.cells;
     const size = indoor ? ROOM_CELL : CELL;
     const limit = cell(720,size);
     // The skirt is inset 30 cm. Floor tiles can have 4 mm joints.
-    const margin = type === 'footing' ? RADIUS + .30 : type === 'floor' ? .004 :
+    const margin = type === 'footing' || type === 'theatre' ? RADIUS + .30 : type === 'floor' ? .004 :
       type === 'ground' || type === 'deck' ? 0 : RADIUS;
-    for (let i = 0; i < (index?.count ?? points.length); i += 3) {
+    for (let i = 0; i < count; i += 3) {
       const p = vertex(i), q = vertex(i+1), r = vertex(i+2);
       const a = points[p], b = points[q], c = points[r];
       const det = (b.x-a.x)*(c.z-a.z) - (c.x-a.x)*(b.z-a.z);
       const minY = Math.min(a.y,b.y,c.y), maxY = Math.max(a.y,b.y,c.y);
       if ((type === 'podium' || type === 'library') && maxY > .50) continue;
       if (type === 'room') {
+        // Stage steps are 24 cm deep, shorter than the body radius. A
+        // second riser within that radius must not obstruct the nearer one.
+        if (interior === this.theatre && maxY-minY<STEP && obj.material.name==='stage_panel') continue;
         // Exterior window bays above the lobby cannot touch any gallery.
         if (maxY < .44) continue;
-        if (minY>2.3 && (outside(position.getX(p),position.getX(q),position.getX(r)) ||
+        if (interior === this.library && minY>2.3 && (outside(position.getX(p),position.getX(q),position.getX(r)) ||
                          outside(position.getZ(p),position.getZ(q),position.getZ(r)))) continue;
       } else if (type === 'wall') {
         // Leave clear space under elevated corridors and between gate piers.
@@ -126,7 +155,7 @@ export class WalkSurface {
       const minX = Math.min(a.x,b.x,c.x)-margin, maxX = Math.max(a.x,b.x,c.x)+margin;
       const minZ = Math.min(a.z,b.z,c.z)-margin, maxZ = Math.max(a.z,b.z,c.z)+margin;
       const tri = { a, b, c, det, type, margin, minX, maxX, minZ, maxZ, minY, maxY };
-      if (type === 'floor') this.library.base = Math.min(this.library.base,minY);
+      if (type === 'floor' && interior === this.library) this.library.base = Math.min(this.library.base,minY);
       // Cap cell range at the campus and adjoining streets. The surrounding
       // terrain still uses the original raycast fallback beyond the pavement.
       for (let u = Math.max(-limit,cell(minX,size)); u <= Math.min(limit,cell(maxX,size)); u++) {
@@ -159,12 +188,25 @@ export class WalkSurface {
   }
 
   sample(x, z, protect = true, eyeY) {
-    const room = this.library?.cells.get(key(cell(x,ROOM_CELL),cell(z,ROOM_CELL)));
-    let y = room ? this.libraryFloor(room,x,z,eyeY) : -Infinity;
+    const id = key(cell(x,ROOM_CELL),cell(z,ROOM_CELL));
+    const theatre = this.theatre?.cells.get(id);
+    const room = theatre ?? this.library?.cells.get(id);
+    let y = -Infinity;
+    if (theatre) {
+      // The carpet extends under the aisle half-steps and the stage apron.
+      // Take the highest tread at this XZ. move() rejects excessive rises.
+      for (const t of theatre) {
+        if (t.type === 'floor' && t.maxY>y && contact(t,x,z)) y = t.maxY;
+      }
+    } else if (room) y = this.libraryFloor(room,x,z,eyeY);
     let water = false, crossing = false, blocked = '';
     const indoor = Number.isFinite(y);
     if (indoor && protect) {
       for (const t of room) {
+        if (t.type === 'seat' && contact(t,x,z)) {
+          blocked = '座椅';
+          break;
+        }
         if (t.type !== 'room' || t.minY>y+1.85 || t.maxY<y+STEP) continue;
         const hit = contact(t,x,z);
         if (!hit) continue;
@@ -176,7 +218,7 @@ export class WalkSurface {
       }
     }
     for (const t of this.cells.get(key(cell(x),cell(z))) ?? []) {
-      if (indoor && t.type === 'library') continue;
+      if (indoor && t.type === (theatre ? 'theatre' : 'library')) continue;
       const hit = contact(t,x,z);
       if (!hit) continue;
       const { type } = t;
@@ -254,6 +296,19 @@ export class WalkSurface {
     if (spot.blocked || spot.y === null) return null;
     start.y = spot.y;
     return ['图书馆中庭', start.toArray(), end.toArray(), true, 16, 0];
+  }
+
+  theatreView() {
+    if (!this.theatre) return null;
+    const { world } = this.theatre;
+    // In Y03 plan coordinates the aisle is at 4.614 - 6.635 m.
+    // Keep +X straight ahead so W follows the half-steps towards the stage.
+    const start = new Vector3(-10, 0, 2.021).applyMatrix4(world);
+    const end = new Vector3(11.02, 4.45, 2.021).applyMatrix4(world);
+    const spot = this.sample(start.x,start.z);
+    if (spot.blocked || !spot.indoor) return null;
+    start.y = spot.y;
+    return ['大礼堂', start.toArray(), end.toArray(), true, 18, 0];
   }
 
   bridgeView() {
