@@ -193,6 +193,17 @@ def aeration():
         travel=g.vec('SCALE',drift,t,-2350,1015 if drift[0]>0 else -80)
         pos=g.vec('ADD',v.links[0].from_socket,travel,-1925,940 if drift[0]>0 else -80)
         g.set(v,pos)
+    # Refract the wavefronts slowly across wind patches. Avoid six uniformly
+    # spaced ridges extending from shore to shore. The noise is evaluated
+    # in metres, so different cameras and mirror rays see the same wave.
+    wind=g.node('TexNoise',-3070,-2590,'湖面风向变化')
+    wind.noise_dimensions='4D'
+    g.set(wind.inputs['Vector'],origin)
+    g.set(wind.inputs['Scale'],.139)
+    g.set(wind.inputs['Detail'],2.)
+    g.set(wind.inputs['W'],g.op('MULTIPLY',t,.131,-3240,-2800))
+    bend=g.vec('MULTIPLY',wind.outputs['Color'],(.52,.713,0.),-2780,-2630)
+    field=g.vec('ADD',origin,bend,-2460,-2620)
     # A narrow spectrum with mild angular and phase spreading. Keep slopes
     # small so Fresnel loss and glints respond to the actual view angle.
     ripple=None
@@ -200,26 +211,51 @@ def aeration():
                   (1.51,.287,.41),(2.135,.215,.26),(.47,.172,.136),(.05,.122,.08))):
         y=-2560-j*400
         k=tau/w
-        dot=g.vec('DOT_PRODUCT',origin,(k*cos(a),k*sin(a),0.),-2110,y)
+        dot=g.vec('DOT_PRODUCT',field,(k*cos(a),k*sin(a),0.),-2110,y)
         speed=g.op('MULTIPLY',t,sqrt(k*9.81),-2090,y-141)
         angle=g.op('SUBTRACT',dot,speed,-1880,y)
         wave=g.op('SINE',angle,0,-1680,y)
         weight=g.op('MULTIPLY',wave,amp,-1460,y)
         ripple=weight if ripple is None else g.op('ADD',ripple,weight,-1230,y)
-    crest=g.bump(ripple,.69,.0046,-795,-2710,'斜风毛细波与重力波')
+    strength=g.remap(wind.outputs['Fac'],.29,.694,.21,1.19,-1300,-5080)
+    ripple=g.op('MULTIPLY',ripple,strength,-995,-4900)
+    crest=g.bump(ripple,.61,.0043,-795,-2710,'斜风毛细波与重力波')
     g.set(crest.node.inputs['Normal'],shader.inputs['Normal'].links[0].from_socket)
     g.set(shader.inputs['Normal'],crest)
-    phase=g.noise(origin,.61,3.2,-2050,-1510,'打散落水环',.0031)
+    from yibin_fountain import AERATORS,MEAN_T2,RIM
+    phase=g.noise(origin,.77,3.2,-2050,-1510,'打散落水环',.0091)
     error=g.op('MULTIPLY',phase,.165,-1830,-1550)
     dist=None
-    for j,xy in enumerate([(45,116),(49,163),(65,197)]):
+    for j,(x,y) in enumerate(AERATORS):
         distance=g.node('VectorMath',-1990,-990-164*j,'至喷头距离')
         distance.operation='DISTANCE'
-        g.set(distance.inputs[0],origin);g.set(distance.inputs[1],world((*xy,-1.58)))
+        g.set(distance.inputs[0],origin);g.set(distance.inputs[1],world((x+.17*MEAN_T2,y+.074*MEAN_T2,-1.58)))
         d=distance.outputs['Value']
         dist=d if dist is None else g.op('MINIMUM',dist,d,-1720,-960-170*j)
-    radius=g.op('ADD',dist,error,-1560,-1220)
-    fade=g.remap(radius,3.,12.4,1.,0.,-1370,-920,'涟漪衰减')
+    # Mean landing band. Inward and outward fronts propagate from where
+    # jets actually land, offset by wind and broadened by speed variance.
+    landing=g.op('SUBTRACT',dist,RIM,-1590,-566)
+    envelope=g.op('ABSOLUTE',landing,0,-1410,-572)
+    inner=g.remap(envelope,.09,1.77,1.,0.,-1200,-542,'落点范围')
+    inner.node.interpolation_type='SMOOTHERSTEP'
+    radius=g.op('ADD',envelope,error,-1560,-1220)
+    # Small, short-lived aerated crests break up the reflected skyline.
+    froth=g.noise(origin,2.65,2.4,-1870,-6200,'碎浪乳化',.0325)
+    bubbles=g.noise(origin,14.31,2.3,-1850,-6510,'气泡破裂',.0046)
+    porous=g.mix(froth,bubbles,.325,-1530,-6360)
+    rms=g.remap(porous,.446,.661,.027,.85,-1290,-6310)
+    cap=g.op('MULTIPLY',rms,inner,-1040,-6160)
+    paint=shader.inputs['Base Color']
+    original=paint.links[0].from_socket if paint.is_linked else paint.default_value[:]
+    g.set(paint,g.mix(original,(.67,.79,.77,1.),cap,-770,-5990,label='曝气白沫'))
+    g.set(shader.inputs['Roughness'],g.remap(inner,0.,1.,.066,.26,-760,-6410))
+    g.set(shader.inputs['Coat Roughness'],g.remap(inner,0.,1.,.075,.31,-760,-6610))
+    g.set(shader.inputs['Coat Weight'],g.remap(inner,0.,1.,.44,.041,-760,-6810))
+    scatter=g.op('MULTIPLY',inner,porous,-1130,-5720)
+    local=g.bump(scatter,.91,.061,-772,-5710,'回溅扰动')
+    g.set(local.node.inputs['Normal'],crest)
+    g.set(shader.inputs['Normal'],local)
+    fade=g.remap(radius,1.7,9.3,1.,0.,-1370,-920,'涟漪衰减')
     fade.node.interpolation_type='SMOOTHERSTEP'
     result=None
     for i,wavelength in enumerate((.44,.76)):
@@ -230,6 +266,6 @@ def aeration():
         s=g.op('SINE',w,0,-963,-1310-i*378)
         result=s if result is None else g.op('ADD',result,s,-770,-1395)
     amp=g.op('MULTIPLY',fade,result,-528,-1239)
-    normal=g.bump(amp,.79,.012,-292,-1132,'落水扰动与扩散')
+    normal=g.bump(amp,.69,.0081,-292,-1132,'落水扰动与扩散')
     g.set(normal.node.inputs['Normal'],shader.inputs['Normal'].links[0].from_socket)
     g.set(shader.inputs['Normal'],normal);g.set(shader.inputs['Coat Normal'],normal)

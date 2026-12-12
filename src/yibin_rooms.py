@@ -348,6 +348,17 @@ def _study_finishes(b):
         p = next((n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED'),None)
         if not p:
             continue
+        if name in ('enameled','tea','paper','lid','page') and not p.inputs['Normal'].is_linked:
+            from lookdev import Graph
+            g=Graph(m.node_tree)
+            pos=g.node('NewGeometry',-1220,-180,'物体表面').outputs['Position']
+            grain=g.noise(pos,282.,2.3,-926,-150)
+            if name in ('enameled','tea'):
+                g.set(p.inputs['Metallic'],.48)
+                g.set(p.inputs['Coat Weight'],.37)
+                g.set(p.inputs['Coat Roughness'],.157)
+                g.set(p.inputs['Roughness'],g.remap(grain,.23,.74,.214,.478,-633,-34))
+            g.set(p.inputs['Normal'],g.bump(grain,.28,.00021,-420,-286))
         if name=='bottle':
             p.inputs['Transmission Weight'].default_value = .78
             p.inputs['Roughness'].default_value = .127
@@ -423,6 +434,16 @@ class _PersonalItems:
                 self.f.b.cylinder(self.p(0,0,(a+b)/2),r,b-a,'room_'+mat,n=24)
             self.block(0,.035,.201,.023,.009,.022,'latch')
             self.rod((0,.032,.201),(0,.041,.201),.006,'lid')
+            for z,r,h,mat in ((.003,.035,.004,'lid'),(.014,.0372,.002,'steel'),
+                              (.165,.0367,.0026,'steel'),(.177,.0336,.003,'lid'),
+                              (.184,.0371,.0013,'latch'),(.212,.0371,.0014,'latch')):
+                self.f.b.cylinder(self.p(0,0,z),r,h,'room_'+mat,n=44)
+            for i in range(21):
+                a=pi*.67+.057*i
+                self.rod((.037*cos(a),.037*sin(a),.19),
+                         (.037*cos(a),.037*sin(a),.208),.00055,'lid',5)
+            self.block(.003,.037,.05,.011,.00048,.005,'paper')
+            self.block(.003,.037,.045,.013,.00051,.00081,'paper')
             return
         rings = [(0,.024),(.004,.031),(.012,.033),(.021,.032)]
         for t in (.028,.046,.064,.141,.16):
@@ -440,56 +461,8 @@ class _PersonalItems:
         self.block(0,.033,.107,.03,.002,.011,style)
 
     def backpack(self,leather=False):
-        cloth,trim = ('clay','trim') if leather else ('canvas','strap')
-        # The bag rests on the desk. Vary the crown and shoulder lean with
-        # its contents. The main opening curves around to the back panel.
-        lean = -.029 if leather else .023
-        self.skin([(0,0,0,.123,.072),(.002,-.003,.013,.153,.085),
-                   (.004,-.002,.055,.16,.092),(.004,.004,.121,.152,.09),
-                   (0,.006,.166,.157,.09),(.006,0,.24,.147,.096),
-                   (.011,-.007,.29,.151,.081),(lean,-.016,.344,.14,.075),
-                   (lean,-.021,.381,.122,.064),(lean,-.025,.409,.073,.043),
-                   (lean,-.027,.413,.033,.029)],cloth,54,.73,.024)
-        self.skin([(0,.067,.032,.096,.023),(.002,.076,.045,.132,.039),
-                   (-.002,.085,.092,.138,.044),(-.004,.085,.164,.13,.038),
-                   (.005,.079,.187,.119,.032),(.005,.074,.2,.086,.018)],
-                  trim,46,.62,.022)
-        self.stroke([(-.121,.11,.165),(-.08,.119,.17),(.012,.125,.166),
-                     (.097,.116,.161),(.127,.096,.145)],.004,'zip')
-        self.block(-.069,.126,.148,.012,.007,.042,'latch')
-        self.block(.045,.126,.103,.047,.009,.022,'badge')
-        self.block(.045,.131,.105,.034,.002,.004,trim)
-        self.stroke([(-.119,.105,.158),(-.129,.107,.089),(-.118,.113,.061),
-                     (-.078,.119,.053),(.074,.117,.055),(.112,.109,.062),
-                     (.122,.107,.093),(.117,.106,.16)],.0025,cloth)
-        self.stroke([(-.092,.039,.35),(lean-.063,.042,.379),
-                     (lean,.045,.389),(lean+.078,.047,.369),(.104,.047,.334)],
-                    .0038,trim)
-        if leather:
-            self.block(.007,.099,.277,.036,.006,.092,'trim')
-            self.block(.007,.105,.292,.043,.008,.024,'latch')
-            self.block(.007,.109,.292,.033,.004,.015,'trim')
-        else:
-            self.block(-.021,.099,.258,.094,.009,.048,'badge')
-            for j in (-1,0,1):
-                self.block(-.022,.104,.258+.01*j,.052,.002,.003,'canvas')
-            self.stroke([(-.122,.084,.156),(-.144,.089,.138),
-                         (-.139,.109,.066),(-.123,.101,.111)],.004,'zip')
-        for s in (-1,1):
-            self.stroke([(s*.159,.012,.083),(s*.147,.036,.21),(s*.145,.015,.29),
-                         (s*.13+lean,.004,.36),(s*.092+lean,-.001,.394),
-                         (lean,.003,.408)],.005,'zip')
-            self.stroke([(s*.118,-.028,.058),(s*.163,-.104,.045),
-                         (s*.154,-.141,.145),(s*.094,-.14,.296),
-                         (s*.074,-.085,.371)],.014,trim)
-            self.block(s*.154,-.141,.133,.038,.019,.041,'zip')
-            self.block(s*.154,-.153,.134,.026,.009,.017,trim)
-            self.block(s*.152,-.001,.111,.019,.109,.086,trim)
-            self.block(s*.147,.005,.155,.021,.101,.012,'zip')
-            self.stroke([(s*.109,-.027,.372),(s*.139,-.017,.349),
-                         (s*.156,.029,.327)],.005,'latch')
-        self.stroke([(lean-.054,-.03,.405),(lean-.042,-.038,.448),
-                     (lean+.024,-.037,.453),(lean+.052,-.022,.402)],.01,trim)
+        from yibin_bags import bag
+        bag(self,leather)
 
     def volume(self,alt,thick):
         """Quiet cover design, bound spine, page block and two dog-eared tabs."""
@@ -499,16 +472,42 @@ class _PersonalItems:
         self.block(.002,0,thick*.5,w-.007,d-.006,thick-.004,'page')
         self.block(-w*.5+.002,0,thick*.5,.005,d,thick,alt)
         self.block(.027,.129,thick*.59,.068,.022,.0008,'tab')
-        if alt in ('ink','jade'):
-            self.block(-.058,0,thick+.00055,.043,.259,.0011,'paper')
-            for i in range(4):
-                self.block(-.059,-.09+i*.027,thick+.0013,.021,.017,.0007,alt)
-            self.block(.025,.074,thick+.00043,.096,.038,.00086,'mint')
-        else:
-            self.block(.018,-.066,thick+.00045,.121,.023,.0009,'paper')
-            self.block(.034,-.043,thick+.00052,.097,.004,.001,'paper')
-            for i in range(4):
-                self.block(-.019,.042+.01*i,thick+.00045,.124,.003,.0009,'mint')
+        kit=self.f.b
+        if hasattr(kit,'print_uv'):
+            import bpy
+            from pathlib import Path
+            from lookdev import Graph
+            key='room_cover_'+alt
+            mat=kit.define(key,'#c8c8bf',.38)
+            if not mat.get('printed'):
+                g=Graph(mat.node_tree)
+                paper=next(n for n in mat.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+                art=g.node('TexImage',-880,490,'工科讲义 · 原创插图')
+                filename=Path(__file__).resolve().parents[1]/'assets'/'stationery'/(alt+'.png')
+                art.image=bpy.data.images.load(str(filename),check_existing=True)
+                art.extension='EXTEND'
+                g.set(paper.inputs['Base Color'],art.outputs[0])
+                pos=g.node('NewGeometry',-1480,-86,'纸张微纹').outputs['Position']
+                wear=g.noise(pos,168.,3.,-1200,-167)
+                g.set(paper.inputs['Coat Weight'],.21)
+                g.set(paper.inputs['Roughness'],g.remap(wear,.24,.76,.22,.54,-614,-220))
+                g.set(paper.inputs['Normal'],g.bump(wear,.21,.00041,-622,-450))
+                mat['printed']=True
+            nx,ny=8,5
+            pts=[]
+            for j in range(ny+1):
+                for i in range(nx+1):
+                    u,v=i/nx,j/ny
+                    dz=.0003+.00063*sin(v*pi)*sin(u*pi)+.00148*u**7*v**6
+                    pts.append(self.p((u-.5)*w,(v-.5)*d,thick+dz))
+            faces=[]
+            for j in range(ny):
+                for i in range(nx):
+                    k=j*(nx+1)+i
+                    q=(k,k+nx+1,k+nx+2,k+1)
+                    kit.print_uv[len(kit.f)+len(faces)]=[(v%(nx+1)/nx,1-(v//(nx+1))/ny) for v in q]
+                    faces.append(q)
+            kit.mesh(pts,faces,key)
         self.block(-.088,0,thick+.0004,.001,d-.004,.0008,'graphite')
         for j in (1,2,3):
             self.block(-.006,.1286,j*thick/4,.168,.0012,.0005,'rule')
@@ -519,7 +518,8 @@ class _PersonalItems:
         """Opened exercise book with curved pages, ruled lines and pencil notes."""
         self.block(0,0,.0015,.337,.238,.003,'textbook')
         def ink(points,width,mat):
-            v = [self.p(x,y+d,z+.00043) for x,y,z in points for d in (-width,width)]
+            width*=1.325
+            v = [self.p(x,y+d,z+.00065) for x,y,z in points for d in (-width,width)]
             self.f.b.mesh(v,[(i,i+1,i+3,i+2) for i in range(0,len(v)-2,2)],'room_'+mat)
         for side in (-1,1):
             self.block(side*.082,0,.005,.159,.232,.006,'page')

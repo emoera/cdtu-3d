@@ -79,7 +79,7 @@ class Kit:
         self.objects=[]
         self._clear()
     def _clear(self):
-        self.v=[];self.f=[];self.indices=[];self.slots={}
+        self.v=[];self.f=[];self.indices=[];self.slots={};self.print_uv={}
     def define(self,name,hexcolor,rough=.62,metal=0):
         return material(name,hexcolor,rough,metal)
     def mat(self,name):
@@ -162,6 +162,11 @@ class Kit:
         if soft:m.polygons.foreach_set('use_smooth',[i in soft for i in self.indices])
         m.update()
         if self.uv:planar_uv(m)
+        if self.print_uv:
+            layer=m.uv_layers.get('UVMap') or m.uv_layers.new(name='UVMap')
+            for poly,coords in self.print_uv.items():
+                for j,uv in zip(m.polygons[poly].loop_indices,coords):
+                    layer.data[j].uv=uv
         o=self.link(bpy.data.objects.new(self.name,m))
         self._clear()
         return o
