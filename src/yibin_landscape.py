@@ -352,7 +352,7 @@ def _drape_flag():
     """Drape the existing axial flag in a light breeze.
 
     Preserve the original hoist and star coordinates. Re-evaluate the basis
-    and flutter key from the same cloth coordinates so embroidery remains
+    and flutter key from the same cloth coordinates so the printed pattern remains
     attached at every frame. This runs after yibin_environment.axis().
     """
     obj=bpy.context.scene.objects.get('升旗台 · 旗面')
@@ -379,9 +379,11 @@ def _drape_flag():
         dz=y+46.-sin(10*t+1.1*q)*(.075+.18*t)
         # The lower hem gathers below the fly. The confined folds preserve
         # an unobstructed attachment to the pole, even at the gust extreme.
-        px=.1+1.523*t-.332*t*t+.042*t*sin(6*t+q)
-        py=-46+.367*t+.151*t*sin(11*t+.867*q)+dz
-        pz=18.55-q*1.92-(1.757+.53*t)*t+.071*t*sin(10*t+q)
+        px=.1+2.295*t-.948*t*t+.042*t*sin(6*t+q)
+        # Pleats are small at the hoist and loosen near the free edge.
+        crease=.022*sin(26*t-2.4*q)+.012*sin(42*t+3.12*q)
+        py=-46+.367*t+.151*t*sin(11*t+.867*q)+dz+t*crease
+        pz=18.55-q*1.92-(.855+1.303*t)*t+.071*t*sin(10*t+q)
         v.co=(px,py,pz)
         if keys:
             keys[0].data[i].co=v.co

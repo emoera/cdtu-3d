@@ -620,28 +620,8 @@ def axis(plan,col,level):
     obj=c.flush();obj.location=(*plan['origin'],0);obj.rotation_euler.z=radians(plan['yaw'])
     # Flag is a double-curved mesh with a procedural flutter shape key.
     o=b.flush();o.location=(*plan['origin'],0);o.rotation_euler.z=radians(plan['yaw'])
-    b=Kit('升旗台 · 旗面',col,lod=level)
-    material('carmine','#c21820',.73,0)
-    def flagpt(t,q,dz=0):
-        return (.1+t*2.88,-46+sin(10*t+1.1*q)*(.075+.18*t)+dz,18.55-q*1.92-.35*t*t+.064*sin(12*t)*t)
-    for i in range(36):
-        for j in range(24):
-            b.face([flagpt((i+u)/36,(j+v)/24) for u,v in [(0,0),(0,1),(1,1),(1,0)]],'carmine')
-    for x,y,r,ang in [(5,5,3,0),(10,2,1,3.68),(12,4,1,4.57),(12,7,1,4.99),(10,9,1,5.35)]:
-        for i in range(10):
-            def point(k):
-                a=k*pi/5+ang
-                return flagpt((x+r*sin(a)*(1 if k%2==0 else .382))/30,(y-r*cos(a)*(1 if k%2==0 else .382))/20,-.025)
-            b.face([flagpt(x/30,y/20,-.025),point(i+1),point(i)],'yellowline')
-    o=b.flush();o.location=(*plan['origin'],0);o.rotation_euler.z=radians(plan['yaw'])
-    if level!=2:
-        o.shape_key_add(name='Basis')
-        key=o.shape_key_add(name='微风')
-        for p in key.data:
-            t=p.co.x/3
-            p.co.y+=.27*t*sin(t*11+p.co.z*.45)
-            p.co.z+=.14*t*cos(t*9)
-        key.driver_add('value').driver.expression='0.5+0.45*sin(frame*0.115)'
+    from yibin_flag import build as build_flag
+    build_flag(plan,col,level)
     # Circular quay and sheltered seating steps, backed by a curved retaining
     # wall. The opening faces the lake, and a central gap connects to the path.
     b=Kit('仲弘楼 · 亲水圆台与弧形座阶',col,lod=level)

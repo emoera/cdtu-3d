@@ -28,10 +28,9 @@ def _turn(b, point, section, n, mat):
     b.mesh(verts, faces, mat)
 
 
-def _foot(b, x, y, a):
+def _foot(b, x, y, a, mat):
     # Moulded rubber, with a small relief under the lower arris. The inner
     # sole passes 1 mm into the paving at .134, including on the sloping view.
-    mat = _smooth(b, 'yb_cone_foot', '#272525', .71)
     corners = []
     for j in range(4):
         u = .177 if j in (0, 3) else -.177
@@ -56,9 +55,10 @@ def _foot(b, x, y, a):
 
 
 def cone(b, x, y, a):
-    _foot(b, x, y, a)
-    shell = _smooth(b, 'yb_cone_vinyl', '#ce4925', .42, .12)
-    tape = _smooth(b, 'yb_cone_tape', '#eeede4', .31, .34)
+    from yibin_gate_finish import finish
+    _foot(b, x, y, a, finish(b, 'cone_foot'))
+    shell = finish(b, 'cone_vinyl')
+    tape = finish(b, 'cone_tape')
     n = 48 if not b.lod else 32
 
     def point(u, v, z):
@@ -86,7 +86,8 @@ def cone(b, x, y, a):
 
 def wheel(b, x, y, k, drive=False):
     """Rounded solid tyre, pressed hub, axle cap. The floor top is at .004."""
-    tyre = _smooth(b, 'yb_gate_tyre', '#272525', .69)
+    from yibin_gate_finish import finish
+    tyre = finish(b, 'gate_tyre')
     n = 32 if not b.lod else 24
     h, width = (.118, .085) if drive else (.113, .081)
     r = h-.004
@@ -94,16 +95,21 @@ def wheel(b, x, y, k, drive=False):
     def point(u, v, t):
         return x+u, y+k*t, h-k*v
 
+    # Recess the sidewall just inside the raised shoulder.
     section = ((0, .053), (0, r-.013), (.004, r-.005), (.011, r-.001),
                (.022, r), (width-.022, r), (width-.011, r-.001),
-               (width-.004, r-.005), (width, r-.013), (width, .069),
+               (width-.004, r-.005), (width, r-.013), (width, .087),
+               (width-.003, .083), (width-.003, .069), (width, .065),
                (width-.002, .058), (width-.006, .053))
     _turn(b, point, section, n, tyre)
-    for start, end, radius, mat in (
-        (-.003, width+.001, .056, 'steel'),
-        (width, width+.004, .043, 'silver'),
-        (width+.003, width+.008, .022, 'yb_frame')):
-        b.rod(point(0, 0, start), point(0, 0, end), radius, mat, n)
+    # Pressed dish with a rolled outer lip, contained within the original
+    # axle cap. Keep the axle itself flat-shaded, including its end face.
+    b.rod(point(0, 0, -.003), point(0, 0, width-.007), .056, 'steel', n)
+    rim = ((-.009, .020), (-.009, .054), (-.003, .054),
+           (.003, .050), (.004, .047), (.003, .043),
+           (-.004, .035), (-.004, .025), (-.002, .020))
+    _turn(b, point, [(width+t, radius) for t, radius in rim], n, finish(b, 'gate_hub'))
+    b.rod(point(0, 0, width-.008), point(0, 0, width+.008), .022, 'yb_frame', n)
 
 
 def _drop(path):
