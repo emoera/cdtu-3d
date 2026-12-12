@@ -2,43 +2,57 @@
 
 One support between neighbouring seats, plus one at each aisle end. Shapes,
 upholstery, spring covers and fittings are estimates from the auditorium photo.
-The caller places linked copies of the two meshes at the row pitch.
+The caller places linked copies of the seat variants and arm at the row pitch.
 """
-from math import cos, sin, tau
+from math import cos, exp, sin, tau
 
 BEECH = 'yb_seat_beech'
 DRILLED = 'yb_seat_perforated'
 RIM = 'yb_seat_ply'
 METAL = 'yb_seat_casting'
+CAP = 'yb_seat_cast_cap'
 COVER = 'yb_seat_ebony'
 WIRE = 'yb_seat_wire'
 FELT = 'yb_seat_felt'
 SEAM = 'yb_seat_seam'
+VELOUR = ('#a73844', '#ac3b45', '#a33540')
+
+
+def _cut(g, xyz, x, y):
+    """A different cut from the same bolt or veneer sheet on each instance."""
+    seed = g.node('ObjectInfo', x, y, '每件的裁切起点').outputs['Random']
+    offset = g.vec('SCALE', (.79, 1.46, .53), seed, x+211, y)
+    return g.vec('ADD', xyz, offset, x+428, y)
 
 
 def _velour(b, variant):
-    colours = ('#ae2932', '#b42c35', '#a92832')
-    index = variant % len(colours)
-    name = f'yb_seat_velour_{index}'
-    mat = b.define(name, colours[index], .81)
+    name = f'yb_seat_velour_{variant}'
+    mat = b.define(name, VELOUR[variant], .81)
     if b.lod >= 2 or not getattr(mat, 'node_tree', None) or mat.get('soft_fabric'):
         return name
     from lookdev import Graph
     mat['soft_fabric'] = True
     g = Graph(mat.node_tree)
     p = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
-    coords = g.node('TexCoord', -1460, 220).outputs['Object']
-    nap = g.noise(coords, 47., 3., -1220, 470, '绒面倒顺毛')
-    fleck = g.noise(coords, 830., 1.8, -1220, 60, '短绒纤维')
-    shade = g.remap(nap, .26, .75, .93, 1.07, -975, 500)
-    dye = g.mix(mat.diffuse_color, shade, 1., -715, 500, 'MULTIPLY')
-    lint = g.remap(fleck, .25, .75, .77, 1.23, -957, 170)
-    g.set(p.inputs['Base Color'], g.mix(dye, lint, .82, -430, 435, 'MULTIPLY'))
-    g.set(p.inputs['Normal'], g.bump(fleck, .28, .00039, -490, -25))
-    g.set(p.inputs['Sheen Weight'], .23)
-    g.set(p.inputs['Sheen Roughness'], .64)
-    g.set(p.inputs['Sheen Tint'], tuple(c**.39 for c in mat.diffuse_color))
-    g.set(p.inputs['Specular IOR Level'], .24)
+    coords = g.node('TexCoord', -2360, 445).outputs['Object']
+    cloth = _cut(g, coords, -2360, 100)
+    pile = g.vec('MULTIPLY', cloth, (1., 1.3, .67), -1690, 510)
+    nap = g.noise(pile, 19., 3., -1440, 585, '绒面倒顺毛')
+    shade = g.remap(nap, .26, .75, .84, 1.15, -1130, 636)
+    g.set(p.inputs['Sheen Weight'], g.remap(nap, .28, .71, .42, .21, -790, 806))
+    dye = g.mix(mat.diffuse_color, shade, 1., -818, 546, 'MULTIPLY')
+    # Close up, the pile breaks up the regular diagonal ribs of the ground
+    # fabric. Both contribute to the surface normal.
+    thread = g.vec('DOT_PRODUCT', cloth, (2730., 3910., 2220.), -1690, -100)
+    rib = g.op('SINE', thread, 0., -1440, -235)
+    fibre = g.noise(cloth, 615., 1.7, -1440, 114, '短绒纤维')
+    relief = g.op('ADD', fibre, g.op('MULTIPLY', rib, .095, -1180, -225), -913, 67)
+    lint = g.remap(relief, .20, .80, .65, 1.35, -665, 143)
+    g.set(p.inputs['Base Color'], g.mix(dye, lint, .86, -437, 435, 'MULTIPLY'))
+    g.set(p.inputs['Normal'], g.bump(relief, .38, .00065, -472, -86))
+    g.set(p.inputs['Sheen Roughness'], .72)
+    g.set(p.inputs['Sheen Tint'], tuple(c**.33 for c in mat.diffuse_color))
+    g.set(p.inputs['Specular IOR Level'], .17)
     return name
 
 
@@ -51,8 +65,9 @@ def _beech(b, name):
     p = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
     if p.inputs['Base Color'].is_linked:
         return
-    xyz = g.node('TexCoord', -2060, 130).outputs['Object']
-    grain = g.vec('MULTIPLY', xyz, (.56, 3.7, .29), -1770, 500)
+    xyz = g.node('TexCoord', -2600, 130).outputs['Object']
+    cut = _cut(g, xyz, -2600, 620)
+    grain = g.vec('MULTIPLY', cut, (.56, 3.7, .29), -1770, 500)
     streak = g.noise(grain, 38., 3.5, -1460, 520, '榉木纹理')
     brightness = g.remap(streak, .24, .79, .79, 1.16, -1180, 530)
     tone = g.mix(mat.diffuse_color, brightness, 1., -937, 556, 'MULTIPLY')
@@ -86,31 +101,91 @@ def _loft(b, rings, mat):
     b.mesh([v for ring in rings for v in ring], faces, mat)
 
 
-def _pad(b, profile, mat, bow, seams=False):
-    """Each section gives Z, rear X, front X and half width in metres."""
-    # A pair of channels compresses the foam down the front. Roll the
-    # covering continuously around the bolsters and across the plywood.
-    half = [(.0, 1.)]
-    if seams:
-        half.extend(((.28, 1.), (.316, .991), (.328, .954), (.336, .954),
-                     (.35, .991), (.41, 1.)))
-    half.extend(((.68, 1.), (.845, .986), (.923, .947), (.978, .84),
-                 (1., .645), (1., .265), (.985, .13), (.938, .044),
-                 (.846, .0), (.54, .0)))
-    outline = half + [(0., 0.)] + [(-s, t) for s, t in reversed(half[1:])]
+def _back(b, mat, variant):
+    """Wrap three stitched panels over the lumbar support and into the neck."""
+    # Z, rear X, front X and half width, in metres.
+    profile = (
+        (.249, -.104, -.081, .171), (.261, -.122, -.056, .2),
+        (.283, -.128, -.043, .216), (.322, -.134, -.037, .221),
+        (.428, -.144, -.040, .223), (.522, -.159, -.048, .223),
+        (.624, -.183, -.075, .223), (.711, -.206, -.110, .222),
+        (.795, -.230, -.148, .222), (.862, -.248, -.170, .222),
+        (.878, -.253, -.177, .219), (.89, -.249, -.197, .207))
+    # Each channel bottoms out in a narrow welt. Above the waist the foam
+    # rebounds to either side of the stitching, then tucks under the pillow.
+    half = ((0., 1.), (.205, .995), (.289, .981), (.322, .963),
+            (.327, .944), (.337, .944), (.344, .965), (.368, .981),
+            (.458, 1.), (.655, 1.014), (.839, .995), (.93, .947),
+            (.98, .84), (1., .645), (1., .265), (.985, .13),
+            (.938, .044), (.846, .0), (.54, .0))
+    outline = half + ((0., 0.),) + tuple((-s, t) for s, t in reversed(half[1:]))
     rings = []
+    # Vary lumbar thickness, lateral offset of the stitching and take-up.
+    swell, shift, tension = ((0., 0., .0015), (-.0022, -.00154, -.0008),
+                             (.0034, .00238, .0021))[variant]
     for z, rear, front, w in profile:
-        rings.append([(rear + t*(front-rear) + bow*(s*w/.223)**2, s*w, z)
-                      for s, t in outline])
+        height = (z-.60)/.22
+        ring = []
+        for s, t in outline:
+            seam = exp(-((abs(s)-.332)/.077)**2)
+            pull = tension*cos(6.*height+5.*s)
+            # Side bolsters and back shell keep their common hard points.
+            x = rear + t*(front-rear) + .029*(s*w/.223)**2
+            x += t*(seam*pull + swell*(1.-s*s)*exp(-height**2))
+            y = w*s + t*seam*(shift + .0012*sin(4.*height+6.*s))
+            ring.append((x, y, z))
+        rings.append(ring)
     _loft(b, rings, mat)
-    if seams:
-        thread = b.define(SEAM, '#791b26', .85)
-        if getattr(thread, 'node_tree', None):
-            thread['soft_fabric'] = True
-        slot = b.slots.setdefault(SEAM, len(b.slots))
-        n = len(outline)
-        for i in range(1, len(rings)):
-            b.indices[-i*n+3] = b.indices[-i*n+n-4] = slot
+    slot = b.slots.setdefault(SEAM, len(b.slots))
+    n = len(outline)
+    for i in range(1, len(rings)):
+        b.indices[-i*n+4] = b.indices[-i*n+n-5] = slot
+
+
+def _cushion(b, mat, variant, folded=False):
+    """Loft across the seat, keeping the sewn end panel continuous round the roll."""
+    # CCW XZ profiles seen from -Y. The plywood side stays fixed as the
+    # foam settles. Measure depth from the sloping midline of each pad.
+    if folded:
+        profile = ((.023, .244), (.058, .244), (.076, .251), (.088, .27),
+                   (.098, .299), (.132, .403), (.184, .55), (.209, .624),
+                   (.212, .648), (.206, .666), (.193, .678), (.175, .683),
+                   (.155, .682), (.135, .676), (.118, .659), (.102, .625),
+                   (.071, .55), (.023, .403), (-.007, .299), (-.007, .27),
+                   (.004, .251))
+        cx, cz, rake, bow, half_height = .095, .464, .33, -.012, .219
+    else:
+        profile = ((-.231, .874), (-.191, .874), (-.171, .877), (-.156, .886),
+                   (-.147, .902), (-.146, .927), (-.153, .964), (-.164, .998),
+                   (-.175, 1.019), (-.189, 1.031), (-.209, 1.038), (-.236, 1.04),
+                   (-.259, 1.036), (-.275, 1.026), (-.281, 1.007),
+                   (-.277, .979), (-.262, .93), (-.256, .906), (-.25, .887))
+        cx, cz, rake, bow, half_height = -.214, .957, -.27, .024, .083
+    # First value is half span, second is the roll-off at that section.
+    # The 1.2 mm undercut gathers the cover just before the sewn side panel.
+    half = ((0., 0.), (.058, 0.), (.107, 0.), (.153, .0004), (.185, .0015),
+            (.203, .004), (.213, .009), (.218, .015), (.219, .017),
+            (.2178, .018), (.2196, .0194), (.222, .027), (.223, .038))
+    rings = []
+    pressure = (.0026, .0065, .0048)[variant]
+    bias = (.12, -.22, .31)[variant]
+    for y, rim in tuple(reversed(half)) + tuple((-y, r) for y, r in half[1:]):
+        s = y/.223
+        settle = pressure*exp(-((s-bias)/.42)**2)
+        # Variation in the cover tension changes the radius at each end.
+        inset = rim*(1.+bias*s*.38)
+        ring = []
+        for x, z in profile:
+            dz = z-cz
+            depth = x-cx-rake*dz
+            h = dz/half_height
+            rise = dz-inset*h - settle*.54*max(0., h)**2
+            exposed = max(0., (-1 if folded else 1)*depth/.06)
+            sag = settle*exposed*(1.-h*h)
+            face = depth*(1.-inset/.06) + (sag if folded else -sag)
+            ring.append((cx+rake*rise + face+bow*s*s, y, cz+rise))
+        rings.append(ring)
+    _loft(b, rings, mat)
 
 
 def _shell(b, rows, bow, folded=False):
@@ -191,6 +266,7 @@ def _plate(b, xz, w, mat, trim=None):
 
 def chair(b, variant=0):
     """Upholstery, back and folded pan of one chair. Leave placement to the caller."""
+    variant %= len(VELOUR)
     velvet = _velour(b, variant)
     _beech(b, BEECH)
     if b.lod >= 2:
@@ -203,29 +279,14 @@ def chair(b, variant=0):
     _beech(b, DRILLED)
     b.define(RIM, '#dfb77e', .44)
     b.define(COVER, '#29262b', .54)
-    _pad(b, (
-        (.249, -.104, -.081, .171), (.261, -.122, -.056, .2),
-        (.283, -.128, -.043, .216), (.322, -.134, -.037, .221),
-        (.428, -.144, -.040, .223), (.522, -.159, -.056, .223),
-        (.654, -.191, -.097, .222), (.781, -.225, -.143, .222),
-        (.862, -.248, -.165, .222), (.883, -.253, -.174, .219),
-        (.901, -.249, -.197, .207)), velvet, .032, seams=True)
-    _pad(b, (
-        (.878, -.221, -.193, .188), (.881, -.239, -.174, .211),
-        (.888, -.249, -.158, .22), (.906, -.256, -.148, .223),
-        (.93, -.262, -.146, .223), (.979, -.276, -.158, .223),
-        (1.003, -.281, -.167, .221), (1.021, -.278, -.178, .213),
-        (1.033, -.264, -.192, .20), (1.039, -.248, -.208, .179),
-        (1.04, -.236, -.22, .154)), velvet, .027)
+    thread = b.define(SEAM, '#751e2e', .85)
+    if getattr(thread, 'node_tree', None):
+        thread['soft_fabric'] = True
+    _back(b, velvet, variant)
+    _cushion(b, velvet, variant)
     _shell(b, ((.278, -.134), (.429, -.151), (.526, -.166), (.659, -.198),
                (.788, -.234), (.889, -.259), (1.009, -.288)), .032)
-    _pad(b, (
-        (.244, .023, .058, .178), (.251, .004, .076, .202),
-        (.27, -.007, .088, .217), (.299, -.007, .098, .222),
-        (.403, .023, .132, .223), (.55, .073, .184, .223),
-        (.615, .099, .206, .223), (.639, .113, .209, .22),
-        (.657, .128, .205, .213), (.669, .144, .194, .2),
-        (.675, .158, .177, .172)), velvet, -.012)
+    _cushion(b, velvet, variant, folded=True)
     _shell(b, ((.27, .092), (.302, .104), (.595, .206), (.629, .218)), -.012, True)
     _rack(b)
 
@@ -245,10 +306,39 @@ def _rail(b, start, end, bottom, top, radius, mat, width=.037):
     _loft(b, rings, mat)
 
 
+def _end_cap(b):
+    """Rolled alloy nose over the wood arm, with a pivot on each cheek."""
+    cap = b.define(CAP, '#bdcad4', .31, .68)
+    if getattr(cap, 'node_tree', None):
+        cap['soft_fabric'] = True  # Kit.flush smooths this material only.
+    rings = []
+    # The upper bearing radius continues down to a short flat underside.
+    # Leave flats either side of the bevel for a narrow reflected strip.
+    cheek = ((.029, .0), (.034, .0), (.037, .0013), (.0385, .004), (.0385, .006))
+    for y, inset in tuple(reversed(cheek)) + tuple((-y, r) for y, r in cheek):
+        ring = [(.157+inset, y, .609+inset), (.166, y, .609+inset),
+                (.245, y, .609+inset)]
+        for x, z, radius, j in ((.25, .624, .015, -1), (.234, .64, .031, 0)):
+            for k in range(5):
+                angle = (j+k/4)*tau/4
+                ring.append((x+(radius-inset)*cos(angle), y, z+(radius-inset)*sin(angle)))
+        ring.extend(((.171, y, .671-inset), (.157+inset, y, .671-inset),
+                     (.157+inset, y, .661), (.157+inset, y, .619)))
+        rings.append(ring)
+    _loft(b, rings, CAP)
+    for sign in (-1, 1):
+        for y, radius, end, mat, n in ((.039, .014, .013, COVER, 16),
+                                       (.040, .012, .009, METAL, 16),
+                                       (.0403, .005, .0047, FELT, 6)):
+            b.rod((.229, sign*(y-.0014), .64), (.229, sign*y, .64),
+                  radius, mat, n, end)
+    b.box((.206, 0., .671), (.024, .011, .001), COVER)
+
+
 def arm(b):
     """Shared floor mount, pivot covers and arm cap for two adjacent seats."""
     b.define(COVER, '#29262b', .54)
-    b.define(METAL, '#c3c5ca', .3, .65)
+    b.define(METAL, '#bac5ce', .35, .62)
     _beech(b, BEECH)
     if b.lod >= 2:
         _plate(b, ((-.063, 0.), (.095, 0.), (.116, .263), (.253, .263),
@@ -268,11 +358,13 @@ def arm(b):
     _plate(b, ((-.05, .022), (.095, .022), (.113, .057), (.102, .297),
                (-.074, .305), (-.06, .071)), .031, METAL)
     _plate(b, ((-.035, .035), (.078, .035), (.075, .284), (-.048, .287)), .032, COVER)
-    _plate(b, ((-.089, .257), (.218, .257), (.238, .27), (.246, .292),
-               (.245, .645), (-.117, .645), (-.128, .36)), .028, COVER)
-    _plate(b, ((.207, .258), (.228, .258), (.245, .266), (.253, .283),
-               (.249, .63), (.222, .63), (.224, .291)), .031, METAL)
-    _plate(b, ((.243, .276), (.254, .276), (.25, .611), (.235, .611)), .026, COVER)
+    _plate(b, ((-.089, .257), (.165, .257), (.192, .275), (.225, .384),
+               (.244, .496), (.245, .626), (-.117, .626), (-.128, .36)), .028, COVER)
+    _plate(b, ((.157, .258), (.177, .258), (.196, .275), (.231, .383),
+               (.251, .495), (.252, .63), (.239, .63), (.237, .496),
+               (.217, .385), (.182, .278)), .031, METAL)
+    _plate(b, ((.174, .261), (.198, .274), (.233, .382), (.253, .495),
+               (.254, .611), (.244, .611), (.244, .496), (.224, .384)), .026, COVER)
     _plate(b, ((-.109, .278), (.066, .278), (.095, .304), (.096, .57),
                (.079, .611), (-.145, .611), (-.122, .349)), .033, METAL)
     _plate(b, ((-.098, .293), (.059, .293), (.082, .313), (.082, .563),
@@ -283,11 +375,6 @@ def arm(b):
         for sign in (-1, 1):
             b.rod((x, sign*.057, z), (x, sign*.058, z), r*.65, METAL, 8)
             b.rod((x, sign*.058, z), (x, sign*.059, z), r*.27, FELT, 6)
-    _rail(b, -.133, .259, .61, .636, .02, METAL, .036)
-    _rail(b, -.132, .194, .63, .67, .018, BEECH)
-    _rail(b, .177, .264, .613, .669, .014, METAL, .038)
-    for sign in (-1, 1):
-        for y, radius, mat in ((.0383, .015, COVER), (.0387, .012, METAL), (.039, .005, FELT)):
-            b.rod((.232, sign*(y-.001), .642), (.232, sign*y, .642),
-                  radius, mat, 10 if mat != FELT else 6)
-    b.box((.214, 0., .669), (.019, .011, .001), COVER)
+    _rail(b, -.133, .185, .615, .635, .016, METAL, .036)
+    _rail(b, -.132, .174, .63, .67, .018, BEECH)
+    _end_cap(b)

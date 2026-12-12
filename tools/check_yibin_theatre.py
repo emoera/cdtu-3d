@@ -53,7 +53,7 @@ def optics(scene):
     scene.compositing_node_group=tree
     tree.interface.new_socket(name='Image',in_out='OUTPUT',socket_type='NodeSocketColor')
     prev=tree.nodes.new('CompositorNodeRLayers')
-    for i,(kind,brightness,threshold) in enumerate((('Streaks',.022,13.),('Fog Glow',.112,2.2))):
+    for i,(kind,brightness,threshold) in enumerate((('Streaks',.013,28.),('Fog Glow',.175,2.8))):
         node=tree.nodes.new('CompositorNodeGlare')
         node.location=(300*(i+1),0.)
         node.inputs['Type'].default_value=kind
@@ -62,7 +62,7 @@ def optics(scene):
         node.inputs['Strength'].default_value=brightness
         node.inputs['Size'].default_value=.165
         if i==0:
-            for name,value in (('Streaks',10),('Streaks Angle',.146),('Iterations',2),
+            for name,value in (('Streaks',12),('Streaks Angle',.146),('Iterations',3),
                                ('Color Modulation',.018),('Fade',.905)):
                 node.inputs[name].default_value=value
         tree.links.new(prev.outputs[0],node.inputs[0])

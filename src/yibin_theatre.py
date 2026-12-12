@@ -85,24 +85,31 @@ def layout():
 
 
 def _palette(b):
-    for m,c,r in (('carpet','8d8e94',.96),('nosing','cbc8c5',.74),('aisle','b1b2b6',.89),
-                  ('recess','262127',.8),('oyster','f0ece5',.57),('back','514740',.72),
-                  ('return','a98265',.55),('door','987259',.6),('grille','302d2b',.76),
-                  ('display','15161a',.27),('frame','4d4543',.36),('window','89989b',.21)):
+    for m,c,r in (('carpet','aaadb3',.96),('nosing','cbc8c5',.74),('aisle','bfc1c7',.89),
+                  ('recess','262127',.8),('oyster','d9d9d6',.57),('back','514740',.72),
+                  ('return','967e68',.55),('door','9b887a',.6),('grille','302d2b',.76),
+                  ('display','080b10',.22),('frame','4d4543',.36),('window','89989b',.21)):
         b.define('theatre_'+m,'#'+c,r)
     window=b.mat('theatre_window')
     glass=window.node_tree.nodes.get('Principled BSDF')
     glass.inputs['Emission Color'].default_value=(.75,.844,.775,1.)
-    glass.inputs['Emission Strength'].default_value=.43
-    glass.inputs['Metallic'].default_value=.40
-    for i,c in enumerate(('c39b76','c69e7e','bd9172','c59b7d','bf9674','c8a483')):
+    glass.inputs['Emission Strength'].default_value=.16
+    glass.inputs['Metallic'].default_value=.53
+    if b.lod<2:
+        pane=b.define('theatre_booth','#c0c3c0',.105,.19)
+        surf=pane.node_tree.nodes.get('Principled BSDF')
+        surf.inputs['Transmission Weight'].default_value=.84
+        surf.inputs['IOR'].default_value=1.515
+        b.define('theatre_trim','#959089',.25,.68)
+        b.define('theatre_shadow','#44413b',.62)
+    for i,c in enumerate(('b69879','b89a80','b29478','ba9d81','b49879','bda081')):
         mat=b.define(f'theatre_oak{i}','#'+c,.53)
         if b.lod<2:
             _grain(mat,False)
     if b.lod<2:
         _grain(b.mat('theatre_carpet'),True)
         _grain(b.mat('theatre_aisle'),True)
-    for name,base,flux in (('diode','#fbfbff',30.),('lit','#fcfdff',98.),('dim','#f7f6f0',9.),('cove','#ffefcc',17.),('exit','#6dc39c',1.5)):
+    for name,base,flux in (('diode','#fafcff',118.),('lit','#fcfdff',339.),('dim','#f7fbff',47.),('cove','#fff3d3',25.),('exit','#6dc39c',1.5)):
         mat=b.define('theatre_'+name,base,.37)
         node=mat.node_tree.nodes.get('Principled BSDF')
         node.inputs['Emission Color'].default_value=mat.diffuse_color
@@ -117,12 +124,16 @@ def _grain(mat, wool):
         return
     g=Graph(tree)
     xyz=g.node('TexCoord',-1450,0,'局部坐标').outputs['Object']
-    coords=g.vec('MULTIPLY',xyz,(1.,1.,1.) if wool else (1.7,1.7,28.),-1220,0)
+    coords=g.vec('MULTIPLY',xyz,(1.,1.,1.) if wool else (1.84,1.84,32.),-1220,0)
     n=g.noise(coords,235. if wool else 4.35,3.2,-970,0,'短绒' if wool else '横向木皮')
     if wool:
         cloud=g.noise(coords,6.7,4.2,-981,-315,'行走磨耗')
         n=g.mix(n,cloud,.42,-778,-47)
-    v=g.remap(n,.259 if wool else .12,.71 if wool else .86,.64 if wool else .73,1.17,-710,150)
+    else:
+        grain=g.noise(coords,11.2,2.4,-983,-314,'木丝')
+        n=g.mix(n,grain,.32,-776,-47)
+        g.set(p.inputs['Roughness'],g.remap(grain,.22,.71,.31,.63,-545,-346))
+    v=g.remap(n,.259 if wool else .185,.71 if wool else .785,.64 if wool else .69,1.24,-710,150)
     g.set(p.inputs['Base Color'],g.mix(tuple(mat.diffuse_color),v,1.,-425,202,'MULTIPLY'))
     g.set(p.inputs['Normal'],g.bump(n,.31,.0022 if wool else .00072,-420,-122,'表层'))
 
@@ -256,10 +267,33 @@ def _sides(b):
     # Viewing windows of the control booth and the continuous rear cornice.
     for i in range(6):
         b.box((REAR+.082,AXIS+(i-2.5)*1.16,9.06),(.107,1.158,1.04),'theatre_recess')
-        b.box((REAR+.142,AXIS+(i-2.5)*1.16,9.06),(.038,1.115,.962),'theatre_window')
+        y=AXIS+(i-2.5)*1.16
+        b.box((REAR+.142,y,9.06),(.038,1.115,.962),'theatre_window')
+        if b.lod<2:
+            # The room beyond is not documented. Model only a shallow
+            # two-skin observation window and its sill, as seen in 007.
+            for z in (8.58,9.54):
+                b.box((REAR+.227,y,z),(.186,1.155,.027),'theatre_trim')
+            b.box((REAR+.271,y,9.06),(.012,1.122,.935),'theatre_booth')
+            b.box((REAR+.233,y+.575,9.06),(.185,.036,.945),'theatre_shadow')
+            b.box((REAR+.175,y,9.425),(.026,1.115,.061),'theatre_nosing')
+            b.box((REAR+.192,y,8.756),(.058,1.115,.32),'theatre_shadow')
+    if b.lod<2:
+        for sign in (-1,1):
+            # Compact bracket, suspended unit and monitor in the gap
+            # between the observation window and the back doors.
+            v=AXIS+sign*4.54
+            b.box((REAR+.185,v,9.13),(.273,.084,.079),'theatre_grille')
+            b.box((REAR+.298,v,8.995),(.072,.064,.227),'theatre_frame')
+            b.cylinder((REAR+.298,v,8.856),.115,.13,'theatre_grille',16,.089)
+            b.box((REAR+.215,v+sign*.766,8.92),(.27,.279,.434),'theatre_grille')
+            b.box((REAR+.36,v+sign*.766,8.919),(.036,.235,.391),'theatre_shadow')
     for h,len_y in ((9.76,26.52),(11.07,27.29)):
         b.box((REAR+.32,AXIS,h),(.59,len_y,.31),'theatre_oak1')
         b.box((REAR+.52,AXIS,h+.162),(.12,len_y-.12,.042),'theatre_cove')
+        if b.lod<2:
+            b.box((REAR+.594,AXIS,h+.107),(.052,len_y,.083),'theatre_trim')
+            b.box((REAR+.596,AXIS,h-.127),(.026,len_y,.044),'theatre_cove')
 
 
 def _soffit(b):
@@ -334,7 +368,7 @@ def _soffit(b):
                 if b.lod<2:
                     b.cylinder((x,y,z-.006),.090,.095,'theatre_oyster',16)
                     b.cylinder((x,y,z-.062),.067,.021,'theatre_frame',16)
-                    b.cylinder((x,y,z-.078),.051,.015,'theatre_'+power,16)
+                    b.cylinder((x,y,z-.078),.032,.015,'theatre_'+power,16)
                 else:
                     b.box((x,y,z-.052),(.098,.098,.081),'theatre_diode')
 
@@ -366,30 +400,47 @@ def build(parent,collection,lod):
         obj=b.flush()
         members.append(obj)
     if lod<2:
-        for x in (-13.,-3.2,6.26):
+        # Use the luminous ceiling as a broad fill with tighter pools
+        # over the audience. Reduce spill above the idle stage.
+        for x,flux in ((-13.,195.),(-3.2,212.),(6.26,108.)):
             for y in (-8.5,0.,8.5):
-                _light(b,x,y,11.45,266.,2.15,2.25)
-        _light(b,15.2,0.,BASE+7.82,206.,2.,8.)
+                _light(b,x,y,11.45,flux,1.32,1.32)
+        for x in (-10.86,-7.18,-3.30):
+            for y in (-5.62,5.62):
+                pool=_light(b,x,y,11.68,68.,.47,.44)
+                pool.data.spread=1.276
+                pool.data.color=(.749,.859,1.)
+        _light(b,15.2,0.,BASE+7.82,116.,2.,8.)
         # Broad uplight represents the indirect spill from the cornice.
         for x in (-13.,-3.5,5.5):
-            lamp=_light(b,x,0.,10.64,266.,7.82,17.)
+            lamp=_light(b,x,0.,10.64,139.,7.82,17.)
             lamp.rotation_euler.x=pi
             lamp.data.color=(.80,.89,1.)
         for side in (-1,1):
             for xx in (-14.27,-7.54,-1.19):
-                lamp=_light(b,xx,side*13.586,12.38,46.,5.74,.086)
+                lamp=_light(b,xx,side*13.586,12.38,76.,5.74,.086)
                 lamp.rotation_euler.x=pi
                 lamp.data.color=(1.,.853,.676)
             for x,z,w in STRIPS:
-                lamp=_light(b,x,side*(WIDTH-.55),z-.158,29.,w-.33,.097)
+                lamp=_light(b,x,side*(WIDTH-.55),z-.158,18.,w-.33,.097)
                 lamp.data.color=(1.,.87,.64)
-            lamp=_light(b,-17.86,side*6.,11.39,110.,.26,10.93)
+            lamp=_light(b,-17.86,side*6.,11.39,34.,.26,10.93)
             lamp.rotation_euler.x=pi
-            lamp.data.color=(1.,.804,.61)
+            lamp.data.color=(1.,.884,.714)
+            for x,power,spread,tilt in ((2.73,27.,1.54,.437),(6.8,14.,1.42,.49),(8.87,17.,1.21,.65)):
+                wall=_light(b,x,side*(WIDTH-(.92 if x<2 else .46*x-.04)),
+                            12.51,power,.57,.68)
+                wall.data.color=(1.,.887,.672)
+                wall.data.spread=spread
+                wall.rotation_euler.x=side*tilt
     stock={}
     rng=Random(92007)
+    last=-1
     for i,block,kind,x,y,z,angle in layout():
-        var=rng.choices((0,1,2),(5,2,1))[0] if kind=='chair' and lod<2 else 0
+        var=0
+        if kind=='chair' and lod<2:
+            var=rng.randrange(3) if last<0 else (last+rng.randrange(1,3))%3
+            last=var
         key=kind,var
         tag='座椅' if kind=='chair' else '扶手'
         if key not in stock:
