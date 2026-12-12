@@ -157,7 +157,7 @@ def _undergrowth(b, rng, bed, x, y, radius, clearance, leaves, greens, *, stem=N
             points.append((px, py, height(px, py)+size*lift-.0004))
         b.mesh(points, [(i, (i+1) % 6, 6) for i in range(6)], rng.choice(leaves))
 
-    def blades(t, d, vigour):
+    def blades(t, d, vigour, *, sedge=False):
         a, c = x+d*cos(t), y+d*sin(t)
         pigment = rng.choice(greens)
         for i in range(rng.randint(4, 7)):
@@ -168,7 +168,9 @@ def _undergrowth(b, rng, bed, x, y, radius, clearance, leaves, greens, *, stem=N
             reach = u(.031, .114)
             px, py = a + .016*dx, c + .016*dy
             z = height(px, py)
-            if stem is not None:
+            if sedge:
+                w *= 1.9
+            elif stem is not None:
                 w *= .75
             points = [(px+dx*reach*f-dy*w*q, py+dy*reach*f+dx*w*q, z+h)
                       for f, q, h in ((0., -1., -.009), (0., 1., -.009),
@@ -202,6 +204,22 @@ def _undergrowth(b, rng, bed, x, y, radius, clearance, leaves, greens, *, stem=N
         t = angle + u(-.036, .036)/distance
         d = max(inner, min(outer, distance + u(-.036, .036)))
         blades(t, d, u(.052, .127))
+
+    # Low, spreading sedges under the clipped trees on either side of the
+    # activity-centre stair. Run short rhizomes out from the root flutes.
+    # The shoots get smaller towards each off-centre tip, leaving gaps of
+    # mown turf between patches. Keep the leaf reach inside the lawn.
+    if -102 < x < -89 and (86 < y < 95 or 125 < y < 155):
+        for j in range(rng.randint(3, 6)):
+            heading = phase + j*2.4 + u(-.58, .58)
+            sweep = u(-.92, .92)
+            run = min(clearance-.142-inner, u(.18, .68))
+            high = u(.122, .264)
+            for _ in range(rng.randint(6, 15)):
+                s = rng.random()**1.4
+                d = inner + s*run
+                t = heading + s*sweep + rng.gauss(0., .048)/d
+                blades(t, d, high*(1.-.44*s)*u(.73, 1.15), sedge=True)
 
 
 def _index(trees):

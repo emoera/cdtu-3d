@@ -129,19 +129,24 @@ def _gravel(b, rng, x, y, radius):
         boulder(b, x, y, radius, height, tint)
 
 
-def _tuft(b, rng, x, y, z, height, count, damp=False):
+def _tuft(b, rng, x, y, z, height, count, damp=False, *, upright=False):
     """Asymmetric arching iris / sedge blades, bent midrib in the near LODs."""
     from yibin_shore import activity_bank
 
     close = damp and b.lod < 2 and activity_bank(x,y)
     groups = {}
     lean = rng.uniform(-.29,.08)*height
+    if upright:
+        lean *= .48
     for _ in range(count):
         a = rng.random()*tau
         u, v = cos(a), sin(a)
         h = height*rng.uniform(.47,1.14)
         width = h*rng.uniform(.025,.073)
         reach = rng.uniform(.13,.93)*h
+        if upright:
+            width *= .58
+            reach *= .52
         droop = reach*rng.uniform(.10,.67)
         color = rng.choices(('life_rush','life_rush2','life_tip','life_reed'),
                             weights=(6,4,2,2) if damp else (5,6,3,1))[0]
@@ -219,6 +224,38 @@ def _north_sedges(b, bank):
                     h = height*rng.uniform(.79,1.14)*(1.12-.22*r)
                     _tuft(b,rng,a,c,ROOT,h,(27,20,9)[b.lod], True)
                 t += span+rng.uniform(-.37,.26)
+
+
+def _quay_sedges(b, bank):
+    """Taller stands close to both stair returns in Y03-027.
+
+    Approximate centres, half lengths and peak heights in survey metres.
+    Follow the curved coping on both sides, with shorter shoots towards
+    open water and low grass on the dry side. Leave the stone stair clear.
+    """
+    rng = Random(27036)
+    for x,y,span,high in (
+        (-93.8,86.2,1.78,1.74), (-91.2,88.2,2.04,2.29),
+        (-89.0,90.2,1.84,2.16), (-88.6,92.6,1.42,2.34),
+        (-88.5,124.7,1.64,2.28), (-88.3,127.6,2.27,2.39),
+        (-88.2,131.1,1.98,2.05), (-88.1,134.9,2.59,2.25),
+        (-88.0,139.2,2.14,1.92), (-87.8,144.6,1.61,1.47),
+    ):
+        x,y,nx,ny,_ = bank.nearest(x,y)
+        for wet in (True, False):
+            for _ in range(round(span*(16 if wet else 21))):
+                t = rng.uniform(-1.,1.)
+                a,c,u,v,_ = bank.nearest(x-ny*t*span,y+nx*t*span)
+                vigour = (1.-.22*t*t)*rng.uniform(.76,1.08)
+                if wet:
+                    depth = rng.uniform(.52,1.67)
+                    h = high*vigour*(1.-.24*max(0.,depth-.94))
+                    _tuft(b,rng,a+u*depth,c+v*depth,ROOT,h,
+                          (26,19)[b.lod],True,upright=True)
+                else:
+                    depth = rng.uniform(.57,1.18)
+                    h = high*vigour*rng.uniform(.104,.235)
+                    _tuft(b,rng,a-u*depth,c-v*depth,-.013,h,(18,13)[b.lod],True)
 
 
 def _wateredge(b, plan):
@@ -308,6 +345,8 @@ def _wateredge(b, plan):
                         _leaf(b,rng,a,c,-1.574,1.43,True)
             dist += length
     _north_sedges(b, bank)
+    if b.lod < 2:
+        _quay_sedges(b, bank)
 
 
 def _satchel(b,x,y,z,tint):
