@@ -277,6 +277,7 @@ def _group_planting(plan, *, detailed=False, offsets=None):
 
 def surfaces(plan,col,level):
     import yibin_turning
+    yibin_turning.mend_walk(plan)
     plan["planting_gaps"] = {}
     plan["props"] = _group_planting(plan, detailed=level<2, offsets=plan["planting_gaps"])
     for k,c in [('kerb','#bbb6ac'),('mountain','#425d39'),('sandstone','#a69b80'),('slate','#787d7e'),('roadpaint','#e1ded4'),('yellowline','#ebbb57')]:
@@ -720,7 +721,10 @@ def axis(plan,col,level):
 
 
 def _shore_stones(b, bank):
+    from yibin_north_terrace import contains
     for px,py,radius,height in _shore_positions(bank):
+        if contains(px,py,radius+.1):
+            continue
         boulder(b,px,py,radius,height,'sandstone')
 
 

@@ -28,6 +28,29 @@ def _axes():
     return np.array([road[i-1], road[i], road[i+1], branch[1]])
 
 
+def mend_walk(plan):
+    """Close the 6.58 degree slit where the forecourt meets the footway."""
+    # The automatic connector and the forecourt almost double back on
+    # each other behind the lamp. Identify the three plan vertices
+    # by position, since the University Road patch renumbers the whole mesh.
+    walk = next(it for it in plan['surfaces'] if it['label'] == '石材广场及步道')
+    index = {tuple(p): i for i, p in enumerate(walk['v'])}
+    a, tip, b = (index[p] for p in ((-92.884, -17.858), (-90.465, -17.925),
+                                    (-92.514, -17.631)))
+    for ring in walk['rings']:
+        if tip not in ring:
+            continue
+        i = ring.index(tip)
+        if ring[(i-1) % (len(ring)-1)] != a or ring[i+1] != b:
+            raise ValueError('Check the footway behind the Zhonghong Hall lamp')
+        # The tip stays on the top surface. Only the two inward-facing
+        # walls disappear, including from the soil and planting samplers.
+        walk['f'].append([a, tip, b])
+        ring.pop(i)
+        ring[-1] = ring[0]
+        return
+
+
 def _rim(b, front, back, bends, height, bottom, rng):
     """Replace a straight prism by jointed stone with a rolled front arris."""
     a, c = front
@@ -191,6 +214,7 @@ def wear(plan):
 
     # Use the traffic module's right-hand lanes on 1240078037. The lighter
     # traces merging from 1240078038 and wheel gauge are approximations.
+    rng = np.random.default_rng(11521180406)
     for a, c, offset, strength in ((south, east, 1.86, 1.), (east, south, 1.86, .93),
                                    (east, west, [1.86, 1.38], .65),
                                    (west, east, [1.38, 1.86], .6)):
@@ -199,11 +223,17 @@ def wear(plan):
         centres = np.array([np.interp(s, lane.stations, uv) for uv in lane.points.T]).T
         normals = np.gradient(centres, axis=0)[:, ::-1] * [1., -1.]
         normals /= np.linalg.norm(normals, axis=1)[:, None]
+        # Drivers take slightly different lines. The two wheels follow
+        # one path but the patches of exposed aggregate vary independently.
+        knots = np.arange(0., lane.length+7., 7.)
+        drift = np.interp(s, knots, rng.uniform(-.19, .19, len(knots)))
+        patches = np.arange(0., lane.length+2.8, 2.8)
         for side in (-1, 1):
-            gauge = side*.772 + .065*np.sin(.38*s) + .04*np.cos(.79*s)
+            gauge = side*.772 + drift
             tyres = centres+normals*gauge[:, None]
-            for p, q in pairwise(tyres):
-                strip(p, q, 0, 1.7, lambda r, t, strength=strength: strength * (
+            polish = strength*np.interp(s, patches, rng.uniform(.04, 1., len(patches)))
+            for (p, q), (u, v) in zip(pairwise(tyres), pairwise(polish)):
+                strip(p, q, 0, 1.7, lambda r, t, u=u, v=v: (u+t*(v-u)) * (
                     .6*np.exp(-(r/.308)**2) + .4*np.exp(-(r/.68)**2)))
 
     # Follow the as-meshed pavement rather than carrying parallel runoff
@@ -249,11 +279,11 @@ def finish(plan, g, p, pos, original):
     runoff = g.op('MULTIPLY', density, runoff, -1090, -5650)
     rough = p.inputs['Roughness']
     source = rough.links[0].from_socket if rough.is_linked else rough.default_value
-    polish = g.remap(tread, 0., 1., 1., .77, -810, -5370)
+    polish = g.remap(tread, 0., 1., 1., .88, -810, -5370)
     g.set(rough, g.op('MULTIPLY', source, polish, -550, -5300))
     # Reduce the broad cloud mottling on this short asphalt repair.
     scan = p.inputs['Base Color'].links[0].from_socket
     recover = g.op('MULTIPLY', area, .55, -840, -5970)
     base = g.mix(original, scan, recover, -510, -5940)
-    base = g.mix(base, (.69, .71, .75, 1.), tread, -265, -5820, 'MULTIPLY', '磨光骨料')
+    base = g.mix(base, (.88, .89, .90, 1.), tread, -265, -5820, 'MULTIPLY', '磨光骨料')
     return g.mix(base, (.26, .23, .19, 1.), runoff, -45, -5680, 'MULTIPLY', '沟边沉积')

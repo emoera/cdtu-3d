@@ -72,21 +72,24 @@ def venation(tree, bsdf, dye):
     xy = g.node('SeparateXYZ', -2090, 0)
     g.set(xy.inputs[0], uv)
     distance = g.op('ABSOLUTE', xy.outputs['X'], 0., -1880, 10)
-    keel = g.remap(distance, .012, .075, 1., 0., -1170, 68, '中央主脉')
-    spread = g.remap(xy.outputs['Y'], .25, 1., 1., 1.43, -1870, -182)
+    keel = g.remap(distance, .013, .092, 1., 0., -1170, 68, '中央主脉')
+    # A few broad bundles survive foreshortening. Finer fibres modulate
+    # the surface relief and wax without competing with the midrib.
+    spread = g.remap(xy.outputs['Y'], 0., 1., .93, 1.23, -1870, -182)
+    spread.node.interpolation_type = 'SMOOTHSTEP'
     phase = g.op('MULTIPLY', distance, spread, -1650, -82)
-    phase = g.op('MULTIPLY', phase, 5.4*tau, -1435, -82)
+    phase = g.op('MULTIPLY', phase, 3.6*tau, -1435, -82)
     rib = g.op('COSINE', phase, 0., -1235, -175)
-    side = g.remap(rib, .50, .98, 0., .33, -1020, -196, '弧形侧脉')
-    grain = g.vec('MULTIPLY', uv, (42., 4., 0.), -1680, -515)
+    side = g.remap(rib, .49, .98, 0., .29, -1020, -196, '弧形侧脉')
+    grain = g.vec('MULTIPLY', uv, (32., 4., 0.), -1680, -515)
     fibre = g.noise(grain, 1., 2., -1460, -508, '纵向纤维')
-    wax = g.remap(fibre, .25, .72, .32, .59, -1140, -540)
+    wax = g.remap(fibre, .25, .72, .28, .52, -1140, -540)
     g.set(bsdf.inputs['Roughness'], wax)
     relief = g.op('ADD', side, keel, -795, -22)
-    bump = g.mix(relief, fibre, .32, -585, -151)
-    g.set(bsdf.inputs['Normal'], g.bump(bump, .45, .00072, -284, -85, '叶脉起伏'))
-    factor = g.remap(bump, .10, .89, .79, 1.52, -554, 250)
-    return g.mix(dye.outputs['Color'], factor, .87, -288, 320, 'MULTIPLY', '薄叶蜡层')
+    bump = g.mix(relief, fibre, .26, -585, -151)
+    g.set(bsdf.inputs['Normal'], g.bump(bump, .57, .00085, -284, -85, '叶脉起伏'))
+    factor = g.remap(bump, .10, .98, .85, 1.76, -554, 250)
+    return g.mix(dye.outputs['Color'], factor, .92, -288, 320, 'MULTIPLY', '薄叶蜡层')
 
 
 def rosette_leaf(b, start, heading, side, drift, height, reach, bend,
@@ -101,8 +104,8 @@ def rosette_leaf(b, start, heading, side, drift, height, reach, bend,
     def point(t):
         x=drift*t+heading*reach*(.36*t+.64*t*t)
         return start+x+UP*height*(t-bend*t**4)
-    def tangent(t, droop=0.):
-        return (drift+heading*reach*(.36+1.28*t)+UP*(height*(1-4*bend*t**3)-droop)).normalized()
+    def slope(t, droop=0.):
+        return drift+heading*reach*(.36+1.28*t)+UP*(height*(1-4*bend*t**3)-droop)
 
     radius=rng.uniform(.0041,.007)
     segments=6
@@ -110,11 +113,14 @@ def rosette_leaf(b, start, heading, side, drift, height, reach, bend,
     faces=[]
     stalk=(0.,fraction*.19,fraction*.43,fraction*.66,fraction*.85,fraction+.009/height)
     for i,t in enumerate(stalk):
-        fwd=tangent(t)
+        fwd=slope(t).normalized()
         normal=fwd.cross(side).normalized()
         axis=normal.cross(fwd)
         # A pale, wrapped basal sheath narrows rapidly into the petiole.
         scale=radius*(1.03-.20*t+1.38*(1.-t/fraction)**6)
+        if i==len(stalk)-1:
+            # Tuck the capped end of the petiole into the raised midrib.
+            scale*=.19
         centre=point(t)
         for j in range(segments):
             angle=2*pi*j/segments
@@ -151,35 +157,51 @@ def rosette_leaf(b, start, heading, side, drift, height, reach, bend,
     uv=[]
     phase2=phase+1.8
     size=len(spans)
+    # Let the shorter pickerelweed blades flex in either direction. The
+    # wider Thalia blades keep a convex arch so the margins cannot fold back.
+    # The added bend and its slope vanish at both ends of the blade.
+    arch=.16+.27*camber if lance else .09-.25*cos(phase)
+    bow=slope((1.+fraction)*.5).cross(side).normalized()*arch
+    bow=(bow+side*(.21*sin(phase)))*width
     for k in range(rows):
         s=.5-.5*cos(pi*k/rows)
         t=fraction+(1.-fraction)*s
         # Follow the sagging tip with the entire section, keeping the two
         # margins perpendicular to the midrib even on an old, drooping leaf.
-        fwd=tangent(t,3*dip*s*s/(1.-fraction))
+        direction=slope(t,3*dip*s*s/(1.-fraction))
+        fwd=direction.normalized()
         z=fwd.cross(side).normalized()
         a=z.cross(fwd)
         phi=roll*(.46+.54*s)+.21*sin(phase+s*4.)+twist*s*s
         across=a*cos(phi)+z*sin(phi)
         normal=z*cos(phi)-a*sin(phi)
         c=point(t)-UP*dip*s**3+across*(width*.09*s*sin(phase2+s*3.6))
-        # A young rolled leaf is narrower, and opens gradually near the tip.
+        c+=bow*sin(pi*s)**2
+        axis=(direction*(1.-fraction)+bow*(pi*sin(tau*s))).normalized()
+        turn=fwd.rotation_difference(axis)
+        transverse=turn@across
+        normal=turn@normal
+        # Roll the two halves on circular arcs, opening towards the apex.
+        # A more tightly rolled leaf keeps its surface area as it narrows.
+        arc=2*camber*(1.29-.72*s)+1.74*tube*(1.-.63*s)
         w=width*(.058*(1-s)+sin(pi*s)**(.87 if lance else .63)*(1.38-.81*s))
         for j,q in enumerate(spans):
             u=abs(q)
-            ripple=(.069*sin(phase+14*s+q*1.84)+.036*sin(phase2+28*s))*u*u
-            up=camber*u**1.6+.028*(1-min(1.,u*10)) + ripple - curl*s*s*u**3
-            up+=tube*u*u*.82
+            ripple=(.081*sin(phase+9*s+q*1.84)+.024*sin(phase2+15*s))*u*u
+            up=(1.-cos(arc*q))/arc+.019*(1-min(1.,u*10)) + ripple - curl*s*s*u**3
             delta=.13 if lance else .35
             neck=(1.-s)**7*u*width*delta
             # Both shoulders lie below the petiole junction, not the midrib.
-            shift=across*w*q*(1.+asym*q+.046*sin(8*s+q+phase)-.52*tube*u)
-            verts.append(c+shift+normal*(up*w)-fwd*neck)
+            shift=transverse*w*(sin(arc*q)/arc)*(1.+asym*q+.057*sin(7*s+q+phase))
+            verts.append(c+shift+normal*(up*w)-axis*neck)
             uv.append((q,s))
             light=(.95+.17*s-.08*q)*(1.+.093*sin(5*s+phase))
             bleach=weathered*max(s**11, u**8*(.43+.41*sin(16*s+phase+q)))
-            pigment.extend([*(x*light*(1.-bleach)+y*bleach
-                              for x,y in zip(tint,(.38,.23,.077))),1.])
+            # The pale tissue flanking the central bundle tapers with the
+            # blade. Interpolate this wider tint separately from its raised rib.
+            vein=(1.-u)**8*(1.-.53*s)
+            pigment.extend([*((x+v*vein)*light*(1.-bleach)+y*bleach
+                              for x,v,y in zip(tint,(.066,.080,.017),(.38,.23,.077))),1.])
             if j and k:
                 idx=k*size+j
                 faces.append((idx-size-1,idx-size,idx,idx-1))

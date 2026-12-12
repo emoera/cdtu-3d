@@ -123,7 +123,10 @@ def _leaf(b, rng, x, y, z, size=1., floating=False):
 
 def _gravel(b, rng, x, y, radius):
     tint = rng.choice(('life_wet','life_lichen','life_river'))
-    boulder(b, x, y, radius, .17+radius*rng.uniform(.48,.92), tint)
+    from yibin_north_terrace import contains
+    height = .17+radius*rng.uniform(.48,.92)
+    if not contains(x,y,radius+.1):
+        boulder(b, x, y, radius, height, tint)
 
 
 def _tuft(b, rng, x, y, z, height, count, damp=False):
@@ -183,6 +186,9 @@ def _tuft(b, rng, x, y, z, height, count, damp=False):
         verts.append((x+u*reach+lean,y+v*reach,z+h-droop))
         k = base+steps*2
         faces.append((k-2,k-1,k))
+    from yibin_north_terrace import contains
+    if contains(x,y,.75*height):
+        return
     for color, (verts, faces) in groups.items():
         b.mesh(verts, faces, color)
 
