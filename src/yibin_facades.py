@@ -748,25 +748,40 @@ def _activity_aperture(f,w,h):
     radius = min(h*.24,w*.071)
     half = radius*1.344
     stretch = 1.395
-    n = 96 if not f.lod else 56
-    outside,inside,lining,rim,profile = [],[],[],[],[]
+    n = 128 if not f.lod else 56
+    angles = [(k*2*pi/n,False) for k in range(n)]
+    if not f.lod:
+        # The bent cover plates in Y03 024 have narrow butt joints. Carry
+        # the 16 joints of yibin_lobby._curtain_wall_joints to the front.
+        for j in range(16):
+            a = 2*pi*(j*16+5)/256
+            angles.extend(((a-.0017,True),(a+.0017,False)))
+        angles.sort()
+    n = len(angles)
+    outside,glass,rim,inside,lining,profile = [],[],[],[],[],[]
     thin = f.lod<2
-    for k in range(n):
-        a = k*2*pi/n
+    # A flat cap clears the transoms (out=.0885). The mullion ends tuck
+    # halfway under its face, keeping the clear opening and stair unchanged.
+    for a,_ in angles:
         x,y = cos(a),sin(a)
         r = radius*(1+.118*cos(3*a-.553))
         r0 = half/max(abs(x),abs(y))
         p,q = cx+x*r*stretch,cz+y*r
-        profile.append((p,q))
+        u,v = cx+x*(r+.126)*stretch,cz+y*(r+.126)
+        profile.append(((p+u)*.5,(q+v)*.5))
         outside.append(f.pt(cx+x*r0*stretch,-.039,cz+y*r0))
-        inside.append(f.pt(p,-.039,q))
+        glass.append(f.pt(u,-.039,v))
+        rim.append(f.pt(u,.109,v))
+        inside.append(f.pt(p,.109,q))
         lining.append(f.pt(p,-.348 if thin else -2.51,q))
-        rim.append(f.pt(cx+x*(r+.126)*stretch,.031,cz+y*(r+.126)))
     quads = [(k,(k+1)%n,n+(k+1)%n,n+k) for k in range(n)]
     pane = 'room_lobby_pane' if thin else 'glass'
-    f.b.mesh(outside+inside,quads,pane)
-    f.b.mesh(inside+lining,quads,'room_guide' if thin else 'cdtuf_soffit')
-    f.b.mesh(rim+inside,quads,'frame')
+    f.b.mesh(outside+glass,quads,pane)
+    f.b.mesh(glass+rim,quads,'frame')
+    f.b.mesh(inside+lining,quads,'room_gasket' if thin else 'cdtuf_soffit')
+    for k,(_,joint) in enumerate(angles):
+        j = (k+1)%n
+        f.b.face([rim[k],rim[j],inside[j],inside[k]],'cdtuf_gasket' if joint else 'cdtuf_zinc')
     edge = .38*w
     top,bot = h-.12,.31*h
     rng = Random('Y03 lakeside lobby')
