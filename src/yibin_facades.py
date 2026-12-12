@@ -1,0 +1,972 @@
+"""Exterior wings for the Yibin campus. Metric local coordinates, entry on -Y.
+
+No external geometry or camera dependency. The assembler supplies each wing's
+reference envelope, estimated storey count, level of detail and placement.
+See docs/yibin/facades.md for evidence and limitations.
+"""
+from math import pi, sin, cos
+from random import Random
+
+KINDS = ('tongbo','pengbo','teaching','waterside','lab','office','dorm',
+         'apartment','canteen','gym','bridge','service','activity','rotunda')
+
+# Material names are isolated from the project-wide palette. Exterior
+# stone, plaster, glazing, metalwork and paving use the shared PBR set.
+_COLOURS = {
+    'bronze': '#82543d', 'copper': '#b97646', 'louver': '#b5654d',
+    'sunshade': '#d2d2cc', 'panel': '#e3dfd6', 'shadow': '#333940',
+    'ceiling': '#dedcd3', 'drain': '#c5c2b8', 'gasket': '#242f36',
+    'curtain': '#82908e', 'pipe': '#bfbdb5', 'soffit': '#b6b5aa',
+    'screen': '#9b563d', 'zinc': '#b1b5b5', 'roof': '#999895',
+    'denim': '#4d596d', 'cloth': '#d0c1a8',
+}
+
+
+def _palette(b):
+    for name, colour in _COLOURS.items():
+        metal = .48 if name in ('copper', 'screen', 'zinc', 'bronze') else 0.
+        b.define('cdtuf_' + name, colour, .43 if metal else .76, metal)
+
+
+def _centers(length, n):
+    for i in range(n):
+        yield length * ((i + .5) / n - .5)
+
+
+class _Wall:
+    """Right and out coordinates viewed from the street. Out=0 is the wall."""
+    def __init__(self, b, length, half_depth, angle=0.):
+        self.b, self.length, self.r, self.a = b, length, half_depth, angle
+        self.lod = b.lod
+        self.x, self.y = cos(angle), sin(angle)
+
+    def pt(self, u, out, z):
+        return (self.x*u + self.y*(out+self.r),
+                self.y*u - self.x*(out+self.r), z)
+
+    def box(self, u, out, z, w, d, h, m):
+        if min(w, d, h) > .001:
+            self.b.box(self.pt(u, out, z), (w, d, h), m, self.a)
+
+    def sheet(self, u, out, z, w, h, m, lean=0.):
+        # Positive lean pulls the bottom edge out. Glass always has backing.
+        a, b, c, d = u-w/2, u+w/2, z-h/2, z+h/2
+        self.b.face([self.pt(a, out+lean, c), self.pt(b, out+lean, c),
+                     self.pt(b, out, d), self.pt(a, out, d)], m)
+
+    def line(self, start, end, r=.025, m='steel', sides=6):
+        self.b.rod(self.pt(*start), self.pt(*end), r, m, n=sides)
+
+    def grid(self, u, out, z, w, h, cols, rows, m='silver', rim=.06):
+        """Curtain-wall structure, reserved for entrances and stair towers."""
+        for i in range(cols+1):
+            self.box(u+w*(i/cols-.5), out, z, rim, .086, h+rim, m)
+        for i in range(rows+1):
+            self.box(u, out+.01, z+h*(i/rows-.5), w, .075, rim, m)
+
+
+def _sides(b, w, d):
+    return [_Wall(b, length, depth*.5, k*pi/2)
+            for k, (length, depth) in enumerate(((w,d),(d,w),(w,d),(d,w)))]
+
+
+def _frame(f, u, z, width, height, depth, glass, rng, dark=False):
+    # Recessed light. The surrounding wall and sill close all four returns.
+    # All LODs retain the same bay openings, sill heights and backing.
+    f.sheet(u, depth, z, width, height, glass)
+    if f.lod == 2:
+        return
+    m = 'frame' if dark else 'cdtuf_ceiling'
+    n = max(2, round(width / (.91 if dark else .82)))
+    transom = z + .23 * height
+    if f.lod == 1:
+        for i in range(1, n):
+            f.sheet(u+width*(i/n-.5), depth+.022, z, .057, height, m)
+        f.sheet(u, depth+.028, transom, width, .061, m)
+        f.box(u, depth+.062, z-height/2, width+.055, .19, .055, m)
+        return
+    step = width/n
+    for i in range(n+1):
+        f.box(u+width*(i/n-.5), depth+.023, z, .058, .063, height, m)
+    for zz in (z+height*.5, transom, z-height*.5):
+        f.box(u, depth+.031, zz, width+.03, .057, .062, m)
+    f.box(u, depth+.086, z-height*.5-.026, width+.094, .232, .06, 'stone')
+    if width > 2.6 and not dark:
+        f.box(u, depth+.031, z-height*.145, width, .061, .047, m)
+    # A curtain partly drawn across one pane, or a top-hung light left ajar.
+    chance = rng.random()
+    ux = u + step*(rng.randrange(n)+.5-n/2)
+    if chance < .16:
+        low, high = transom+.03, z+height*.5-.03
+        lean = min(.24, (high-low)*.46)
+        f.sheet(ux, depth+.028, (low+high)/2, step-.055, high-low,
+                'glass_dark', lean)
+        for s in (-1, 1):
+            x = ux+s*(step-.045)*.5
+            f.line((x,depth+.03,high), (x,depth+.032+lean,low), .025, m)
+        f.box(ux, depth+.031+lean, low, step, .049, .047, m)
+    elif chance < .36:
+        f.sheet(ux, depth+.011, z-.005, step-.044, height-.04, 'cdtuf_curtain')
+        for x in _centers(step-.1, 6):
+            f.sheet(ux+x, depth+.014, z, .018, height-.05, 'steel')
+
+
+def _compressor(f, u, z, depth):
+    """Air-conditioner, offset fan, support cradle and line to the facade."""
+    f.box(u, depth, z, .83, .31, .55, 'cdtuf_ceiling')
+    if f.lod == 0:
+        f.line((u-.12,depth+.15,z), (u-.12,depth+.165,z), .226, 'frame', 16)
+        f.line((u-.12,depth+.165,z), (u-.12,depth+.184,z), .055, 'silver', 10)
+        for j in range(-4, 5):
+            f.box(u-.12, depth+.178, z+.047*j, .48, .012, .012, 'cdtuf_drain')
+        for s in (-1, 1):
+            f.box(u+s*.30, depth-.025, z-.299, .044, .43, .04, 'steel')
+        f.line((u+.39,depth,z-.12), (u+.53,depth-.21,z-.35), .035, 'cdtuf_pipe')
+    else:
+        f.sheet(u-.11, depth+.159, z, .44, .44, 'steel')
+    f.box(u, depth-.025, z-.35, .99, .43, .077, 'concrete')
+
+
+def _doors(f, u, out, floor, width, height):
+    f.box(u, out-.01, floor+height/2, width, .06, height, 'glass_dark')
+    n = max(2, round(width/2.2)*2)
+    f.grid(u, out+.052, floor+height/2, width, height, n, 1, 'frame')
+    f.box(u, out+.066, floor+min(height*.86,2.25), width, .065, .067, 'silver')
+    if f.lod < 2:
+        for i in range(1, n, 2):
+            x = u + width*(i/n-.5)
+            for s in (-1,1):
+                f.box(x+s*.105, out+.124, floor+1.08, .028, .05, .48, 'silver')
+        f.box(u, out+.099, floor+1.42, width, .019, .08, 'cdtuf_ceiling')
+
+
+def _porch(f, u, span, height):
+    canopy = min(3.25, height*.89)
+    width = min(span+.91, f.length-.3)
+    _doors(f, u, -.062, .21, span-.1, canopy-.2)
+    f.box(u, .86, canopy, width, 2.09, .196, 'stone')
+    f.box(u, .86, canopy+.102, width+.071, 2.16, .068, 'frame')
+    f.box(u, .76, .103, width, 1.81, .206, 'stone')
+    f.box(u, 1.83, .054, width, .34, .108, 'concrete')
+    if f.lod < 2:
+        for s in (-1,1):
+            f.box(u+s*(width/2-.26), 1.41, canopy*.5, .15, .15, canopy, 'steel')
+            f.box(u+s*(width/2-.27), .098, 1.66, .31, .055, .7, 'cdtuf_gasket')
+            f.box(u+s*.27*span, .8, canopy-.112, .54, .12, .041, 'light')
+
+
+def _ring(b, w, d, hole, bottom, top, material, passage=0.):
+    """An open court has load-bearing perimeter wings on all four sides."""
+    if not hole:
+        b.box((0,0,(bottom+top)/2),(w,d,top-bottom),material)
+        return
+    ix, iy = hole
+    z, h = (bottom+top)*.5, top-bottom
+    for sign in (-1,1):
+        b.box((sign*(ix+w)/4,0,z),((w-ix)/2,d,h),material)
+        y = sign*(iy+d)/4
+        if sign<0 and passage>0:
+            for s in (-1,1):
+                b.box((s*(ix+passage)/4,y,z), ((ix-passage)/2,(d-iy)/2,h),material)
+        else:
+            b.box((0,y,z),(ix,(d-iy)/2,h),material)
+
+
+def _gallery(b, hole, level, floors, gallery, gap):
+    """Inner walkways project from the backing. Their railings face inward."""
+    ix, iy = hole
+    b.box((0,0,.026),(ix+2*gallery,iy+2*gallery,.052),'paving')
+    for i in range(1,floors+1):
+        _ring(b, ix+2*gallery, iy+2*gallery, hole, i*level-.21, i*level,
+              'cdtuf_ceiling')
+    for k,f in enumerate(_sides(b,ix,iy)):
+        # Turn each court face inward about the origin.
+        f.r = -f.r
+        span = f.length
+        segments = max(2, round(span/4.3))
+        if gap and k==2 and not segments%2:
+            segments += 1
+        for j in range(segments+1):
+            u = (j/segments-.5)*span
+            if k%2 and j in (0,segments):
+                continue
+            f.box(u,-.17,level*floors/2,.38,.41,level*floors,'plaster')
+        for i in range(floors):
+            z = i*level
+            if i:
+                f.box(0,-.021,z+1.06,span,.076,.064,'frame')
+                f.box(0,-.024,z+.16,span,.098,.16,'concrete')
+                if f.lod<2:
+                    for u in _centers(span,round(span/(.155 if f.lod==0 else .65))):
+                        f.box(u,-.024,z+.64,.026,.029,.85,'silver')
+            for j,u in enumerate(_centers(span,segments)):
+                if gap and k==2 and not i and abs(u)<gap*.54:
+                    continue
+                width = span/segments-.47
+                if j%3==0:
+                    f.box(u,-gallery+.056,z+1.22,1.33,.122,2.42,'frame')
+                    f.sheet(u,-gallery+.122,z+1.68,.85,.90,'glass_dark')
+                else:
+                    f.sheet(u,-gallery+.019,z+level*.52,width*.8,level*.45,'glass')
+                    if f.lod<2:
+                        f.box(u,-gallery+.06,z+level*.52,.06,.08,level*.46,'frame')
+                if f.lod==0:
+                    f.box(u,-gallery*.5,z+level-.226,.54,.18,.048,'light')
+        f.box(0,-.101,level*floors+.38,span,.205,.76,'white')
+        f.box(0,-.101,level*floors+.77,span+.05,.263,.044,'frame')
+
+
+def _roof(b,w,d,h,hole,seed,kind):
+    """Parapets with a drip cap, access hatch, roof plant and pipe supports."""
+    gym = kind=='gym'
+    parapet = 1.24 if kind=='dorm' else .78
+    _ring(b,w,d,hole,h-.04,h+.04,'cdtuf_roof' if not gym else 'cdtuf_ceiling')
+    for i,f in enumerate(_sides(b,w,d)):
+        length = f.length-(.39 if i%2 else 0)
+        f.box(0,-.104,h+parapet*.5,length,.218,parapet,'cdtuf_panel')
+        f.box(0,-.104,h+parapet,length+.037,.285,.063,'frame')
+        if not b.lod:
+            for x in _centers(length, max(1,round(length/4.2))):
+                f.sheet(x,.009,h+parapet*.5,.014,parapet,'stone')
+    if gym:
+        divisions = max(2, round(w/(1.55 if not b.lod else 3.5)))
+        for x in _centers(w, divisions):
+            b.box((x,0,h+.088),(.055,d-.53,.1),'silver')
+        return
+    margin = min((w-hole[0])/2,(d-hole[1])/2) if hole else min(w,d)*.47
+    if margin<3.25 or min(w,d)<10:
+        return
+    rng = Random(seed)
+    width, depth = min(6.3,w*.3), min(4.2,margin-.84)
+    x,y = -.25*w,d*.5-(margin*.49 if hole else d*.26)
+    hh = 1.86
+    b.box((x,y,h+hh*.5),(width,depth,hh),'plaster')
+    b.box((x,y,h+hh),(width+.22,depth+.22,.15),'stone')
+    b.box((x,y-depth*.5-.029,h+hh*.46),(1.3,.08,min(2.26,hh*.88)),'frame')
+    facade = _Wall(b,w,d*.5,pi)
+    n = min(9 if kind=='canteen' else 6,max(1,int(.14*w)))
+    if b.lod==2:
+        n = min(3,n)
+    x0 = -.20*w
+    for i,t in enumerate(_centers(n*1.33,n)):
+        u, out = x0+t, -margin*.53
+        if abs(u) > w*.5-1:
+            continue
+        dh = rng.uniform(.77,1.25)
+        facade.box(u,out,h+.19,1.08,1.22,.32,'concrete')
+        facade.box(u,out,h+.33+dh*.5,.99,1.08,dh,'cdtuf_ceiling')
+        facade.sheet(u,out+.55,h+.29+dh*.5,.76,dh*.82,'silver')
+        if b.lod<2:
+            b.cylinder(facade.pt(u,out,h+.34+dh),.392,.039,'frame',n=10)
+            if not b.lod:
+                for s in range(5):
+                    facade.box(u,out+.56,h+.35+dh*(.15+s*.15),.78,.036,.033,'frame')
+    if b.lod<2:
+        facade.box(x0,-margin*.5-1,h+.279,n*1.34,.41,.285,'cdtuf_zinc')
+        for t in _centers(n*1.33,n):
+            facade.box(x0+t,-margin*.5-.61,h+.279,.25,1.05,.21,'silver')
+        facade.line((.31*w,-.45,h),(.31*w,-.45,h+2.68),.032,'silver')
+
+
+def _portal(f, u, w, h, recess):
+    """Glazed lobby between free-standing cylindrical or square columns."""
+    f.box(u,-recess-.006,h*.5,w,.108,h,'glass_dark')
+    f.grid(u,-recess+.072,h*.5,w,h,max(2,round(w/1.52)),2,'frame')
+    _doors(f,u,-recess+.124,.12,min(6.4,w*.7),min(3.25,h-.22))
+    f.box(u,-recess*.5,.077,w,recess+.28,.154,'stone')
+    if f.lod<2:
+        for s in (-1,1):
+            f.box(u+s*.46*w,-recess+.116,1.57,.58,.15,1.02,'cdtuf_gasket')
+            for a in range(4):
+                f.box(u+s*.46*w,-recess+.202,1.85-.138*a,.44,.033,.023,'silver')
+
+
+def _arcade(f, side, level, depth, axis, gap, entrance, rng):
+    """Set-back glazing and colonnade. Keep a passage to the internal court."""
+    length = f.length-depth*2
+    if length < 1:
+        return
+    count = max(2, round(length/5.8))
+    if not side and gap and count%2==0:
+        count += 1
+    if not side and axis:
+        count = max(5,count)
+    span = length/count
+    for i in range(count+1):
+        u = (i/count-.5)*length
+        if not side and gap and abs(u)<gap/2+.18:
+            continue
+        if side%2 and i in (0,count):
+            continue
+        if axis:
+            f.b.cylinder(f.pt(u,-.92,level*.5),.43,level,'plaster',n=12)
+            if f.lod<2:
+                f.b.cylinder(f.pt(u,-.92,.29),.46,.58,'stone',n=12)
+        else:
+            f.box(u,-.6,level*.5,.56,.72,level,'plaster')
+    for i,u in enumerate(_centers(length,count)):
+        if side==0 and gap and abs(u)<gap*.52:
+            continue
+        if side==0 and entrance and i==(count//2 + (1 if gap else 0)):
+            _portal(f,u,span-.05,level-.04,depth-.075)
+            continue
+        m = 'glass_dark' if rng.random()<.6 else 'glass'
+        f.sheet(u,-depth+.016,level*.5,span-.045,level-.19,m)
+        if f.lod<2:
+            f.grid(u,-depth+.041,level*.5,span-.045,level-.19,4,2,'frame',.052)
+            f.box(u,-depth*.62,level-.04,.55,.17,.055,'light')
+    f.box(0,-depth*.5,level+.032,f.length,depth,.10,'cdtuf_ceiling')
+
+
+def _glazed_front(f, kind, h, pitch, count):
+    """Two different street elevations framing the entrance axis."""
+    left = kind=='tongbo'
+    # Relative extremes and bay count taken from the frontal oblique.
+    length = f.length
+    margin = length*(.17 if left else .216)
+    jamb = length*(.011 if left else .079)
+    side = 1 if left else -1
+    span = length-margin-jamb
+    u = -side*(margin-jamb)*.5
+    z = pitch
+    f.box(side*(length-margin)*.5,-.167,(h+z)*.5,margin,.42,h-z,'cdtuf_panel')
+    f.box(-side*(length-jamb)*.5,-.17,(h+z)*.5,jamb,.425,h-z,'cdtuf_panel')
+    header = .16 if left else pitch*.49
+    top = h-header
+    f.box(u,-.163,top+header*.5,span,.44,header,'cdtuf_panel')
+    f.sheet(u,-.30,(z+top)*.5,span,top-z,'glass_dark')
+    panels = 9 if left else 14
+    bay = span/panels
+    stride = (top-z)/(count-1)
+    for i in range(1,count):
+        base = z+(i-1)*stride
+        f.box(u,-.202,base+.22,span,.265,.44,'cdtuf_gasket')
+        if left:
+            f.box(u,.089,base+.032,span,.57,.15,'cdtuf_sunshade')
+        for j,x in enumerate(_centers(span,panels)):
+            pos = u+x
+            if f.lod<2:
+                f.box(pos-bay*.5,-.225,base+stride*.5,.061,.155,stride,'frame')
+                if left:
+                    f.box(pos,-.236,base+stride*.5,.055,.14,stride,'frame')
+                if not f.lod and (j+3*i)%7==0:
+                    f.sheet(pos-bay*.25,-.268,base+stride*.75,bay*.36,stride*.38,'glass',.22)
+                if not f.lod and (j+i)%4==0:
+                    f.sheet(pos+bay*.14,-.283,base+stride*.41,bay*.33,stride*.65,'glass')
+            # Zaoqing has a high-contrast alternating stack of short piers.
+            # The opposite elevation has more, narrower, aligned blades.
+            if left and i==1:
+                continue
+            delta = (.43 if i%2 else 0.) * bay if left else (.28 if i==3 else 0.)*bay
+            xfin = pos+delta
+            width = min(.71,.21*bay) if left else min(.47,.23*bay)
+            xfin = min(xfin,u+span/2-width*.52)
+            f.box(xfin,.048,base+stride*.51,width,.72,stride*.93,'cdtuf_sunshade')
+        if f.lod<2:
+            f.box(u,-.213,base+stride*.76,span,.127,.061,'frame')
+    if not f.lod:
+        for xmid,block in ((side*(length-margin)/2,margin),(-side*(length-jamb)/2,jamb)):
+            for x in _centers(block,max(1,round(block/1.72))):
+                f.sheet(xmid+x,.052,(z+h)*.5,.012,h-z,'concrete')
+            for y in _centers(h-z,max(2,round((h-z)/1.10))):
+                f.sheet(xmid,.056,(z+h)*.5+y,block,.012,'concrete')
+    if not left:
+        f.box(u,-.05,z+.04,span,.66,.38,'white')
+        for x in _centers(span,7):
+            f.box(u+x,-.27,z*.5,.62,.88,z,'cdtuf_panel')
+    else:
+        # Low entrance frame in front of the staggered glazed curtain wall.
+        soffit = pitch*.82
+        f.box(u,.12,soffit,span*.96,1.63,.62,'cdtuf_panel')
+        for s in (-1,1):
+            f.box(u+s*span*.47,.12,soffit/2,.81,1.63,soffit,'plaster')
+        # Avoid closing the open centre passage.
+        for x in _centers(span*.22,9):
+            f.box(u-.364*span+x,.89,soffit*.5,.237,.49,soffit,'white')
+def _academic(f, side, kind, z0, step, n, rng):
+    """Tall punctured elevations on the central lawn with a deep white reveal."""
+    length, h = f.length, step*n
+    central = (kind,side) in (('tongbo',1),('pengbo',3))
+    copper = kind=='pengbo' and side==3
+    glass_end = min(length*.16,8.4) if central and not copper else 0
+    if glass_end:
+        x = -(length-glass_end)*.5
+        f.sheet(x,-.289,z0+h*.5,glass_end,h,'glass')
+        f.grid(x,-.272,z0+h*.5,glass_end,h,7,n*3,'frame',.071)
+        if not f.lod:
+            for j in range(n):
+                for i in (1,3,5):
+                    f.sheet(x+glass_end*(i-3)/7,-.248,z0+step*(j+.47),
+                            glass_end/7-.08,step*.31,'glass_dark',.244)
+    avail = length-glass_end
+    center = glass_end*.5
+    # A run of narrow punched openings, offset copper screen at Pengbing.
+    bays = max(2,round((avail-1.8)/(1.72 if central else 2.03)))
+    strip = min(.86,avail*.12)
+    span = (avail-2*strip)/bays
+    for s in (-1,1):
+        f.box(center+s*(avail-strip)/2,-.167,z0+h*.5,strip,.348,h,'cdtuf_panel')
+    for i in range(n):
+        base = z0+i*step
+        height = step*.728
+        z = base+step*.485
+        f.box(center,-.171,base+step*.061,avail,.366,step*.122,'cdtuf_panel')
+        f.box(center,-.174,base+step*.924,avail,.369,step*.152,'cdtuf_panel')
+        if not f.lod:
+            f.sheet(center,.016,base+step*.93,avail,.013,'stone')
+        for j,p in enumerate(_centers(avail-2*strip,bays)):
+            x = p+center
+            opening = span*(.48 if j%3==0 else .59)
+            stone = 'cdtuf_panel'
+            if copper and round(bays*.68)<=j<round(bays*.91):
+                stone = 'cdtuf_louver'
+                opening = span*.64
+                if i==0:
+                    f.box(x,.038,z0+h*.5,span,.244,h,'cdtuf_screen' if j%2 else 'cdtuf_louver')
+                for s in (-1,1):
+                    f.box(x+s*span*.46,.19,z,.13,.16,height,'cdtuf_copper')
+                if f.lod<2:
+                    for t in _centers(height,6):
+                        f.box(x,.153,z+t,span*.82,.046,.053,'cdtuf_bronze')
+                continue
+            for sign in (-1,1):
+                f.box(x+sign*(opening+span)*.25,-.17,z,(span-opening)*.5,.351,height,stone)
+            glass = rng.choices(['glass','glass_dark','glass_light'],[5,4,1])[0]
+            f.sheet(x,-.294,z,opening,height,glass)
+            if f.lod<2:
+                f.box(x,-.247,z+height*.232,opening,.114,.071,'frame')
+                f.box(x,-.211,z-height*.27,opening,.21,height*.08,'frame')
+                if f.lod==0:
+                    for s in (-1,1):
+                        f.box(x+s*opening*.475,-.254,z,.055,.116,height,'frame')
+                    if rng.random()<.09:
+                        f.sheet(x,-.222,z+height*.365,opening-.049,height*.239,'glass_dark',.227)
+
+
+def _screen_wall(f, side, z0, step, n, rng):
+    """Alternating closed ends and bronze sun screens on Zhonghong's wings."""
+    length = f.length
+    for i in range(n):
+        z = z0+i*step
+        closed = min(length*.217,8.62)
+        direction = -1 if (i+side)%2==0 else 1
+        center = -direction*closed/2
+        avail = length-closed
+        f.box(direction*avail*.5,-.139,z+step*.5,closed,.388,step,'cdtuf_panel')
+        f.box(center,-.137,z+.097*step,avail,.408,.196*step,'cdtuf_panel')
+        f.box(center,-.136,z+.96*step,avail,.405,.08*step,'cdtuf_panel')
+        hh = .727*step
+        zz = z+step*.558
+        f.box(center,-.274,zz,avail,.102,hh,'glass_dark')
+        for s in (-1,1):
+            f.box(center,.021,zz+s*hh*.5,avail,.61,.16,'cdtuf_gasket')
+            f.box(center,.268,zz+s*(hh*.5-.127),avail,.145,.10,'cdtuf_copper')
+        div = max(3,round(avail/1.32))
+        for j,u in enumerate(_centers(avail,div)):
+            x = center+u
+            w = avail/div
+            if j%4==0 or (j%7==0 and rng.random()<.6):
+                f.box(x,.031,zz,w-.047,.526,hh-.22,'cdtuf_bronze')
+                if f.lod<2:
+                    for c in _centers(w-.05, 8 if not f.lod else 4):
+                        f.box(x+c,.312,zz,.045,.052,hh-.26,'cdtuf_copper')
+            else:
+                f.sheet(x,-.206,zz,w-.052,hh-.21,'glass' if j%3==1 else 'glass_dark')
+                if f.lod<2:
+                    f.box(x,-.162,zz+hh*.258,w,.077,.058,'frame')
+            f.box(x-w*.5,.016,zz,.091,.584,hh-.18,'cdtuf_copper')
+
+
+def _ribbon(f, side, kind, z0, pitch, n, rng):
+    """Strip windows with stepped metal soffits or red-trimmed ribbon frames."""
+    length = f.length
+    lab = kind=='lab'
+    for i in range(n):
+        base = z0+i*pitch
+        edge = min(length*.16,1.18)
+        avail = length-2*edge
+        height = pitch*.742
+        z = base+pitch*.53
+        for s in (-1,1):
+            f.box(s*(length-edge)*.5,-.17,base+pitch*.5,edge,.36,pitch,'cdtuf_panel')
+        f.box(0,-.173,base+(pitch*.53-height*.5)/2,avail,.376,
+              pitch*.53-height*.5,'cdtuf_panel')
+        f.box(0,-.17,(z+height*.5+base+pitch)/2,avail,.36,
+              pitch*.47-height*.5,'cdtuf_panel')
+        f.box(0,-.121,base+pitch*.116,avail,.53,.103,'frame')
+        count = max(2,round(avail/1.79))
+        span = avail/count
+        for j,u in enumerate(_centers(avail,count)):
+            heavy = j%5==2 and lab
+            width = span*(.57 if heavy else .886)
+            f.box(u+.5*(width-span),-.143,z,span-width,.392,height,'cdtuf_panel')
+            x = u+(span-width)*.5
+            glass = rng.choices(['glass','glass_dark','glass_light'],[6,4,1])[0]
+            f.sheet(x,-.285,z,width,height,glass)
+            if f.lod < 2:
+                f.box(x,-.239,z+height*.256,width,.115,.069,'frame')
+                if width>1.31:
+                    f.box(x,-.225,z,.053,.11,height,'frame')
+                if lab and i<n-1:
+                    f.box(x,-.173,z-height*.382,width,.132,height*.236,'steel')
+                    if not f.lod:
+                        for t in range(4):
+                            f.box(x,-.088,z-height*(.308+t*.05),width,.064,.029,'frame')
+                if not lab and not i%2 and j%7==4 and not f.lod:
+                    _compressor(f,x,base+.39,.185)
+
+def _residence(f, side, pitch, n, seed, entrance):
+    """Inset reddish ventilation screens and casements within a white grid."""
+    length = f.length
+    end = side%2 and length<27
+    count = max(1,round(length/(5.21 if end else 3.7)))
+    span = length/count
+    for i in range(n):
+        z = i*pitch
+        f.box(0,-.196,z+.083*pitch,length,.441,.166*pitch,'cdtuf_panel')
+        f.box(0,-.194,z+.95*pitch,length,.435,.101*pitch,'cdtuf_panel')
+        if not f.lod:
+            f.sheet(0,.029,z+.148*pitch,length,.012,'stone')
+        for j,u in enumerate(_centers(length,count)):
+            # White frame, fairly deep reveals around a two-light bedroom bay.
+            rng = Random(f'{seed}-{side}-{i}-{j}')
+            if i==0 and entrance and side==0 and j==count//2:
+                _porch(f,u,span-.29,pitch)
+                continue
+            if end and j in (0,count-1):
+                f.box(u,-.17,z+pitch*.535,span,.354,pitch*.75,'cdtuf_panel')
+                continue
+            width = span*(.61 if end else .875)
+            x = u
+            h = .737*pitch
+            mid = z+.533*pitch
+            for s in (-1,1):
+                f.box(u+s*(span+width)/4,-.188,mid,(span-width)*.5,.413,h,'cdtuf_panel')
+            if end:
+                _frame(f,x,mid,width,h,-.341,'glass_dark',rng,True)
+                continue
+            trim = 'cdtuf_louver'
+            f.box(x,-.36,mid,width,.119,h,trim)
+            large = width*.619
+            x1 = x+.156*width
+            x2 = x-.327*width
+            glass = rng.choices(['glass','glass_dark','glass_light'],[5,6,1])[0]
+            _frame(f,x1,mid+.145*h,large,.681*h,-.276,glass,rng,True)
+            small_h, small_w = min(.907,h*.41),min(.718,.193*width)
+            f.box(x2,-.285,mid+.199*h,small_w+.071,.087,small_h+.06,'frame')
+            lean = rng.choice((.225,.19,0,0))
+            f.sheet(x2,-.232,mid+.199*h,small_w,small_h,'glass',lean)
+            if lean and not f.lod:
+                f.box(x2,-.232+lean,mid+.199*h-small_h*.5,small_w,.038,.042,'frame')
+                for s in (-1,1):
+                    p = x2+s*small_w*.5
+                    f.line((p,-.226,mid+.199*h+small_h*.5),
+                           (p,-.226+lean,mid+.199*h-small_h*.5),.022,'frame')
+            f.box(x,-.11,mid-.355*h,width,.141,.279*h,'cdtuf_bronze')
+            if f.lod<2:
+                for zz in _centers(h*.263, 7 if not f.lod else 3):
+                    f.box(x,-.031,mid-.351*h+zz,width,.122,.055,'cdtuf_louver')
+                for s in (-1,1):
+                    f.box(x+s*width*.166,-.024,mid-.355*h,.069,.141,.275*h,trim)
+            if j%7==2 and i in (2,3):
+                # Double-storey vertical screens at selected stacked bays.
+                f.box(x2,.073,mid,width*.28,.161,pitch,'cdtuf_bronze')
+                if f.lod<2:
+                    for dx in _centers(width*.28,7):
+                        f.box(x2+dx,.191,mid,.052,.154,pitch,'cdtuf_copper')
+            if not f.lod and rng.random()<.11:
+                f.sheet(x1,-.255,mid-.051*h,large*.45,h*.31,
+                        rng.choice(('cdtuf_denim','cdtuf_cloth')))
+    if f.lod<2 and count>5:
+        for j in range(2,count,6):
+            f.line(((j-count*.5)*span,.096,.17), ((j-count*.5)*span,.096,n*pitch+.42),
+                   .054,'cdtuf_drain',8)
+def _sports(f, side, h):
+    length = f.length
+    f.box(0,-.13,h*.5,length,.51,h,'cdtuf_panel')
+    opening = length*(.71 if side%2 else .82)
+    f.box(0,.128,h*.474,opening,.129,h*.836,'glass_dark')
+    f.grid(0,.238,h*.474,opening,h*.836,max(4,round(opening/1.89)),
+           max(2,round(h/2.6)),'frame')
+    if not side:
+        _doors(f,0,.281,0,min(opening*.64,14),min(3.45,h*.55))
+        f.box(0,.841,h*.249,opening*.48,2.18,.21,'cdtuf_panel')
+    for i,x in enumerate(_centers(opening,max(3,round(opening/1.52)))):
+        if not side and abs(x)<opening*.293:
+            continue
+        f.b.box(f.pt(x,.447,h*.51),(.21,.89,h*.893),'cdtuf_sunshade',
+                f.a-.46 if side!=2 else f.a+.46)
+
+
+def _bridge(b,w,d,h,n):
+    """Recessed ground floor, glass sides and a supported overhead link."""
+    start = h/max(2,n) if n>1 else h*.55
+    for x in _centers(w,max(1,round(w/8))):
+        for s in (-1,1):
+            b.box((x,d*s*.35,h*.493),(.65,.6,h*.986),'plaster')
+    b.box((0,0,(h+start)*.5),(w,d-.16,h-start),'glass_dark')
+    for i in range(max(1,n-1)):
+        z = start+i*(h-start)/max(1,n-1)
+        b.box((0,0,z),(w,d,.33),'cdtuf_panel')
+    for f in _sides(b,w,d)[::2]:
+        f.grid(0,-.044,(h+start)*.5,w,h-start,max(2,round(w/1.52)),max(n-1,1),'frame')
+        for x in _centers(w,max(1,round(w/4))):
+            f.box(x,.08,(h+start)*.5,.26,.28,h-start,'cdtuf_panel')
+    b.box((0,0,h),(w,d,.33),'stone')
+
+
+def _activity_aperture(f,w,h):
+    """Ruled mesh around a rounded triangular opening with a deep reveal."""
+    cx,cz = -.055*w,.65*h
+    radius = min(h*.245,w*.074)
+    half = radius*1.34
+    # Intersect each radial edge with the square. Corner rays are included
+    # explicitly so that the masonry meets the neighbouring curtain panels.
+    n = 32 if f.lod else 64
+    outside, inside, lining, rim = [],[],[],[]
+    for k in range(n):
+        a = k*2*pi/n
+        x,y = cos(a),sin(a)
+        r = radius*(1+.108*cos(3*a-.51))
+        r0 = half/max(abs(x),abs(y))
+        outside.append(f.pt(cx+x*r0,-.039,cz+y*r0))
+        inside.append(f.pt(cx+x*r,-.039,cz+y*r))
+        lining.append(f.pt(cx+x*r,-2.51,cz+y*r))
+        rim.append(f.pt(cx+x*(r+.145),.021,cz+y*(r+.145)))
+    quads = [(k,(k+1)%n,n+(k+1)%n,n+k) for k in range(n)]
+    f.b.mesh(outside+inside,quads,'glass')
+    f.b.mesh(inside+lining,quads,'cdtuf_soffit')
+    f.b.mesh(rim+inside,quads,'frame')
+    edge = .38*w
+    top,bot = h-.12,.31*h
+    for s in (-1,1):
+        start,end = (cx+half,edge) if s==1 else (-edge,cx-half)
+        mid = (start+end)*.5
+        f.sheet(mid,-.04,(top+bot)*.5,end-start,top-bot,'glass')
+        cols = max(3,round((end-start)/1.51))
+        f.grid(mid,.002,(top+bot)*.5,end-start,top-bot,cols,5,'frame',.046)
+        if f.lod<2:
+            for i,x in enumerate(_centers(end-start,cols)):
+                if i%3==1:
+                    for row in (.46,.76):
+                        f.sheet(mid+x,.054,row*h,(end-start)/cols-.07,
+                                h*.088,'glass_light',.29)
+    for zmin,zmax in ((bot,cz-half),(cz+half,top)):
+        if zmax>zmin:
+            f.sheet(cx,-.04,(zmin+zmax)*.5,2*half,zmax-zmin,'glass')
+    # A recessed stair landing continues out across the curtain wall.
+    low, high, run = cz-.63*radius, cz+.09*radius, 1.05*radius
+    left = cx-.56*radius
+    f.box(left,-.41,low-.17,1.83,4.3,.34,'cdtuf_panel')
+    f.box(left+run+3.48,.91,high-.257,7.1,1.92,.53,'cdtuf_panel')
+    f.box(left+run+6.61,.11,high-.25,1.0,3.46,.5,'cdtuf_panel')
+    steps = max(9,round((high-low)/.17))
+    for k in range(steps):
+        f.box(left+.75+run*(k+.5)/steps,.91,low+(high-low)*(k+1)/steps-.28,
+              run/steps+.004,1.93,.58,'cdtuf_ceiling')
+    # The outer stringer is solid. Fine posts continue above it.
+    for s in (0.,1.055):
+        f.line((left+.72,1.89,low+s), (left+.75+run,1.89,high+s),.056,'silver')
+        f.line((left+.75+run,1.89,high+s), (left+run+7,1.89,high+s),.056,'silver')
+    for j in range(12):
+        x = left+.75+(run+6.2)*j/11
+        z = min(high,low+(high-low)*(x-left-.75)/run)
+        f.box(x,1.89,z+.524,.049,.048,1.066,'silver')
+
+
+def _activity(b,w,d,h):
+    # Lake elevation, dark elevated auditorium box and red spiral stair drum.
+    f = _Wall(b,w,d/2)
+    b.box((0,1.28,h*.5),(w,d-2.56,h),'cdtuf_panel')
+    f.box(0,-2.45,h*.629,w*.76,.29,h*.667,'cdtuf_shadow')
+    f.box(0,-.63,h*.153,w*.966,3.94,h*.306,'glass_dark')
+    for x in _centers(w*.96,round(w/.71)):
+        if abs(x+w*.26)>3.36:
+            f.box(x,1.411,h*.152,.14,.26,h*.305,'white')
+    for s in (-1,1):
+        f.box(s*w*.439,-1.27,h*.654,w*.122,2.61,h*.692,'cdtuf_panel')
+    f.box(0,-1.22,h*.312,w,2.9,.28,'plaster')
+    f.box(0,-1.28,h-.058,w,2.63,.139,'white')
+    _activity_aperture(f,w,h)
+    for i in range(12):
+        if i in (3,7,11) and b.lod==0:
+            for s in (-1,1):
+                f.box(-w*.26+s*.102*w,5.1-.306*i,.132*(i+1),3.13,.304,.081,'wood')
+        f.box(-w*.26,5.1-.306*i,.066*(i+1),w*.36,.32,.132*(i+1),'stone')
+    _doors(f,-w*.26,1.536,1.59,6.45,2.88)
+    for s in (-1,1):
+        for t in range(6):
+            f.box(w*(-.26+.18*s),5.19-t*.73,1.09+t*.298-.512,
+                  .047,.047,1.03,'silver')
+    f.line((-w*.44,5.19,1.09),(-w*.44,1.54,2.58),.056,'steel')
+    f.line((-w*.08,5.19,1.09),(-w*.08,1.54,2.58),.056,'steel')
+    b.cylinder((-w*.485,-d*.385,h*.62),2.22,h*.62,'cdtuf_louver',n=32)
+    for i in range(14):
+        b.cylinder((-w*.485,-d*.385,h*(.34+i*.042)),2.27,.068,'cdtuf_bronze',n=32)
+    for k,g in enumerate(_sides(b,w,d)[1:]):
+        g.box(0,.059,h*.423,g.length*.71,.18,h*.61,'glass_dark')
+        g.grid(0,.174,h*.423,g.length*.71,h*.61,max(3,round(g.length*.51)),4,'steel')
+        for u in _centers(g.length*.71,max(2,round(g.length*.46))):
+            g.box(u,.26,h*.423,.13,.51,h*.61,'cdtuf_sunshade')
+    b.box((0,0,h+.035),(w,d,.074),'cdtuf_roof')
+    b.box((0,1,h+1.74),(w*.716,d*.612,3.45),'cdtuf_gasket')
+    b.box((0,1,h+3.48),(w*.717,d*.613,.105),'frame')
+    if b.lod<2:
+        for x in _centers(w*.716,round(w*.8)):
+            b.box((x,1-d*.306,h+1.74),(.062,.11,3.46),'frame')
+
+
+def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
+    """Construct one exterior in a shared Kit, without flushing or placing it.
+
+    Width and depth give the local cladding envelope. Height is measured to
+    the roof deck. Pass True for an estimated court or (x, y) for its clear
+    dimensions. Main teaching blocks default to an open court.
+    """
+    if min(w,d,h)<=0 or floors<1:
+        raise ValueError('A campus wing needs positive extents and storeys')
+    _palette(b)
+    floors = int(floors)
+    if kind=='rotunda':
+        return _rotunda(b,w,d,h)
+    if kind=='gym' and floors==1:
+        return _workshop(b,w,d,h)
+    if kind=='apartment':
+        return _tower(b,w,d,h,floors,seed,entrance)
+    if kind=='activity':
+        return _activity(b,w,d,h)
+    if kind=='bridge':
+        return _bridge(b,w,d,h,floors)
+    sides = _sides(b,w,d)
+    if kind=='gym':
+        b.box((0,0,h/2),(w-.48,d-.48,h),'cdtuf_soffit')
+        for i,f in enumerate(sides):
+            _sports(f,i,h)
+        return _roof(b,w,d,h,None,seed,kind)
+    main = kind in ('tongbo','pengbo') and floors>1
+    courtyard = main if courtyard is None else courtyard
+    hole = None
+    if courtyard and min(w,d)>14:
+        ix,iy = (min(20,w*.403),min(27,d*.424)) if courtyard is True else courtyard
+        hole = (min(max(ix,4.),w-10),min(max(iy,4.),d-10))
+    gallery = min(1.96,(w-hole[0])*.142,(d-hole[1])*.142) if hole else 0.
+    inner = tuple(v+2*gallery for v in hole) if hole else None
+    gap = min(hole[0]*.26,4.1) if main and hole and entrance else 0.
+    pitch = h/floors
+    arcaded = floors>1 and kind not in ('dorm','apartment','service') and min(w,d)>6
+    inset = .394 if kind=='dorm' else .353
+    ground = min(3.18 if main else 1.58,w*.162,d*.162)
+    z0 = pitch if arcaded else 0.
+    if arcaded:
+        _ring(b,w-2*ground,d-2*ground,inner,0,pitch,'cdtuf_shadow',gap)
+        _ring(b,w,d,inner,pitch-.072,pitch+.031,'cdtuf_ceiling')
+    _ring(b,w-2*inset,d-2*inset,inner,z0,h,'cdtuf_soffit')
+    if hole:
+        _gallery(b,hole,pitch,floors,gallery,gap)
+    for i,f in enumerate(sides):
+        rng = Random(f'{seed}|{i}')
+        if arcaded:
+            _arcade(f,i,pitch,ground,main,gap,entrance,rng)
+        n = floors-int(arcaded)
+        if kind=='dorm':
+            _residence(f,i,pitch,n,seed,entrance)
+        elif main and i==0:
+            _glazed_front(f,kind,h,pitch,floors)
+        elif main or kind in ('teaching','office'):
+            _academic(f,i,kind,z0,pitch,n,rng)
+            if kind=='office' and floors>=5 and i in (0,1):
+                _office_corner(f,i,h,pitch)
+        elif kind=='waterside':
+            _screen_wall(f,i,z0,pitch,n,rng)
+        else:
+            _ribbon(f,i,kind,z0,pitch,n,rng)
+            if kind=='canteen' and i==0:
+                _dining(f,pitch)
+            if kind=='lab' and i==0 and w>75:
+                _mech_box(f,w,floors,pitch)
+            if i==0 and not arcaded and entrance and w>6:
+                _porch(f,0,min(4.9,w*.56),pitch)
+    _roof(b,w,d,h,hole,seed,kind)
+
+
+def _circle_mesh(b, w, d, h, z, mat, count):
+    """Elliptical drum. Keep separate faces for the cap and soffit."""
+    pts = [(w/2*cos(2*pi*i/count),d/2*sin(2*pi*i/count),zz)
+           for zz in (z,z+h) for i in range(count)]
+    sides = [(i,(i+1)%count,count+(i+1)%count,count+i) for i in range(count)]
+    b.mesh(pts,sides+[tuple(reversed(range(count))),tuple(range(count,count*2))],mat)
+
+
+def _rotunda(b,w,d,h):
+    """Low curved annex on the athletic-field side of Pengbing."""
+    n = 64 if b.lod==0 else 40
+    _circle_mesh(b,w-.64,d-.64,h*.95,0,'plaster',n)
+    _circle_mesh(b,w-.38,d-.38,h*.19,.23*h,'glass_dark',n)
+    _circle_mesh(b,w,d,.21,h*.62,'white',n)
+    _circle_mesh(b,w-.09,d-.09,.19,h-.27,'cdtuf_roof',n)
+    _circle_mesh(b,w,d,.092,h-.076,'frame',n)
+    for i in range(n):
+        a = i*2*pi/n
+        t = a-pi*.5
+        x, y = (w/2-.08)*cos(a), (d/2-.08)*sin(a)
+        length = pi*((d*cos(a))**2+(w*sin(a))**2)**.5/n
+        b.box((x,y,h*.822),(length*1.025,.18,h*.333),'cdtuf_louver',t)
+        if b.lod<2:
+            b.box((x+.116*cos(a),y+.116*sin(a),h*.822),
+                  (.044,.099,h*.336),'cdtuf_bronze',t)
+        if i%2==0:
+            b.box((x-.04*cos(a),y-.04*sin(a),h*.309),(.186,.34,.255*h),'plaster',t)
+    # Screened mechanical well inset from the curved parapet.
+    for i in (-1,0,1):
+        b.box((i*1.66,0,h+.26),(1.18,2.44,.56),'cdtuf_zinc')
+        if not b.lod:
+            for s in (-1,1):
+                b.cylinder((i*1.66,s*.58,h+.55),.441,.045,'frame',n=12)
+
+
+def _workshop(b,w,d,h):
+    """Large-span practical training shed. Ground access for loading."""
+    b.box((0,0,h*.495),(w-.45,d-.45,h*.99),'cdtuf_panel')
+    for i,f in enumerate(_sides(b,w,d)):
+        length = f.length
+        width = length*.92
+        f.box(0,-.105,h*.7,width,.281,h*.24,'glass_dark')
+        f.grid(0,.072,h*.7,width,h*.24,round(width/1.83),2,'silver')
+        f.box(0,-.18,.48,length,.238,.96,'stone')
+        for u in _centers(length,max(3,round(length/6.6))):
+            f.box(u,.026,h*.495,.286,.59,h*.99,'plaster')
+        if i in (0,2):
+            for s in (-1,1):
+                u = s*length*.24
+                f.box(u,.033,2.63,5.94,.375,5.26,'frame')
+                f.box(u,.231,2.57,5.51,.061,5.09,'cdtuf_zinc')
+                if b.lod<2:
+                    for z in _centers(4.87,24):
+                        f.box(u,.275,2.58+z,5.48,.033,.032,'steel')
+                f.box(u,.691,5.48,6.55,1.79,.178,'silver')
+    b.box((0,0,h-.055),(w+.41,d+.51,.28),'cdtuf_ceiling')
+    for i in range(1,5):
+        b.box((w*(i/5-.5),0,h+.11),(.29,d+.66,.16),'cdtuf_zinc')
+    for i in range(1,4):
+        b.box((0,d*(i/4-.5),h+.125),(w+.67,.29,.16),'cdtuf_zinc')
+    if b.lod<2:
+        for x in _centers(w,round(w/1.12)):
+            b.box((x,0,h+.094),(.05,d+.52,.055),'plaster')
+
+
+def _tower(b,w,d,h,floors,seed,entrance):
+    """Residential slabs. Two projecting stairs or one bronze crown."""
+    high = floors>=14
+    pitch = h/floors
+    b.box((0,0,h*.5),(w-.46,d-.46,h),'cdtuf_ceiling')
+    for k,f in enumerate(_sides(b,w,d)):
+        rng = Random(f'{seed}-{k}')
+        if k%2:
+            f.box(0,-.112,h/2,d,.264,h,'cdtuf_panel')
+            if high:
+                f.box(d*.327,-.036,h/2,1.81,.22,h,'glass_dark')
+                for i in range(floors):
+                    for s in (-1,1):
+                        x = -.128*d+s*.624
+                        f.sheet(x,.031,(i+.57)*pitch,.827,1.54,'glass_dark')
+                        if b.lod<2:
+                            f.box(x,.094,(i+.57)*pitch,.059,.139,1.58,'frame')
+                    f.box(d*.327,.049,i*pitch+.26,1.83,.104,.52,'steel')
+            else:
+                f.box(-d*.37,.029,h*.5,3.54,.28,h,'glass_dark')
+                f.grid(-d*.37,.186,h*.5,3.54,h,3,floors,'silver')
+            continue
+        n = max(5,round(w/3.7))
+        step = w/n
+        for i in range(floors):
+            f.box(0,-.103,i*pitch+.32,w,.311,.64,'cdtuf_panel')
+            f.box(0,-.121,(i+1)*pitch-.231,w,.29,.462,'plaster')
+            for j,u in enumerate(_centers(w,n)):
+                z = (i+.524)*pitch
+                f.box(u-step*.5+.19,-.075,z,.38,.336,pitch-1.07,'plaster')
+                x = u+.19
+                f.sheet(x,-.21,z,step-.36,pitch-1.04,
+                        rng.choice(('glass_dark','glass','glass')))
+                if b.lod<2:
+                    f.box(x,-.092,z,.055,.25,pitch-1.03,'frame')
+                    f.box(x,-.095,z+.48,step-.37,.24,.049,'frame')
+                    if not high and j%4==i%4:
+                        f.box(u+.16,.178,z,step*.72,.54,pitch-.98,'glass')
+                        f.box(u+.16,.16,z-.93,step*.79,.59,.173,'cdtuf_panel')
+                        f.box(u+.16,.456,z,.085,.062,pitch-.99,'silver')
+        if high and k==2:
+            for s in (-1,1):
+                x = s*w*.197
+                core_w = w*.167
+                f.box(x,.193,h*.5+2.64,core_w,1.96,h+5.28,'plaster')
+                f.box(x,.186,h+5.3,core_w+.17,2.14,.119,'stone')
+                for i in range(floors+1):
+                    for side in (-1,1):
+                        c = x+side*core_w*.313
+                        f.sheet(c,1.188,(i+.5)*pitch,.83,1.32,'glass_dark')
+        if not k and entrance:
+            _porch(f,0,4.27,pitch)
+    _roof(b,w,d,h,None,seed,'apartment')
+    if not high:
+        for f in _sides(b,w,d):
+            f.box(0,-.078,h+1.11,f.length,.24,2.21,'cdtuf_bronze')
+            for x in _centers(f.length,round(f.length/.61)):
+                f.box(x,.082,h+1.11,.115,.24,2.25,'cdtuf_copper')
+            f.box(0,.009,h+2.294,f.length+.154,.56,.17,'plaster')
+
+
+def _office_corner(f,side,h,pitch):
+    """Two-storey recessed blue glass wrapped by a rust-red frame."""
+    width = min(f.length*.387,15.2)
+    x = (f.length-width)*(.5 if side==0 else -.5)
+    high = pitch*2.23
+    f.box(x,.11,high/2,width,.326,high,'glass')
+    f.grid(x,.32,high/2,width,high,max(5,round(width/1.4)),5,'frame')
+    f.box(x,.414,high,width+1.11,1.31,.33,'cdtuf_louver')
+    f.box(x+width*(.5 if side==1 else -.5),.414,high/2,.33,1.31,
+          high,'cdtuf_louver')
+    if side==1:
+        width = f.length*.496
+        x = f.length*.5-width*.5-.26
+        high = pitch*2.09
+        z = h-high*.5
+        f.box(x,.132,z,width,.44,high,'glass_dark')
+        for s in (-1,1):
+            f.box(x,.53,z+s*high*.5,width+.76,1.67,.35,'cdtuf_louver')
+        for i,u in enumerate(_centers(width,15)):
+            f.box(x+u,.52,z,.148,1.29,high,'frame')
+            if i%2:
+                f.box(x+u,.988,z,.994,.1,high,'steel')
+
+
+def _dining(f,pitch):
+    """Canteen overhang and recessed bronze panel facing the sports courts."""
+    length = f.length
+    width = .81*length
+    z = pitch*2.04
+    h = pitch*1.23
+    f.box(0,.132,z,width,.32,h,'glass_dark')
+    f.grid(0,.324,z,width,h,round(width/1.63),4,'frame')
+    for s in (-1,1):
+        f.box(0,.361,z+s*h*.5,width+.94,1.39,.40,'cdtuf_panel')
+        f.box(s*width*.5,.361,z,.46,1.39,h,'cdtuf_panel')
+    panel = length*.32
+    f.box(0,.785,z,panel,.34,h,'cdtuf_bronze')
+    for x in _centers(panel,round(panel/(.446 if f.lod==0 else .819))):
+        f.box(x,.941,z,.114,.266,h,'cdtuf_louver')
+    if not f.lod:
+        for y in _centers(h,8):
+            f.box(0,.946,z+y,panel,.162,.065,'cdtuf_copper')
+
+
+def _mech_box(f, length, n, pitch):
+    """Paired glazed cores on the longer industrial frontage."""
+    height = n*pitch
+    for center, fraction in ((.063,.142),(.326,.073)):
+        width = fraction*length
+        u = center*length
+        f.box(u,.184,height*.5,width,.476,height,'glass')
+        f.grid(u,.413,height*.5,width,height,
+               max(3,round(width/1.7)),n*2,'frame')
+        for sign in (-1,1):
+            f.box(u+sign*width*.5,.413,height*.5,.287,.48,height,'cdtuf_panel')

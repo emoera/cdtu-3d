@@ -1,0 +1,411 @@
+"""Compile the evidence and the architectural estimates in a metre-based site plan.
+Run outside Blender. See docs/yibin/ for the distinction between surveyed and inferred data.
+"""
+from pathlib import Path
+from math import sin,cos,radians,degrees,atan2,hypot,pi,tau
+import shapely as sh
+from shapely.geometry import Polygon as Poly, LineString as Line, Point, box, shape
+from shapely.affinity import translate,rotate,scale
+from shapely.ops import unary_union as union, nearest_points
+import csv, json, random
+ROOT=Path(__file__).resolve().parents[1]
+DATA=ROOT/'data/yibin'
+SRC=DATA/'survey'
+rng=random.Random(1913)
+O=(111.,1.7)
+A=69.4
+def loc(g):return rotate(translate(g,-O[0],-O[1]),-A,(0,0))
+def geo(g):return translate(rotate(g,A,(0,0)),*O)
+def center(g):return list(g.centroid.coords[0])
+def obj(x,y,a=0):
+    p=geo(Point(x,y))
+    return [round(p.x,3),round(p.y,3),round(A+a,3)]
+def rect(x,y,w,d,a=0):return rotate(box(x-w/2,y-d/2,x+w/2,y+d/2),a)
+def egg(x,y,rx,ry=None):return scale(Point(x,y).buffer(1,quad_segs=18),rx,ry or rx)
+def line(a,width):return Line(a).buffer(width/2,quad_segs=5)
+def clean(g):return sh.set_precision(sh.make_valid(g),.002)
+def polys(g):
+    if g.geom_type=='Polygon':
+        if g.area>.003:yield g
+    elif hasattr(g,'geoms'):
+        for t in g.geoms:yield from polys(t)
+def xyseq(coords):return [[round(x,3),round(y,3)] for x,y in coords]
+def oriented(g):
+    c=list(g.minimum_rotated_rectangle.exterior.coords)
+    p,q,r=c[0:3]
+    w,d=Point(p).distance(Point(q)),Point(q).distance(Point(r))
+    a=degrees(atan2(q[1]-p[1],q[0]-p[0]))
+    if w<d:w,d=d,w;a+=90
+    return (*center(g.minimum_rotated_rectangle),w,d,(a+90)%180-90)
+geojs=[]
+for name in ('campus_m','supplement_m'):
+    file=SRC/(name+'.geojson')
+    if file.exists():geojs.extend(json.loads(file.read_text())['features'])
+fs={};meta={}
+for f in geojs:
+    p=f['properties']; k=p.get('survey_id') or p['osm_id']
+    fs[k]=loc(shape(f['geometry']))
+    meta[k]=p
+site=fs[849081801]
+def geom(kind):return {i:g for i,g in fs.items() if meta[i]['kind']==kind}
+def exact(g):return xyseq(geo(g).coords)
+plan={'origin':O,'yaw':A,'outline':exact(site.exterior),'buildings':[],'surfaces':[],'props':[],'sports':[], 'bridges':[], 'markings':[]}
+B=plan['buildings']
+built=[];nonplant=[];doors=[];rows=[]
+def arch(i,title,kind,x,y,w,d,h,n,a=0,court=False,entry=True,source='实景估测',note=''):
+    yaw=obj(x,y,a)
+    if isinstance(court,tuple):court=list(court)
+    B.append(dict(id=str(i),name=title,kind=kind,pose=yaw,size=[round(t,3) for t in (w,d,h)],floors=n,court=court,entry=entry))
+    rows.append([str(i),title,kind,*yaw,*[round(t,2) for t in (w,d,h)],n,'OSM + 影像分翼' if isinstance(i,int) else '据实景相对位置推定',source,note])
+    built.append(rect(x,y,w,d,a))
+    if entry and kind not in ('library','gate','emblem','bridge','rotunda'):
+        doors.append((x+sin(radians(a))*d/2,y-cos(radians(a))*d/2,a))
+# Local x is camera right at the gate. Retain the architecture's orthogonal wings,
+# separating bridges from occupied volumes. Heights are estimates to the parapet.
+arch(1280204336,'图书馆','library',0,0,54,58,40.2,8,note='含 1280204339 裙房。对齐校徽和正门轴，未沿用偏心的 OSM 塔楼质心。')
+built.append(fs[1280204339])
+arch('G','大学路校门','gate',2,-270,62,10,6,1)
+arch('E','校徽','emblem',1.8,-221,8,8,1.7,0)
+i=1280204338
+arch(i,'藻青楼 A','tongbo',-56.5,-184.5,47,64,21.1,5,court=(20,29))
+arch(i,'藻青楼 B','teaching',-132,-175.8,41.5,46.5,20.8,5,court=(16,18))
+arch(i,'藻青楼 C','lab',-93,-96.5,51.5,46.8,21,5,180,(22,19))
+arch(i,'藻青楼 AB 连廊','bridge',-95.8,-192,32,13.7,20.7,5,entry=False)
+arch(i,'藻青楼 AC 连廊','bridge',-74,-136,32.5,13.6,20.9,5,90,entry=False)
+i=1280204337
+arch(i,'彭炳楼 A','pengbo',63.6,-184.5,49.5,72,18.4,4,court=(22,31),source='导视 1–4F + 实景估高')
+arch(i,'彭炳楼 B','teaching',98,-96.5,50,52,18.4,4,180,(20,24))
+arch(i,'彭炳楼 AB 连廊','bridge',81,-135.5,26.6,14.2,18.2,4,90,entry=False)
+arch(1280199186,'翠竹苑食堂','canteen',195,-54,78,65,14,3,court=(31,23))
+# Two facing rows, open-ended courts and narrow end returns, rather than solid bars.
+arch(1280199187,'知行苑 · 东翼','dorm',224,47,77,26.5,24.8,8,-91.5,source='规划图与航拍估计')
+arch(1280199187,'知行苑 · 东端','dorm',200,22.3,22,25,24.8,8,-1.5,entry=False)
+arch(1280199190,'知行苑 · 西翼','dorm',156.2,54,76,25.8,24.8,8,85.2,source='规划图与航拍估计')
+arch(1280199190,'知行苑 · 西端','dorm',176,80,15.5,20,24.8,8,-4.8,entry=False)
+for i in (1280199188,1280199189):
+    x,y,w,d,a=oriented(fs[i]);arch(i,'知行苑 · 北区 '+str(i)[-2:],'dorm',x,y,w,d,24.8,8,a+(180 if i==1280199188 else 0))
+x,y,w,d,a=oriented(fs[1280199191])
+arch(1280199191,'悦彬楼（暂定）','office',x,y,w-1,d-1,24.2,6,a,(16,16),note='原轮廓切角简化')
+arch(1280204331,'仲弘楼 · 湖侧','waterside',-41.6,153.6,46,16.2,16.4,4,66.6,entry=False)
+arch(1280204331,'仲弘楼 · 南端','waterside',-31.7,123,36,15.4,16.4,4,-19.3)
+arch(1280204331,'仲弘楼 · 北院','waterside',-39.4,191.5,41,36.5,16.35,4,23,(13,13))
+# Lake-facing glazing parallel to the south-east edge of the activity centre.
+arch(1280204340,'学生活动中心','activity',31,268.5,66.3,42,15,3,22.3,source='设计方三层和局部吊层，标高估计')
+arch(1280204340,'学生活动中心 · 西翼','office',-7.2,291.4,41,26,10,2,-25)
+for i,g in geom('building').items():
+    if not isinstance(i,str) or i in ('S01','S02'):continue
+    x,y,w,d,a=oriented(g)
+    if i in ('S03','S04'):
+        # Use the missing side of each U as a sign test.
+        ox,oy,ow,od,oa=oriented(geo(g))
+        angle=meta[i].get('wing_angle_deg',-43.5 if i=='S03' else -30)
+        angled=angle-A
+        t=rotate(g,-angled,(x,y));l,b,r,u=t.bounds
+        sign=1 if t.centroid.x<x else -1
+        for j in (-1,1):
+            p=rotate(Point(x,(b+9.5 if j<0 else u-9.5)),angled,(x,y))
+            arch(i,'二期宿舍 '+i+(' 北翼' if j>0 else ' 南翼'),'dorm',p.x,p.y,r-l,19,19.8,6,angled+(180 if j<0 else 0))
+        p=rotate(Point(l+5.5 if sign>0 else r-5.5,y),angled,(x,y))
+        arch(i,'二期宿舍连廊 '+i,'bridge',p.x,p.y,u-b-18.9*2,11,19.7,6,angled+90,entry=False)
+    elif i in ('S09','S16'):
+        # Split into two rectangles along the elbow.
+        t=rotate(g,13+A,(x,y));l,b,r,u=t.bounds
+        below=t.centroid.y<y
+        for j,(xx,yy,ww,dd) in enumerate(((x,b+9.5 if below else u-9.5,r-l,19),(r-6.5 if below else l+6.5,u-5 if below else b+5,13,u-b-19))):
+            p=rotate(Point(xx,yy),-13-A,(x,y))
+            arch(i,'知行苑 · 补绘 '+i,'dorm',p.x,p.y,ww,dd,24.8,8,-13-A,entry=not j)
+    else:
+        title,kind,h,n={
+            'S05':('二期食堂','canteen',13.8,3),'S06':('甲创楼','lab',21,5),'S07':('实训中心侧翼','lab',17,4),
+            'S08':('实训中心大跨厂房','gym',12.8,1),'S10':('教工公寓 · 东','apartment',34,10),
+            'S11':('教工公寓 · 北','apartment',54,18),'S12':('教工公寓 · 南','apartment',54,18),
+            'S13':('彭炳楼附院西','teaching',9.1,2),'S14':('彭炳楼附院东','teaching',9.1,2),
+            'S15':('彭炳楼弧廊','rotunda',6.6,2)}.get(i,('补绘建筑 '+i,'service',7.8,2))
+        arch(i,title,kind,x,y,w,d,h,n,a,source='照片与设计图估计，功能待核')
+# Sports have their own geometry in north-up coordinates.
+for i,g in fs.items():
+    if meta[i]['kind']!='sport' and i not in ('S01','S02'):continue
+    X,Y=center(geo(g))
+    plan['sports'].append([i,round(X,3),round(Y,3)])
+    nonplant.append(g.buffer(1.7))
+    if i==1280204341:
+        nonplant.extend([loc(translate(rotate(Line([(0,-42.2),(0,42.2)]).buffer(48.7),-8.47,(0,0)),X,Y)),loc(translate(rotate(rect(-55,0,12,108),-8.47,(0,0)),X,Y))])
+    if i==1280204330:nonplant.append(loc(Poly([(-268.35,179.78),(-241.90,207.48),(-276.61,240.63),(-303.06,212.93)])))
+    if i in ('S01','S02'):rows.append([i,'体育馆' if i=='S01' else '白色场棚','sport',round(X,2),round(Y,2),0,*[round(t,2) for t in oriented(g)[2:4]],'见体育模块','—','补绘','实景估测','朝向包含在模块内'])
+with (DATA/'inventory.csv').open('w',encoding='utf-8-sig') as f:
+    writer=csv.writer(f,lineterminator='\n')
+    writer.writerow(['来源 ID','建筑或分翼','生成模板','东 m','北 m','绕 Z 度','面宽 m','进深 m','檐高估计 m','层数','平面依据','立面依据','备注'])
+    writer.writerows(rows)
+
+# Surface network, paths clipped against riparian edges and buildings. Height
+# values are relative to the central finished lawn. No roads across open water.
+water=clean(union(list(geom('water').values())).buffer(2.8).buffer(-2.8))
+bridges=list(geom('bridge').values())
+for g in bridges:plan['bridges'].append(exact(g))
+footprint=clean(union(built))
+sport=clean(union(nonplant))
+roads=[];walks=[];avenues=[];paths=[]
+for id_,g in geom('road').items():
+    if id_==1574360284 or id_ in range(1240078040,1240078047):continue
+    if meta[id_].get('highway')=='footway':
+        walks.append(g.buffer(1.45,quad_segs=4));continue
+    width=8 if id_ in (1240078037,1240084674) else 6
+    roads.append(g.buffer(width/2,quad_segs=6));paths.append((g,width))
+context=json.loads((SRC/'context_m.geojson').read_text())['features']
+for f in context:
+    g=loc(shape(f['geometry']))
+    width=12.5 if f['properties']['highway']=='secondary' else 8
+    roads.append(g.buffer(width/2,quad_segs=5))
+    avenues.append((g,width))
+street=clean(union(roads).difference(box(-32,-288,36,-237)).difference(footprint.buffer(.1)).difference(sport).difference(water))
+# Entrance plaza and two garden ribbons frame a clear view of the library.
+walks.extend([street.buffer(2.35,quad_segs=3),rect(2,-278,81,54),rect(2,-247,64,35),
+    rect(2,-228,62,13),egg(1.8,-221,17),rect(1.8,-177.3,9.2,82),
+    rect(1,-142,94,12),rect(0,-47,156,29),rect(0,-27,115,28),
+    rect(-6,-71,225,6),footprint.buffer(3.3,quad_segs=3),sport.buffer(1.6)])
+beds=[egg(1.8,-221,10.2)]
+for s in (-1,1):
+    walks.extend([rect(1.8+s*30.8,-179,5.6,104),rect(1+s*66,-99,6,85),rect(2+s*17,-252,6,21)])
+    bank=[(1+s*(32+3.5*sin(t*.078)),t) for t in range(-138,-53,3)]
+    walks.append(line(bank,2.55))
+    # Free-form path for meandering pedestrians in the outer gardens.
+    walks.append(line([(1+s*(51+4.1*sin(t*.121)),t) for t in range(-136,-53,3)],2))
+for p in built[4:]:
+    # Paved ring joins street; interior passage details belong to the facade.
+    v,w=nearest_points(p,street)
+    if v.distance(w)<42:walks.append(line([v,w],3.0))
+for x,y,a in doors:
+    t=radians(a)
+    walks.append(line([(x,y),(x+sin(t)*7,y-cos(t)*7)],6))
+# Bays beside teaching buildings, dormitories and the western workshops.
+lots=[]
+def lot(x,y,a,count):
+    slots=[]
+    for j in range(count):
+        p=rotate(Point(x+2.65*(j-(count-1)/2),y),a,(x,y))
+        tile=rect(p.x,p.y,2.65,5.35,a)
+        if tile.intersects(footprint.buffer(1.25)) or tile.intersects(sport) or tile.intersects(water) or tile.intersects(street) or not site.contains(tile):continue
+        slots.append((p.x,p.y,a))
+        walks.append(tile.buffer(.5))
+    lots.extend(slots)
+for args in [(-119,-209,0,13),(-133,-142,180,9),(-53,-91,90,11),(109,-59,180,9),(144,-62,-90,13),(190,-101,0,14),(133,80,90,9),(182,133,90,9),(-161,-118,74,11),(-96,25,56,8),(-244,308,-25,12),(-280,356,-25,8),(-86,392,-23,9)]:
+    lot(*args)
+# Widened paved margins around the library, assembly flagstand and entrance steps.
+walks.extend((rect(0,-59,39,14),rect(0,-33,34,18),rect(-50,8,12,82),rect(55,2,14,72)))
+walkway=clean(union(walks).difference(street).difference(water.buffer(.25)).difference(sport.buffer(-1.)).difference(union(beds)))
+# Avoid coplanar geometry with the podium, leave paved courtyards.
+walkway=clean(walkway.difference(footprint.buffer(-.5)))
+for b in B:
+    if b['court']:
+        x,y,a=b['pose']
+        court=loc(rect(x,y,*b['court'],a))
+        walkway=clean(walkway.union(court))
+plan['shore']=[]
+for g in polys(geo(water)):
+    plan['shore'].append(xyseq(g.exterior.coords))
+def surface(name,mat,g,z,bottom=None):
+    g=clean(g).simplify(.044,preserve_topology=True)
+    if g.is_empty:return
+    g=geo(g)
+    coords=[];inds=[];sides=[];lookup={}
+    def v(pt):
+        p=tuple(round(i,3) for i in pt)
+        if p not in lookup:
+            lookup[p]=len(coords);coords.append(p)
+        return lookup[p]
+    for q in polys(g):
+        for tri in sh.constrained_delaunay_triangles(q).geoms:
+            vv=[v(x) for x in list(tri.exterior.coords)[:3]]
+            if len(set(vv))==3:inds.append(vv if tri.exterior.is_ccw else vv[::-1])
+        if bottom is not None:
+            for ring in (q.exterior,*q.interiors):
+                sides.append([v(x) for x in ring.coords])
+    plan['surfaces'].append(dict(label=name,mat=mat,z=z,bottom=bottom,v=coords,f=inds,rings=sides))
+# Terrain extends beyond the boundary as a continuous ground, with wells under water.
+surface('草地与市政退界','grass',loc(box(-710,-710,710,710)).difference(water),0)
+surface('博翠湖 · 双池','water',water.buffer(.1),-1.58)
+surface('湖床','soil',water.buffer(.22),-3.15)
+surface('滨岸','sandstone',water.buffer(.28).difference(water.buffer(-.03)),.046,-2.8)
+surface('车行路','asphalt',street,.074,-.025)
+surface('石材广场及步道','paving',walkway,.134,.008)
+surface('花池','soil',union(beds),.184,.01)
+surface('路缘石','kerb',street.buffer(.19).difference(street).difference(box(-31,-280,35,-215)).difference(water),.162,.018)
+# Markings use thin raised paint rather than a single camera-facing overlay.
+def mark(x,y,w,d,a=0,mat='roadpaint',z=.082):
+    X,Y,A0=obj(x,y,a)
+    plan['markings'].append([X,Y,round(w,3),round(d,3),A0,mat,z])
+def prop(kind,x,y,a=0,s=1,z=.14,level=1,variant=None):
+    X,Y,a0=obj(x,y,a)
+    if variant is None:variant=rng.randrange(3 if kind in ('bike','scooter','car') else 2 if kind in ('sapling','camphor','plum','willow','shrub') else 1)
+    plan['props'].append([kind,X,Y,round(z,3),a0,round(s,3),level,variant])
+def offset(x,y,a,dx=0,dy=0):
+    s=sin(radians(a));c=cos(radians(a))
+    return x+dx*c-dy*s,y+dx*s+dy*c
+def along(g,interval,margin=0):
+    for t in range(int((g.length-2*margin)/interval)+1):
+        q=margin+t*interval
+        u,v=g.interpolate(max(0,q-.3)),g.interpolate(q+.3)
+        p=g.interpolate(q)
+        yield p.x,p.y,degrees(atan2(v.y-u.y,v.x-u.x))
+for g,w in paths+avenues:
+    if g.geom_type!='LineString':continue
+    lanes=[0] if w<=8 else [-2.05,2.05]
+    for x,y,a in along(g,8,3):
+        for offset_y in lanes:
+            u,v=offset(x,y,a,0,offset_y)
+            if street.contains(rect(u,v,3.45,.21,a)):mark(u,v,3.3,.135,a,'yellowline' if w==8 else 'roadpaint')
+    for x,y,a in along(g,23,9):
+        if not street.contains(Point(x,y)):continue
+        if rng.random()<(.43 if w>8 else .12):
+            u,v=offset(x,y,a,0,-1.7)
+            if street.contains(rect(u,v,4.9,2.3,a)):prop('car',u,v,a+90,1,.075)
+for x,y,a in lots:
+    for s in (-1,1):mark(*offset(x,y,a,1.29*s,0),.066,5.28,a,z=.142)
+    mark(*offset(x,y,a,0,2.57),2.6,.063,a,z=.142)
+    if rng.random()<.53:prop('car',x,y,a+rng.uniform(-2,2),rng.uniform(.9,1.06),.14)
+for x,y in ((-33,-252),(37,-252),(123,-56),(121,-6),(-95,52),(146,183),(-181,-169),(-180,188)):
+    for j in range(-5,6):
+        p=Point(x,y+j*.69)
+        if street.contains(p):mark(p.x,p.y,3.85,.36,0)
+# Expansion joints across entrance plaza and edge bands.
+for x in (-22,-14,-6,2,10,18,26):
+    mark(x,-251,.13,33,mat='slate',z=.141)
+for j in range(11):
+    y=-268+j*3.2;mark(2,y,60,.084,mat='slate',z=.142)
+for j in range(9):
+    mark(1.8,-206+j*7.35,9,.26,mat='slate',z=.142)
+for j in range(32):
+    for s in (-1,1):
+        mark(1.8+s*4.3,-207+j*2.15,.26,2.14,mat='slate',z=.142)
+# A geometrically layered, symmetrical parterre with serpentine ribbons visible in the aerial.
+for s in (-1,1):
+    for j in range(10):
+        y=-207+j*6.35
+        prop('topiary',1.8+s*8.6,y,15*j,.75+rng.random()*.16,0,0)
+        prop('sapling',1.8+s*35.1,y-1,rng.randrange(360),rng.uniform(.86,1.09),.015,0)
+    for j in range(30):
+        y=-205+j*1.97
+        v=1.8+s*(18+3.6*sin((y+205)*.108))
+        a=degrees(atan2(1,s*.39*cos((y+205)*.108)))
+        prop('purplehedge',v,y,a,.99,.0,0)
+        prop('goldbed',v+1.75*s,y,a,1,.0,0)
+        prop('hedge',1.8+s*26.7,y,90,1,0,0)
+        prop('hedge',1.8+s*6.95,y,90,.94,0,0)
+    for j in range(12):
+        prop('bamboo',2+s*(34+1.65*j),-271+sin(j*.34)*1.8,rng.uniform(-5,5),rng.uniform(.7,1.15),.09,0)
+    for j in range(8):
+        prop('sapling',s*42,-125+j*9,rng.uniform(0,360),rng.uniform(.9,1.36),.01,0)
+        prop('ginkgo',s*60,-125+j*9,rng.uniform(0,360),rng.uniform(.59,.82),.01,1)
+    for j in range(4):
+        y=-201+j*16
+        prop('lamp',1.8+s*27.6,y,90*s,.96,.035,0)
+        prop('bench',1.8+s*32.6,y-4,-90*s,1,.14,0)
+        prop('bin',1.8+s*32.6,y-5.6,-90*s,1,.14,0)
+    for j in range(7):prop('bollard',2+s*(8.6+2.31*j),-263,0,1,.14,0)
+for j in range(34):
+    a=tau*j/34
+    for rad,kind in [(9.6,'hedge'),(8.3,'purplehedge'),(7.,'goldbed')]:
+        prop(kind,1.8+rad*cos(a),-221+rad*sin(a),degrees(a)+90,.88 if rad>8 else .69,.19,0)
+for j in range(18):
+    a=tau*j/18
+    prop('shrub',1.8+5.4*cos(a),-221+5.4*sin(a),degrees(a),1.04,.18,0)
+
+# Avoid planting into buildings, sports surfaces, lawns on axis or parking.
+from collections import Counter
+from shapely.prepared import prep
+safe=prep(clean(site.difference(union([water.buffer(.46),street.buffer(.8),walkway.buffer(.25),footprint.buffer(1.8),sport.buffer(.3),rect(1,-154,84,223),rect(2,-280,112,36)]))))
+occupied=set()
+def reserve(x,y,r=2.5):
+    gx,gy=int(round(x/2)),int(round(y/2))
+    if any((gx+i,gy+j) in occupied for i in range(-1,2) for j in range(-1,2)):return False
+    occupied.add((gx,gy));return True
+paved=prep(clean(walkway.difference(footprint.buffer(1.2)).difference(sport.buffer(1.2))))
+for g,w in paths+avenues:
+    if g.geom_type!='LineString':continue
+    for s in (1,-1):
+        for j,(x,y,a) in enumerate(along(g,8.35,4)):
+            u,v=offset(x,y,a,0,s*(w/2+3.4+rng.uniform(-.25,.5)))
+            if safe.contains(Point(u,v)) and reserve(u,v):
+                prop(rng.choice(('sapling','sapling','ginkgo','camphor')),u,v,rng.randrange(360),rng.uniform(.75,1.12),0,1)
+            k,l=offset(x,y,a,0,s*(w/2+1.55))
+            if not paved.contains(Point(k,l)) or not site.contains(Point(k,l)):continue
+            if j%4==0:prop('lamp',k,l,a+(180 if s<0 else 0),1,.14)
+            elif j%9==0:prop('bin',k,l,a+(180 if s<0 else 0),1,.14)
+            elif j%7==0:prop('bench',k,l,a+(180 if s<0 else 0),1,.14)
+# Loosely spaced landscape clusters and border trees, both sides of the lake.
+for p in polys(water):
+    for j,(x,y,a) in enumerate(along(p.exterior,1.34)):
+        if rng.random()<.53:
+            prop('reed',x,y,rng.uniform(0,360),rng.uniform(.75,1.52),-.12,1)
+        if j%5==0:
+            for s in (-1,1):
+                u,v=offset(x,y,a,0,s*rng.uniform(2.6,6.7))
+                if safe.contains(Point(u,v)) and reserve(u,v):
+                    prop(rng.choice(('willow','camphor','plum','topiary')),u,v,rng.randrange(360),rng.uniform(.82,1.24),0,1)
+                    break
+for i in range(490):
+    x,y=rng.uniform(-414,265),rng.uniform(-284,493)
+    if not safe.contains(Point(x,y)):continue
+    if -65<x<65 and -133<y<-48:continue
+    for j in range(rng.randint(3,12)):
+        u,v=x+rng.gauss(0,9),y+rng.gauss(0,9)
+        if not safe.contains(Point(u,v)) or not reserve(u,v):continue
+        if -68<u<68 and -142<v<-44:continue
+        k=rng.choice(('camphor','plum','shrub','sapling','camphor','shrub','ginkgo','bamboo'))
+        prop(k,u,v,rng.randrange(360),rng.uniform(.66,1.26),0,1 if abs(v)<245 else 2)
+for i in range(550):
+    x,y=rng.uniform(-90,95),rng.uniform(-214,211)
+    if safe.contains(Point(x,y)) and not (-34<x<34 and -150<y<-52):
+        prop('grass' if i%3 else 'shrub',x,y,rng.randrange(360),rng.uniform(.5,1.25),0,1)
+# Each bike group has a rack, small variations in yaw and several vacant spaces.
+usedcycle=[]
+for x,y,a in doors:
+    if abs(x)<40 and y<0:continue
+    for side in (-1,1):
+        for dist in (7.4,11.4,15.4):
+            u,v=offset(x,y,a,dist*side,-1.7)
+            if not paved.contains(Point(u,v)) or not walkway.contains(rect(u,v,3.6,1.84,a)):continue
+            if any(Point(u,v).distance(t)<3.8 for t in usedcycle):continue
+            usedcycle.append(Point(u,v))
+            prop('rack',*offset(u,v,a,0,-.54),a,1,.14)
+            for j in range(-2,3):
+                if rng.random()<.85:
+                    prop('bike' if rng.random()<.65 else 'scooter',*offset(u,v,a,j*.72,rng.uniform(-.08,.08)),a+rng.uniform(-7.2,7.2),rng.uniform(.89,1.04),.14,0)
+        u,v=offset(x,y,a,side*4.6,-2.45)
+        if paved.contains(Point(u,v)):prop('notice' if side==1 else 'bin',u,v,a,1,.14,1)
+# Hard-surface cut-ins beside the teaching buildings provide a sheltered cycle parking cluster.
+for x,y,a in [(-126,-125,0),(-95,-125,0),(183,-93,0),(198,-93,0),(214,-93,0),(112,-128,180),(-19,-262,0)]:
+    if footprint.distance(Point(x,y))<3 or sport.distance(Point(x,y))<3:continue
+    if y>-260:prop('shelter',x,y,a,1,.14 if walkway.contains(Point(x,y)) else .01)
+    for j in range(-3,4):
+        u,v=offset(x,y,a,j*.8,-.12)
+        prop(rng.choice(('bike','scooter')),u,v,a+rng.uniform(-7,7),1,.14 if walkway.contains(Point(u,v)) else .01,0)
+# The western hills use measured off-site relief. The construction platform gets
+# a separate flat grading, lake elevations and three-dimensional shoreline.
+def prepare_relief():
+    import numpy as np
+    dsm=json.loads((SRC/'dsm.json').read_text())
+    grid=np.array(dsm['z_m'])
+    ys,xs=np.meshgrid(np.arange(-3000,3001,30),np.arange(-3000,3001,30),indexing='ij')
+    dist=sh.distance(sh.points(xs,ys),geo(site))
+    r=np.clip((dist-30)/180,0,1)
+    heights=np.clip(grid,-16,450)*r*r*(3-2*r)
+    # clip out the site and transition to zero at the plaza verge
+    mask=sh.contains_xy(geo(site.buffer(40)),xs,ys)
+    plan['relief']={'z':np.round(heights,2).tolist(),'mask':[''.join('1' if c else '0' for c in row) for row in mask]}
+    return mask,heights
+mask,heights=prepare_relief()
+# Off-campus clusters on the forest slopes are scenery, with no assumed building footprints.
+out=geo(site)
+for i in range(1850):
+    x,y=rng.uniform(-1050,380),rng.uniform(-550,820)
+    u,v=(x+3000)/30,(y+3000)/30
+    ix,iy=int(u),int(v)
+    if mask[iy,ix] or out.distance(Point(x,y))<65:continue
+    fx,fy=u-ix,v-iy
+    h=(1-fy)*((1-fx)*heights[iy,ix]+fx*heights[iy,ix+1])+fy*((1-fx)*heights[iy+1,ix]+fx*heights[iy+1,ix+1])
+    if h<7:continue
+    plan['props'].append(['camphor',round(x,2),round(y,2),round(h-1.2,2),rng.randrange(360),round(rng.uniform(1.4,3.1),2),2,0])
+(DATA/'site.json').write_text(json.dumps(plan,ensure_ascii=False,separators=(',',':'))+'\n')
+print(len(B),'architecture',len(plan['props']),'instances',Counter(o[0] for o in plan['props']))
+print('terrain',len(plan['surfaces']),'layers,',sum(len(s['f']) for s in plan['surfaces']),'surface triangles')

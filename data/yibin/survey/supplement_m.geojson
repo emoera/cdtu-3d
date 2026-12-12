@@ -1,0 +1,2015 @@
+{
+  "type": "FeatureCollection",
+  "name": "supplement_m",
+  "attribution": "Inferred geometry constrained by © OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+  "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "coordinate_frame": "+proj=aeqd +lat_0=28.8321458 +lon_0=104.6910081 +datum=WGS84 +units=m +no_defs",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "S01",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -227.25300025127908,
+              104.44307525344591
+            ],
+            [
+              -192.14691689089764,
+              141.43716817507257
+            ],
+            [
+              -240.74699974872092,
+              187.5569247465541
+            ],
+            [
+              -275.8530831091024,
+              150.56283182492743
+            ],
+            [
+              -227.25300025127908,
+              104.44307525344591
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "S01",
+        "kind": "building",
+        "inferred": true,
+        "centroid_x_m": -234.0,
+        "centroid_y_m": 146.0,
+        "area_m2": 3417.0,
+        "obb_long_m": 67.0,
+        "obb_short_m": 51.0,
+        "axis_deg_east_ccw": 136.5,
+        "building": "sports_hall",
+        "description": "西北体育馆",
+        "estimated_levels": 1
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "S02",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -276.53885699340987,
+              186.46128234560504
+            ],
+            [
+              -301.92695997883993,
+              210.55369249488643
+            ],
+            [
+              -329.46114300659013,
+              181.53871765439496
+            ],
+            [
+              -304.07304002116007,
+              157.44630750511357
+            ],
+            [
+              -276.53885699340987,
+              186.46128234560504
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "S02",
+        "kind": "building",
+        "inferred": true,
+        "centroid_x_m": -303.0,
+        "centroid_y_m": 184.0,
+        "area_m2": 1400.0,
+        "obb_long_m": 40.0,
+        "obb_short_m": 35.0,
+        "axis_deg_east_ccw": 46.5,
+        "building": "canopy",
+        "description": "场边小棚",
+        "estimated_levels": 1
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "S03",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -317.1920757011944,
+              64.30992496338209
+            ],
+            [
+              -363.61603544598086,
+              108.36461780778234
+            ],
+            [
+              -316.8079242988056,
+              157.6900750366179
+            ],
+            [
+              -270.38396455401914,
+              113.63538219221766
+            ],
+            [
+              -283.4627014922005,
+              99.85326914298419
+            ],
+            [
+              -322.63291752686405,
+              137.0244162304469
+            ],
+            [
+              -343.28355479767663,
+              115.26318510007827
+            ],
+            [
+              -304.1133387630131,
+              78.09203801261556
+            ],
+            [
+              -317.1920757011944,
+              64.30992496338209
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "S03",
+        "kind": "building",
+        "inferred": true,
+        "centroid_x_m": -319.15,
+        "centroid_y_m": 113.04,
+        "area_m2": 2732.0,
+        "obb_long_m": 68.0,
+        "obb_short_m": 64.0,
+        "axis_deg_east_ccw": 46.5,
+        "building": "dormitory",
+        "description": "西区北侧宿舍组",
+        "estimated_levels": 6
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "S04",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -380.91377481542537,
+              64.09678751731761
+            ],
+            [
+              -328.08622518457463,
+              33.5967875173176
+            ],
+            [
+              -359.08622518457463,
+              -20.0967875173176
+            ],
+            [
+              -411.91377481542537,
+              10.403212482682397
+            ],
+            [
+              -402.41377481542537,
+              26.857695154586736
+            ],
+            [
+              -359.9785300299879,
+              2.357695154586736
+            ],
+            [
+              -347.9785300299879,
+              23.142304845413264
+            ],
+            [
+              -390.41377481542537,
+              47.642304845413264
+            ],
+            [
+              -380.91377481542537,
+              64.09678751731761
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "S04",
+        "kind": "building",
+        "inferred": true,
+        "centroid_x_m": -367.66,
+        "centroid_y_m": 20.65,
+        "area_m2": 2606.0,
+        "obb_long_m": 62.0,
+        "obb_short_m": 61.0,
+        "axis_deg_east_ccw": 60.0,
+        "building": "dormitory",
+        "description": "西区南侧宿舍组",
+        "estimated_levels": 6
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "S05",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -203.30341376517993,
+              29.39596250789055
+            ],
+            [
+              -238.12138357376972,
+              62.43698214119075
+            ],
+            [
+              -298.6965862348201,
+              -1.3959625078905518
+            ],
+            [
+              -263.8786164262303,
+              -34.43698214119075
+            ],
+            [
+              -203.30341376517993,
+              29.39596250789055
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "S05",
+        "kind": "building",
+        "inferred": true,
+        "centroid_x_m": -251.0,
+        "centroid_y_m": 14.0,
+        "area_m2": 4224.0,
+        "obb_long_m": 88.0,
+        "obb_short_m": 48.0,
+        "axis_deg_east_ccw": 46.5,
+        "building": "restaurant",
+        "description": "西区食堂",
+        "estimated_levels": 3
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "S06",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -305.02943725152284,
+              -141.74516600406096
+            ],
+            [
+              -326.24264068711926,
+              -120.53196256846454
+            ],
+            [
+              -388.46803743153544,
+              -182.7573593128807
+            ],
+            [
+              -367.25483399593907,
+              -203.97056274847714
+            ],
+            [
+              -305.02943725152284,
+              -141.74516600406096
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "S06",
+        "kind": "building",
+        "inferred": true,
+        "centroid_x_m": -346.75,
+        "centroid_y_m": -162.25,
+        "area_m2": 2640.0,
+        "obb_long_m": 88.0,
+        "obb_short_m": 30.0,
+        "axis_deg_east_ccw": 45.0,
+        "building": "university",
+        "description": "西南实训楼北翼",
+        "estimated_levels": 5
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "S07",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -259.0674964743973,
+              -187.70710678118655
+            ],
+            [
+              -302.90811690796323,
+              -143.8664863476206
+            ],
+            [
+              -321.29289321881345,
+              -162.25126265847084
+            ],
+            [
+              -277.4522727852475,
+              -206.0918830920368
+            ],
+            [
+              -259.0674964743973,
+              -187.70710678118655
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "S07",
+        "kind": "building",
+        "inferred": true,
+        "centroid_x_m": -290.18,
+        "centroid_y_m": -174.98,
+        "area_m2": 1612.0,
+        "obb_long_m": 62.0,
+        "obb_short_m": 26.0,
+        "axis_deg_east_ccw": 135.0,
+        "building": "university",
+        "description": "西南实训楼东翼",
+        "estimated_levels": 4
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "S08",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -278.8664863476206,
+              -210.3345237791561
+            ],
+            [
+              -324.12132034355966,
+              -165.07968978321702
+            ],
+            [
+              -365.1335136523794,
+              -206.09188309203677
+            ],
+            [
+              -319.87867965644034,
+              -251.34671708797583
+            ],
+            [
+              -278.8664863476206,
+              -210.3345237791561
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "S08",
+        "kind": "building",
+        "inferred": true,
+        "centroid_x_m": -322.0,
+        "centroid_y_m": -208.21,
+        "area_m2": 3712.0,
+        "obb_long_m": 64.0,
+        "obb_short_m": 58.0,
+        "axis_deg_east_ccw": 135.0,
+        "building": "industrial",
+        "description": "实训大棚",
+        "estimated_levels": 1
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "S09",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -65.6795674741357,
+              300.02749903994805
+            ],
+            [
+              2.5263370608307767,
+              284.2809252358775
+            ],
+            [
+              -1.7477329717026606,
+              265.767894004958
+            ],
+            [
+              -57.28682666446106,
+              278.5901041025583
+            ],
+            [
+              -59.53633720789971,
+              268.846403454706
+            ],
+            [
+              -72.20314805010777,
+              271.7707671611762
+            ],
+            [
+              -65.6795674741357,
+              300.02749903994805
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "S09",
+        "kind": "building",
+        "inferred": true,
+        "centroid_x_m": -36.48,
+        "centroid_y_m": 282.21,
+        "area_m2": 1460.0,
+        "obb_long_m": 70.0,
+        "obb_short_m": 29.0,
+        "axis_deg_east_ccw": 167.0,
+        "building": "dormitory",
+        "description": "北区西端北楼",
+        "estimated_levels": 8
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "S10",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              61.5,
+              -128.0
+            ],
+            [
+              61.5,
+              -110.0
+            ],
+            [
+              12.5,
+              -110.0
+            ],
+            [
+              12.5,
+              -128.0
+            ],
+            [
+              61.5,
+              -128.0
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "S10",
+        "kind": "building",
+        "inferred": true,
+        "centroid_x_m": 37.0,
+        "centroid_y_m": -119.0,
+        "area_m2": 882.0,
+        "obb_long_m": 49.0,
+        "obb_short_m": 18.0,
+        "axis_deg_east_ccw": 0.0,
+        "building": "university",
+        "description": "南侧科研孵化建筑（暂定）",
+        "estimated_levels": 8
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "S11",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              121.9071678338158,
+              -188.0491122487329
+            ],
+            [
+              121.01745657768576,
+              -171.07241015790515
+            ],
+            [
+              66.0928321661842,
+              -173.9508877512671
+            ],
+            [
+              66.98254342231424,
+              -190.92758984209485
+            ],
+            [
+              121.9071678338158,
+              -188.0491122487329
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "S11",
+        "kind": "building",
+        "inferred": true,
+        "centroid_x_m": 94.0,
+        "centroid_y_m": -181.0,
+        "area_m2": 935.0,
+        "obb_long_m": 55.0,
+        "obb_short_m": 17.0,
+        "axis_deg_east_ccw": 3.0,
+        "building": "apartments",
+        "description": "南侧公寓一",
+        "estimated_levels": 11
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "S12",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              175.02594140897023,
+              -238.56099139924507
+            ],
+            [
+              173.8400813553201,
+              -221.60240254482804
+            ],
+            [
+              118.97405859102977,
+              -225.43900860075493
+            ],
+            [
+              120.1599186446799,
+              -242.39759745517196
+            ],
+            [
+              175.02594140897023,
+              -238.56099139924507
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "S12",
+        "kind": "building",
+        "inferred": true,
+        "centroid_x_m": 147.0,
+        "centroid_y_m": -232.0,
+        "area_m2": 935.0,
+        "obb_long_m": 55.0,
+        "obb_short_m": 17.0,
+        "axis_deg_east_ccw": 4.0,
+        "building": "apartments",
+        "description": "南侧公寓二",
+        "estimated_levels": 17
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "S13",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              298.24131406409543,
+              36.0190736958605
+            ],
+            [
+              303.3716162139805,
+              50.11446300764912
+            ],
+            [
+              281.75868593590457,
+              57.9809263041395
+            ],
+            [
+              276.6283837860195,
+              43.88553699235088
+            ],
+            [
+              298.24131406409543,
+              36.0190736958605
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "S13",
+        "kind": "building",
+        "inferred": true,
+        "centroid_x_m": 290.0,
+        "centroid_y_m": 47.0,
+        "area_m2": 345.0,
+        "obb_long_m": 23.0,
+        "obb_short_m": 15.0,
+        "axis_deg_east_ccw": 160.0,
+        "building": "university",
+        "description": "彭炳楼北侧小楼一",
+        "estimated_levels": 2
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "S14",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              325.3016214433095,
+              25.361093839186164
+            ],
+            [
+              330.43192359319454,
+              39.45648315097479
+            ],
+            [
+              310.6983785566905,
+              46.63890616081383
+            ],
+            [
+              305.56807640680546,
+              32.54351684902521
+            ],
+            [
+              325.3016214433095,
+              25.361093839186164
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "S14",
+        "kind": "building",
+        "inferred": true,
+        "centroid_x_m": 318.0,
+        "centroid_y_m": 36.0,
+        "area_m2": 315.0,
+        "obb_long_m": 21.0,
+        "obb_short_m": 15.0,
+        "axis_deg_east_ccw": 160.0,
+        "building": "university",
+        "description": "彭炳楼北侧小楼二",
+        "estimated_levels": 2
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "S15",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              351.0,
+              31.0
+            ],
+            [
+              350.6933324366016,
+              28.670628594077314
+            ],
+            [
+              349.79422863405995,
+              26.5
+            ],
+            [
+              348.3639610306789,
+              24.63603896932107
+            ],
+            [
+              346.5,
+              23.205771365940052
+            ],
+            [
+              344.3293714059227,
+              22.306667563398385
+            ],
+            [
+              342.0,
+              22.0
+            ],
+            [
+              339.6706285940773,
+              22.306667563398385
+            ],
+            [
+              337.5,
+              23.205771365940052
+            ],
+            [
+              335.6360389693211,
+              24.63603896932107
+            ],
+            [
+              334.20577136594005,
+              26.499999999999996
+            ],
+            [
+              333.3066675633984,
+              28.67062859407731
+            ],
+            [
+              333.0,
+              31.0
+            ],
+            [
+              333.3066675633984,
+              33.329371405922686
+            ],
+            [
+              334.20577136594005,
+              35.5
+            ],
+            [
+              335.6360389693211,
+              37.36396103067892
+            ],
+            [
+              337.5,
+              38.79422863405995
+            ],
+            [
+              339.6706285940773,
+              39.693332436601615
+            ],
+            [
+              342.0,
+              40.0
+            ],
+            [
+              344.3293714059227,
+              39.693332436601615
+            ],
+            [
+              346.5,
+              38.79422863405995
+            ],
+            [
+              348.3639610306789,
+              37.36396103067893
+            ],
+            [
+              349.79422863405995,
+              35.5
+            ],
+            [
+              350.6933324366016,
+              33.32937140592269
+            ],
+            [
+              351.0,
+              31.0
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "S15",
+        "kind": "building",
+        "inferred": true,
+        "centroid_x_m": 342.0,
+        "centroid_y_m": 31.0,
+        "area_m2": 251.57,
+        "obb_long_m": 17.85,
+        "obb_short_m": 17.85,
+        "axis_deg_east_ccw": 52.5,
+        "building": "university",
+        "description": "彭炳楼东侧圆厅",
+        "estimated_levels": 2
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "S16",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -12.320432525864305,
+              219.97250096005197
+            ],
+            [
+              -80.52633706083077,
+              235.7190747641225
+            ],
+            [
+              -76.25226702829734,
+              254.23210599504196
+            ],
+            [
+              -20.713173335538933,
+              241.4098958974417
+            ],
+            [
+              -18.463662792100283,
+              251.15359654529402
+            ],
+            [
+              -5.796851949892229,
+              248.2292328388238
+            ],
+            [
+              -12.320432525864305,
+              219.97250096005197
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "S16",
+        "kind": "building",
+        "inferred": true,
+        "centroid_x_m": -41.52,
+        "centroid_y_m": 237.79,
+        "area_m2": 1460.0,
+        "obb_long_m": 70.0,
+        "obb_short_m": 29.0,
+        "axis_deg_east_ccw": 167.0,
+        "building": "dormitory",
+        "description": "北区西端南楼",
+        "estimated_levels": 8
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "W01",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -250.0,
+              -69.0
+            ],
+            [
+              -244.0,
+              -52.0
+            ],
+            [
+              -233.0,
+              -42.0
+            ],
+            [
+              -213.0,
+              -32.0
+            ],
+            [
+              -205.0,
+              -21.0
+            ],
+            [
+              -193.0,
+              -8.0
+            ],
+            [
+              -185.0,
+              7.0
+            ],
+            [
+              -163.95457740220434,
+              29.720729536275332
+            ],
+            [
+              -152.66709288182315,
+              19.84182811951066
+            ],
+            [
+              -153.0,
+              20.0
+            ],
+            [
+              -156.0,
+              15.0
+            ],
+            [
+              -157.0,
+              8.0
+            ],
+            [
+              -155.0,
+              -5.0
+            ],
+            [
+              -134.0,
+              -15.0
+            ],
+            [
+              -114.0,
+              -26.0
+            ],
+            [
+              -123.0,
+              -40.0
+            ],
+            [
+              -147.0,
+              -51.0
+            ],
+            [
+              -154.0,
+              -68.0
+            ],
+            [
+              -171.0,
+              -76.0
+            ],
+            [
+              -188.0,
+              -84.0
+            ],
+            [
+              -207.0,
+              -83.0
+            ],
+            [
+              -228.0,
+              -75.0
+            ],
+            [
+              -250.0,
+              -69.0
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "W01",
+        "kind": "water",
+        "inferred": true,
+        "centroid_x_m": -181.31,
+        "centroid_y_m": -38.43,
+        "area_m2": 7187.49,
+        "obb_long_m": 131.58,
+        "obb_short_m": 78.04,
+        "axis_deg_east_ccw": 45.593,
+        "natural": "water",
+        "water": "pond",
+        "description": "博翠湖西南池及桥下水道"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "B01",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -153.31675483056878,
+            7.855934801787985
+          ],
+          [
+            -153.87936195307972,
+            8.280246213205867
+          ],
+          [
+            -170.14844856056425,
+            17.823195024095668
+          ],
+          [
+            -175.88012605685964,
+            22.727613010216217
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "B01",
+        "kind": "bridge",
+        "inferred": true,
+        "centroid_x_m": -164.86,
+        "centroid_y_m": 14.93,
+        "length_m": 27.11,
+        "bridge": "yes",
+        "highway": "residential",
+        "overlays_way": 1240078038,
+        "description": "两池间石拱桥"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "P01",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -380.6,
+            90.8
+          ],
+          [
+            -359.0,
+            121.0
+          ],
+          [
+            -342.0,
+            143.0
+          ],
+          [
+            -323.0,
+            165.0
+          ],
+          [
+            -307.0,
+            157.0
+          ],
+          [
+            -277.0,
+            125.0
+          ],
+          [
+            -252.0,
+            91.0
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "P01",
+        "kind": "road",
+        "inferred": true,
+        "centroid_x_m": -316.97,
+        "centroid_y_m": 129.83,
+        "length_m": 197.96,
+        "highway": "footway"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "P02",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -306.7,
+            20.2
+          ],
+          [
+            -289.0,
+            50.0
+          ],
+          [
+            -254.0,
+            89.0
+          ],
+          [
+            -245.0,
+            95.0
+          ],
+          [
+            -234.0,
+            99.0
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "P02",
+        "kind": "road",
+        "inferred": true,
+        "centroid_x_m": -274.24,
+        "centroid_y_m": 63.78,
+        "length_m": 109.58,
+        "highway": "footway"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "P03",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -395.5,
+            -189.6
+          ],
+          [
+            -389.0,
+            -165.0
+          ],
+          [
+            -366.0,
+            -143.0
+          ],
+          [
+            -334.0,
+            -116.0
+          ],
+          [
+            -319.6,
+            -112.5
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "P03",
+        "kind": "road",
+        "inferred": true,
+        "centroid_x_m": -364.1,
+        "centroid_y_m": -145.03,
+        "length_m": 113.96,
+        "highway": "footway"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "P04",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -288.0,
+            -131.0
+          ],
+          [
+            -263.0,
+            -108.0
+          ],
+          [
+            -243.0,
+            -99.0
+          ],
+          [
+            -226.0,
+            -96.0
+          ],
+          [
+            -206.0,
+            -98.0
+          ],
+          [
+            -181.0,
+            -96.0
+          ],
+          [
+            -160.0,
+            -92.0
+          ],
+          [
+            -142.0,
+            -78.0
+          ],
+          [
+            -126.0,
+            -70.0
+          ],
+          [
+            -107.0,
+            -74.0
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "P04",
+        "kind": "road",
+        "inferred": true,
+        "centroid_x_m": -199.66,
+        "centroid_y_m": -95.4,
+        "length_m": 199.83,
+        "highway": "footway"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "P05",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -319.0,
+            -112.0
+          ],
+          [
+            -306.0,
+            -113.0
+          ],
+          [
+            -286.0,
+            -102.0
+          ],
+          [
+            -274.0,
+            -92.0
+          ],
+          [
+            -267.0,
+            -62.0
+          ],
+          [
+            -252.0,
+            -41.0
+          ],
+          [
+            -225.0,
+            -28.0
+          ],
+          [
+            -210.0,
+            -12.0
+          ],
+          [
+            -193.0,
+            23.0
+          ],
+          [
+            -177.0,
+            21.0
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "P05",
+        "kind": "road",
+        "inferred": true,
+        "centroid_x_m": -246.36,
+        "centroid_y_m": -46.69,
+        "length_m": 215.03,
+        "highway": "footway"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "P06",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -153.0,
+            -99.0
+          ],
+          [
+            -139.0,
+            -75.0
+          ],
+          [
+            -117.0,
+            -52.0
+          ],
+          [
+            -105.0,
+            -22.0
+          ],
+          [
+            -119.0,
+            -3.0
+          ],
+          [
+            -132.0,
+            9.0
+          ],
+          [
+            -142.0,
+            21.0
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "P06",
+        "kind": "road",
+        "inferred": true,
+        "centroid_x_m": -125.78,
+        "centroid_y_m": -37.9,
+        "length_m": 148.84,
+        "highway": "footway"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "P07",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -199.2,
+            42.7
+          ],
+          [
+            -176.0,
+            57.0
+          ],
+          [
+            -164.0,
+            65.0
+          ],
+          [
+            -144.0,
+            77.0
+          ],
+          [
+            -130.0,
+            86.0
+          ],
+          [
+            -116.0,
+            90.0
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "P07",
+        "kind": "road",
+        "inferred": true,
+        "centroid_x_m": -158.28,
+        "centroid_y_m": 67.9,
+        "length_m": 96.2,
+        "highway": "footway"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "P08",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -143.0,
+            14.0
+          ],
+          [
+            -128.0,
+            31.0
+          ],
+          [
+            -109.0,
+            56.0
+          ],
+          [
+            -85.0,
+            72.0
+          ],
+          [
+            -66.0,
+            76.0
+          ],
+          [
+            -44.0,
+            60.0
+          ],
+          [
+            -23.0,
+            58.0
+          ],
+          [
+            -12.0,
+            51.0
+          ],
+          [
+            15.0,
+            44.0
+          ],
+          [
+            27.0,
+            46.0
+          ],
+          [
+            47.0,
+            59.0
+          ],
+          [
+            69.0,
+            71.0
+          ],
+          [
+            87.0,
+            78.0
+          ],
+          [
+            108.0,
+            75.0
+          ],
+          [
+            135.0,
+            83.0
+          ],
+          [
+            155.6,
+            114.2
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "P08",
+        "kind": "road",
+        "inferred": true,
+        "centroid_x_m": 4.39,
+        "centroid_y_m": 63.25,
+        "length_m": 358.72,
+        "highway": "footway"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "P09",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -88.1,
+            206.5
+          ],
+          [
+            -100.0,
+            173.0
+          ],
+          [
+            -102.0,
+            161.0
+          ],
+          [
+            -96.0,
+            150.0
+          ],
+          [
+            -97.0,
+            128.0
+          ],
+          [
+            -98.0,
+            103.0
+          ],
+          [
+            -103.0,
+            84.0
+          ],
+          [
+            -120.0,
+            79.0
+          ],
+          [
+            -144.0,
+            62.0
+          ],
+          [
+            -166.0,
+            47.0
+          ],
+          [
+            -179.0,
+            32.0
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "P09",
+        "kind": "road",
+        "inferred": true,
+        "centroid_x_m": -116.81,
+        "centroid_y_m": 110.03,
+        "length_m": 220.54,
+        "highway": "footway"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "P10",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -100.0,
+            173.0
+          ],
+          [
+            -62.0,
+            174.0
+          ],
+          [
+            -48.0,
+            176.0
+          ],
+          [
+            -19.0,
+            170.0
+          ],
+          [
+            -14.0,
+            154.0
+          ],
+          [
+            -2.0,
+            135.0
+          ],
+          [
+            16.0,
+            129.0
+          ],
+          [
+            28.0,
+            132.0
+          ],
+          [
+            43.0,
+            142.0
+          ],
+          [
+            54.0,
+            141.0
+          ],
+          [
+            86.0,
+            127.0
+          ],
+          [
+            109.0,
+            125.0
+          ],
+          [
+            132.0,
+            117.0
+          ],
+          [
+            155.6,
+            114.2
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "P10",
+        "kind": "road",
+        "inferred": true,
+        "centroid_x_m": 25.47,
+        "centroid_y_m": 144.64,
+        "length_m": 287.55,
+        "highway": "footway"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "P11",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -83.0,
+            254.0
+          ],
+          [
+            -49.0,
+            261.0
+          ],
+          [
+            -22.0,
+            257.0
+          ],
+          [
+            8.0,
+            247.0
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "P11",
+        "kind": "road",
+        "inferred": true,
+        "centroid_x_m": -37.18,
+        "centroid_y_m": 256.08,
+        "length_m": 93.63,
+        "highway": "footway"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "P12",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            7.0,
+            244.0
+          ],
+          [
+            45.0,
+            235.0
+          ],
+          [
+            84.0,
+            218.0
+          ],
+          [
+            124.0,
+            199.0
+          ],
+          [
+            159.0,
+            185.0
+          ],
+          [
+            182.0,
+            177.0
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "P12",
+        "kind": "road",
+        "inferred": true,
+        "centroid_x_m": 94.99,
+        "centroid_y_m": 212.14,
+        "length_m": 187.93,
+        "highway": "footway"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "P13",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            1.0,
+            -92.0
+          ],
+          [
+            7.0,
+            -135.0
+          ],
+          [
+            37.0,
+            -150.0
+          ],
+          [
+            65.0,
+            -160.0
+          ],
+          [
+            96.0,
+            -162.0
+          ],
+          [
+            120.0,
+            -161.0
+          ],
+          [
+            139.0,
+            -191.0
+          ],
+          [
+            172.0,
+            -207.0
+          ],
+          [
+            215.0,
+            -268.0
+          ],
+          [
+            242.0,
+            -274.0
+          ],
+          [
+            271.0,
+            -249.8
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "P13",
+        "kind": "road",
+        "inferred": true,
+        "centroid_x_m": 129.07,
+        "centroid_y_m": -192.12,
+        "length_m": 374.02,
+        "highway": "footway"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "P14",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            4.0,
+            -90.0
+          ],
+          [
+            9.0,
+            -101.0
+          ],
+          [
+            35.0,
+            -103.0
+          ],
+          [
+            45.0,
+            -96.0
+          ],
+          [
+            51.0,
+            -85.0
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "P14",
+        "kind": "road",
+        "inferred": true,
+        "centroid_x_m": 27.7,
+        "centroid_y_m": -97.98,
+        "length_m": 62.9,
+        "highway": "footway"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "P15",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            65.0,
+            -106.0
+          ],
+          [
+            74.0,
+            -139.0
+          ],
+          [
+            93.0,
+            -152.0
+          ],
+          [
+            111.0,
+            -159.0
+          ],
+          [
+            122.0,
+            -158.0
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "P15",
+        "kind": "road",
+        "inferred": true,
+        "centroid_x_m": 86.27,
+        "centroid_y_m": -140.36,
+        "length_m": 87.59,
+        "highway": "footway"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "P16",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            118.0,
+            -155.0
+          ],
+          [
+            126.0,
+            -179.0
+          ],
+          [
+            140.0,
+            -193.0
+          ],
+          [
+            167.0,
+            -201.0
+          ],
+          [
+            192.0,
+            -214.0
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "P16",
+        "kind": "road",
+        "inferred": true,
+        "centroid_x_m": 148.87,
+        "centroid_y_m": -190.29,
+        "length_m": 101.44,
+        "highway": "footway"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "P17",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            267.0,
+            58.0
+          ],
+          [
+            279.0,
+            66.0
+          ],
+          [
+            312.0,
+            59.0
+          ],
+          [
+            335.0,
+            51.0
+          ],
+          [
+            358.0,
+            44.0
+          ],
+          [
+            365.0,
+            26.0
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "P17",
+        "kind": "road",
+        "inferred": true,
+        "centroid_x_m": 320.17,
+        "centroid_y_m": 53.16,
+        "length_m": 115.86,
+        "highway": "footway"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "P18",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            375.0,
+            -5.0
+          ],
+          [
+            365.0,
+            26.0
+          ],
+          [
+            363.0,
+            52.0
+          ],
+          [
+            377.0,
+            74.0
+          ],
+          [
+            397.0,
+            75.0
+          ],
+          [
+            412.0,
+            57.0
+          ],
+          [
+            433.0,
+            68.0
+          ],
+          [
+            447.0,
+            93.0
+          ],
+          [
+            431.0,
+            122.0
+          ],
+          [
+            416.0,
+            121.0
+          ],
+          [
+            405.0,
+            103.0
+          ],
+          [
+            400.0,
+            78.0
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "P18",
+        "kind": "road",
+        "inferred": true,
+        "centroid_x_m": 402.75,
+        "centroid_y_m": 72.24,
+        "length_m": 275.29,
+        "highway": "footway"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "P19",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -96.0,
+            204.0
+          ],
+          [
+            -136.0,
+            192.0
+          ],
+          [
+            -166.0,
+            160.0
+          ],
+          [
+            -166.0,
+            151.0
+          ],
+          [
+            -175.0,
+            128.0
+          ],
+          [
+            -202.0,
+            104.0
+          ],
+          [
+            -213.0,
+            99.0
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "P19",
+        "kind": "road",
+        "inferred": true,
+        "centroid_x_m": -158.12,
+        "centroid_y_m": 156.69,
+        "length_m": 167.53,
+        "highway": "footway"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "P20",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -336.7,
+            -67.6
+          ],
+          [
+            -355.0,
+            -78.0
+          ],
+          [
+            -373.0,
+            -83.0
+          ],
+          [
+            -385.0,
+            -80.0
+          ],
+          [
+            -394.0,
+            -70.0
+          ],
+          [
+            -391.0,
+            -57.0
+          ],
+          [
+            -377.0,
+            -53.0
+          ],
+          [
+            -363.0,
+            -57.0
+          ],
+          [
+            -355.0,
+            -78.0
+          ]
+        ]
+      },
+      "properties": {
+        "survey_id": "P20",
+        "kind": "road",
+        "inferred": true,
+        "centroid_x_m": -370.08,
+        "centroid_y_m": -69.12,
+        "length_m": 130.49,
+        "highway": "footway"
+      }
+    }
+  ]
+}
