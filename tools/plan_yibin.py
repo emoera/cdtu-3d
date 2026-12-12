@@ -486,6 +486,16 @@ for polygon in polys(water):
             elif not walkway.contains(Point(u,v)):
                 prop('shrub',u,v,a,rng.uniform(.38,.94),-.085,1)
 
+# Last-pass clearance check for bank plants. Do this after generating all
+# positions so the seeded garden layout remains unchanged elsewhere.
+keep_clear=prep(geo(street.buffer(.04).union(union([bridge.buffer(4.66) for bridge in bridges]))))
+near_path=prep(geo(walkway.union(line([(12,146),(5,146),(-15,150)],3.2)).buffer(.035)))
+def blocks_path(item):
+    k,x,y,z,*extra=item
+    if k not in ('shrub','reed'):return False
+    p=Point(x,y)
+    return keep_clear.contains(p) or (z<.01 and near_path.contains(p))
+plan['props']=[item for item in plan['props'] if not blocks_path(item)]
 (DATA/'site.json').write_text(json.dumps(plan,ensure_ascii=False,separators=(',',':'))+'\n')
 print(len(B),'architecture',len(plan['props']),'instances',Counter(o[0] for o in plan['props']))
 print('terrain',len(plan['surfaces']),'layers,',sum(len(s['f']) for s in plan['surfaces']),'surface triangles')

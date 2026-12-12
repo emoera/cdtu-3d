@@ -24,3 +24,15 @@ python3 -m http.server 8080 --bind 127.0.0.1
 模型使用 glTF 的标准共享网格。浏览器加载时将静态不透明图元按几何、材质及 240 米分区合并为 InstancedMesh，透明材质保留独立绘制顺序。启用对数深度缓冲，桌面端只在模型载入后生成一次太阳阴影，触控主设备停用阴影。渲染分辨率限制为约 260 万像素，画面不变时停止重复绘制，移动或操作时上限为每秒 30 帧。实际性能取决于浏览器和 GPU。玻璃、天空、阴影和水面采用实时近似。
 
 地图数据 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。高程数据 Produced using Copernicus WorldDEM™-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018 provided under COPERNICUS by the European Union and ESA. All rights reserved.
+
+## 离线 ZIP
+
+拿到 `CDTU-Yibin-Web.zip` 时，先完整解压，在解压目录执行 `python3 start.py`。Windows 可用 `py -3 start.py`。启动器打开浏览器并随机分配本机端口，按 Ctrl+C 停止。离线包已内置模型、Three.js 模块和 MIT 许可，查看时无需联网。只需打印本地地址时可用 `--no-browser`。
+
+在仓库根目录制作相同结构的离线包，可执行以下命令。
+
+```sh
+python3 tools/package_web.py outputs/yibin/CDTU-Yibin.glb outputs/yibin/CDTU-Yibin-Web.zip
+```
+
+脚本先检查 GLB，再从 npm 官方仓库读取 Three.js 0.180.0 的发行包，核对 SHA-512 后仅选取运行所需的模块和 MIT 许可。若已保存原始 npm 压缩包，追加 `--three-tgz /path/to/three-0.180.0.tgz` 即可完全离线打包。打包不运行 npm 安装脚本，仓库内不需要保留第三方代码。

@@ -1,0 +1,46 @@
+"""Load a packed .blend in another process, validate its resources and keyframes."""
+from pathlib import Path
+import sys, json, hashlib
+from collections import Counter
+import bpy
+
+root=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(root/'src'))
+from yibin_camera import SHOTS, pose, END
+file=Path(sys.argv[sys.argv.index('--')+1]).resolve()
+before=hashlib.sha256(file.read_bytes()).hexdigest()
+bpy.ops.wm.open_mainfile(filepath=str(file),load_ui=False,use_scripts=False)
+scene=bpy.context.scene
+assert scene.camera and scene.camera.animation_data
+assert (scene.frame_start, scene.frame_end, scene.render.fps, scene.render.fps_base)==(1,END,24,1.)
+assert len(scene.timeline_markers)==len(SHOTS)
+assert (scene.render.resolution_x,scene.render.resolution_y,scene.render.resolution_percentage)==(3840,2160,100)
+assert len(scene.collection.children)==10
+assert all(m.vertices and m.polygons for m in bpy.data.meshes)
+assert any(t.as_string().strip()==(root/'data/yibin/inventory.csv').read_text().strip() for t in bpy.data.texts)
+for i in bpy.data.images:
+    if i.source=='FILE':assert i.packed_file and min(i.size)>0, i.name
+for f in bpy.data.fonts:
+    if f.filepath!='<builtin>':assert f.packed_file, f.name
+for m in bpy.data.materials:
+    if m.node_tree and m.node_tree.animation_data:
+        for c in m.node_tree.animation_data.drivers:assert c.driver.is_valid, m.name
+missing=[p for p in bpy.utils.blend_paths(absolute=True,packed=False) if p and not Path(p).exists()]
+assert not missing,missing
+maximum=0
+for i in range(0,END,180):
+    for frame in (i+1,i+91,i+180):
+        scene.frame_set(frame)
+        camera=scene.camera
+        point,rot,lens=pose(frame)
+        maximum=max(maximum,max(abs(a-b) for a,b in zip(point,camera.location)))
+        assert abs(camera.data.lens-lens)<1e-4
+assert maximum<.002,maximum
+q={'sha256':before,'version':bpy.app.version_string,'objects':dict(Counter(o.type for o in scene.objects)),
+   'unique_meshes':len(bpy.data.meshes),'camera_samples':24,'worst_camera_error_m':maximum,
+   'collections':[c.name for c in scene.collection.children],'frames':END,'fps':24,
+   'packed_images':[i.name for i in bpy.data.images if i.packed_file],
+   'packed_fonts':[f.name for f in bpy.data.fonts if f.packed_file], 'missing_files':missing}
+assert hashlib.sha256(file.read_bytes()).hexdigest()==before
+print(json.dumps(q,indent=2,ensure_ascii=False))
+file.with_suffix('.check.json').write_text(json.dumps(q,indent=2,ensure_ascii=False)+'\n')
