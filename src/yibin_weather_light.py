@@ -62,11 +62,19 @@ def foliage(scene):
 
 def install(scene):
     canopy(scene)
+    aeration()
     foliage(scene)
+    for mat in bpy.data.materials:
+        if mat.name not in {'room_led0','room_led1','room_spot'}:continue
+        # Avoid clipping subpixel luminaires in the daytime exterior.
+        shader=next(n for n in mat.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+        shader.inputs['Emission Strength'].default_value=3.6 if mat.name=='room_spot' else 1.27
     scene.objects[SUN].data.energy=7.05
     sky=next(n for n in scene.world.node_tree.nodes if n.type=='BACKGROUND')
     sky.inputs[1].links[0].from_node.inputs[0].default_value=.705
     scene.view_settings.exposure=.425
+    if scene.objects[SUN].animation_data:
+        soft_light(scene,sky)
     # Distinct atmospheric conditions for early and late flights.
     tree=scene.compositing_node_group
     if tree is None:return
@@ -78,7 +86,39 @@ def install(scene):
             strength.default_value=k
             strength.keyframe_insert(data_path='default_value',frame=f)
     sat=next(n for n in tree.nodes if n.label=='日光色彩')
-    sat.inputs['Saturation'].default_value=1.105
+    if scene.objects[SUN].animation_data:
+        for i in range(8):
+            for f in (1+i*180,180+i*180):
+                sat.inputs['Saturation'].default_value=.94 if i in {3,4,6} else 1.06
+                sat.inputs['Saturation'].keyframe_insert(data_path='default_value',frame=f)
+    else:
+        sat.inputs['Saturation'].default_value=1.06
+
+
+def soft_light(scene,bg):
+    from photography import ASSETS
+    # A second full irradiance map supplies diffuse light, specular highlights,
+    # sky and water reflections together. Changes take place at integer cuts.
+    nt=scene.world.node_tree
+    g=Graph(nt)
+    clear=next(n for n in nt.nodes if n.type=='TEX_ENVIRONMENT')
+    overcast=g.node('TexEnvironment',-663,580,'Farm Field Pure Sky · Poly Haven CC0')
+    overcast.image=bpy.data.images.load(str(ASSETS/'farm_field_puresky_4k.hdr'),check_existing=True)
+    g.set(overcast.inputs[0],clear.inputs[0].links[0].from_socket)
+    mix=g.node('MixRGB',-124,437,'晴空与层云')
+    g.set(mix.inputs[1],bg.inputs[0].links[0].from_socket)
+    g.set(mix.inputs[2],overcast.outputs[0])
+    g.set(bg.inputs[0],mix.outputs[0])
+    sun=scene.objects[SUN].data
+    for i in range(8):
+        cloudy=i in {3,4,6}
+        for frame in (1+i*180,180+i*180):
+            mix.inputs[0].default_value=1. if cloudy else 0.
+            mix.inputs[0].keyframe_insert('default_value',frame=frame)
+            sun.energy=.49 if cloudy else 7.05
+            sun.keyframe_insert('energy',frame=frame)
+            sun.angle=.18 if cloudy else .01676
+            sun.keyframe_insert('angle',frame=frame)
 
 
 def rootbeds(plan,col,level):
@@ -119,3 +159,42 @@ def rootbeds(plan,col,level):
                 a=g(0,tau);i=cos(a)*w;j=sin(a)*w
                 b.face([(u-j*.44,v+i*.44,-.004),(u+j*.4,v-i*.4,.001),(u+i*2,v+j*2,g(.052,.235))],rnd.choice(palette[4:8]))
     b.flush()
+
+
+def aeration():
+    """Gravity waves from the three aerators, in lake coordinates and seconds."""
+    from math import tau,sqrt
+    from yibin_camera import world
+    mat=bpy.data.materials.get('water')
+    if not mat or not mat.node_tree:return
+    g=Graph(mat.node_tree)
+    shader=next(n for n in mat.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+    origin=g.node('NewGeometry',-2210,-1240,'世界坐标').outputs['Position']
+    # Phase speed of a deep-water wave, omega**2=g*k. The spectrum covers
+    # capillary-scale wind chop plus two 0.44 / 0.76 metre gravity-wave bands.
+    t=g.node('Value',-1810,-1720,'时间，秒').outputs[0]
+    t.driver_add('default_value').driver.expression='(frame-1)/24.0'
+    phase=g.noise(origin,.61,3.2,-2050,-1510,'打散落水环',.0031)
+    error=g.op('MULTIPLY',phase,.165,-1830,-1550)
+    dist=None
+    for j,xy in enumerate([(45,116),(49,163),(65,197)]):
+        distance=g.node('VectorMath',-1990,-990-164*j,'至喷头距离')
+        distance.operation='DISTANCE'
+        g.set(distance.inputs[0],origin);g.set(distance.inputs[1],world((*xy,-1.58)))
+        d=distance.outputs['Value']
+        dist=d if dist is None else g.op('MINIMUM',dist,d,-1720,-960-170*j)
+    radius=g.op('ADD',dist,error,-1560,-1220)
+    fade=g.remap(radius,3.,12.4,1.,0.,-1370,-920,'涟漪衰减')
+    fade.node.interpolation_type='SMOOTHERSTEP'
+    result=None
+    for i,wavelength in enumerate((.44,.76)):
+        k=tau/wavelength
+        angle=g.op('MULTIPLY',radius,k,-1360,-1230-i*378)
+        offset=g.op('MULTIPLY',t,sqrt(k*9.81),-1360,-1415-i*378)
+        w=g.op('SUBTRACT',angle,offset,-1140,-1310-i*378)
+        s=g.op('SINE',w,0,-963,-1310-i*378)
+        result=s if result is None else g.op('ADD',result,s,-770,-1395)
+    amp=g.op('MULTIPLY',fade,result,-528,-1239)
+    normal=g.bump(amp,.79,.012,-292,-1132,'落水扰动与扩散')
+    g.set(normal.node.inputs['Normal'],shader.inputs['Normal'].links[0].from_socket)
+    g.set(shader.inputs['Normal'],normal);g.set(shader.inputs['Coat Normal'],normal)

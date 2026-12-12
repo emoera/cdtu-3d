@@ -55,8 +55,10 @@ def glass(m):
     tr=m.node_tree
     tr.nodes.clear()
     g=Graph(tr)
-    pane=int(m.name[len('glass_room')])
+    corner=m.name.startswith('yb_cornercoat')
+    pane=2+int(m.name[-1]) if corner else int(m.name[len('glass_room')])
     trans=(.885,.76,.65,.54,.425)[pane]
+    if corner:trans*=.47
     coords=g.node('NewGeometry',-1600,40,'玻璃位置').outputs['Position']
     slow=g.noise(coords,.37,2.1,-1400,40,'玻璃面轻微波曲')
     normal=g.bump(slow,.28,.028,-1140,20,'玻璃微扰')
@@ -69,6 +71,10 @@ def glass(m):
     gloss=g.node('BsdfAnisotropic',-434,-215,'冷色镀膜反射')
     g.set(gloss.inputs['Color'],(.19+.055*pane,.26+.066*pane,.29+.074*pane,1.))
     g.set(gloss.inputs['Roughness'],.038+.010*pane)
+    if corner:
+        g.set(gloss.inputs['Color'],(.51,.68,.76,1.))
+        g.set(gloss.inputs['Roughness'],.033)
+        diffuse.inputs[0].default_value=(.28,.47,.52,1.)
     g.set(gloss.inputs['Normal'],normal)
     mix=g.node('MixShader',-96,40,'中空玻璃')
     g.set(mix.inputs[0],fact)
@@ -141,7 +147,7 @@ def optics(scene):
     cam.dof.use_dof=True
     cam.dof.aperture_fstop=8.0
     cam.dof.aperture_blades=9
-    for i,(a,b) in enumerate([(810,730),(485,418),(35,29),(27,16),(90,71),(132,108),(108,85),(249,342)]):
+    for i,(a,b) in enumerate([(810,730),(485,418),(35,29),(35,25),(57,50),(132,108),(87,69),(249,342)]):
         for frame,dist in ((1+i*180,a),(180+i*180,b)):
             cam.dof.focus_distance=dist
             cam.dof.keyframe_insert('focus_distance',frame=frame)
@@ -150,7 +156,7 @@ def optics(scene):
 def apply(scene,quality='final',hour=10.1):
     daylight(scene,hour)
     for m in bpy.data.materials:
-        if m.name.startswith('glass_room'):glass(m)
+        if m.name.startswith(('glass_room','yb_cornercoat')):glass(m)
         elif m.name=='mountain':reflected_air(m)
         elif m.name in _SCANS:scans(m)
     if quality=='movie':
@@ -237,7 +243,7 @@ def scans(m):
     ao=g.node('AmbientOcclusion',-590,-2670,'基脚与窗缘接触遮蔽')
     ao.samples=5
     ao.inputs['Distance'].default_value=1.17 if m.name in ('paving','grass','asphalt') else .58
-    contact=g.remap(ao.outputs['AO'],.17,1.,.27,1.,-345,-2436)
+    contact=g.remap(ao.outputs['AO'],.17,1.,.50 if m.name=='grass' else .27,1.,-345,-2436)
     colour=g.mix(colour,contact,.82,128,867,'MULTIPLY')
     g.set(p.inputs['Base Color'],colour)
     roughness=g.remap(rough,.45,1.,.32,.88,-1260,-1410)

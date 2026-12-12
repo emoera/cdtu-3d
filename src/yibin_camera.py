@@ -4,7 +4,7 @@ All camera, aim and optional arc coordinates below use the same local metre
 frame as the main library. A cut is between two adjacent *integer* frames.
 No scene handlers, external dependencies, driver scripts or F-Curve internals.
 """
-from math import atan2, cos, hypot, pi, radians, sin
+from math import atan2, cos, hypot, pi, radians, sin, tau
 from typing import NamedTuple
 
 
@@ -30,20 +30,20 @@ class Move(NamedTuple):
 # The positions are physical places in one scene. Changing the lens alters
 # framing alone. No object visibility or scale is animated between shots.
 SHOTS = (
-    Move("山谷全景", 36, (421, -680, 372), (336, -618, 324),
-         (-26, 36, 0), (-16, 40, 0), (3, 4, 2)),
+    Move("山谷全景", 34.0, (410, -638, 444), (329, -547, 390),
+         (-14, 11, 0), (-27, 22, 0), (4, -2, 1.3)),
     Move("大学路正轴", 37, (2, -540, 84), (2, -450, 54),
          (0, -35, 44), (0, -35, 32)),
     Move("校门题字", 37, (-4.0, -303, 2.4), (3.2, -295, 2.08),
          (2, -270, 3.68), (2, -270, 3.24), (0, .34, 0)),
-    Move("校徽广场步行", 31, (-.8, -245, 1.76), (-5.4, -235.4, 1.76),
-         (1, -221, 2.34), (-1.2, -221, 2.27), (.43, .19, 0)),
-    Move("图书馆正立面", 25, (33, -107, 9), (-9, -101, 18),
-         (-1, -26, 18.1), (-8, -26, 19), (0, -2.2, .7)),
+    Move("校徽广场步行", 44, (.2, -256, 1.79), (-2.1, -246, 1.73),
+         (.74, -186, 4.82), (-.8, -186, 4.72), (.26, .17, .05)),
+    Move("图书馆正立面", 25, (8, -85, 1.83), (-9.5, -79, 2.51),
+         (.5, -28, 18.25), (-1.1, -28, 18.93), (.45, .38, .3)),
     Move("博翠湖与仲弘楼", 24, (58, 207, 1.6), (43, 186, .9),
          (-29, 100, 8.0), (-23, 88, 8.5), (-1.1, .7, -.32)),
-    Move("学生活动中心", 30, (60, 142, 8.2), (38, 174, 11),
-         (27, 252, 7.5), (26, 252, 7.6), (1.4, 1.0, -.7)),
+    Move("学生活动中心", 31, (47, 159, 3.32), (26, 177, 1.38),
+         (26, 246, 7.09), (25, 246, 7.24), (.28, .88, -.33)),
     Move("湖区回望", 34, (-185, 256, 63), (-253, 327, 123),
          (-42, 83, 17), (-45, 92, 7), (-4, -2, -1.8)),
 )
@@ -69,14 +69,31 @@ def pose(frame):
     u = ((frame-1) % STRIDE) / (STRIDE-1)
     # Nonzero speed at both ends keeps the cuts in motion. The mild arc
     # is quadratic, so camera acceleration and turn rate remain bounded.
-    t = .72*u + .28*u*u*(3.-2.*u)
+    index = (frame-1)//STRIDE
+    seconds = u*(STRIDE-1)/FPS
+    envelope = sin(pi*u)**2
+    phase = index*2.781
+    # Stabilized gimbal. Simulate smooth changes in flight speed and tracking
+    # lag before evaluating the camera in world space. No screen-space warp.
+    throttle = .012*sin(tau*.237*seconds+phase)+.003*sin(4.01*seconds+.13*index)
+    t = .72*u + .28*u*u*(3.-2.*u) + throttle*envelope
     p = tuple(a+(b-a)*t + d*(4.*t*(1.-t))
               for a, b, d in zip(shot.start, shot.end, shot.arc))
     target = tuple(a+(b-a)*t for a, b in zip(shot.aim0, shot.aim1))
+    walk = index in (2,3,4)
+    a = tau*(.83 if walk else .207)*seconds+phase
+    radius = .026 if walk else .37 if index in (0,1,7) else .124
+    sway = radius*envelope
+    p = (p[0]+sway*(sin(a)+.31*sin(1.44*a)), p[1]+sway*.37*cos(a),
+         p[2]+sway*(.54*sin(2*a+.82) + .27*cos(1.271*a)))
     dx, dy, dz = (a-b for a, b in zip(target, p))
-    # In Blender +Y is camera up, -Z forward. An explicitly level horizon
-    # avoids roll drift and quaternion sign changes on the lake's reverse.
-    rot = (pi/2 + atan2(dz, hypot(dx, dy)), 0., YAW + atan2(-dx, dy))
+    # Pitch and yaw corrections lag slightly behind the gimbal base.
+    # Amplitudes are photographic assumptions, not camera telemetry.
+    gain = radians(.058 if walk else .046)*envelope
+    pitch = gain*(sin(3.64*seconds+phase)+.37*cos(9.1*seconds+.43*phase))
+    yaw = gain*(1.13*sin(2.7*seconds-phase)+.28*cos(7.03*seconds+phase))
+    roll = gain*(.58*sin(3.04*seconds+phase)+.26*sin(2*a))
+    rot = (pi/2 + atan2(dz, hypot(dx, dy))+pitch, roll, YAW + atan2(-dx, dy)+yaw)
     return world(p), rot, shot.lens
 
 

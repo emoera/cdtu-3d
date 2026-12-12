@@ -4,7 +4,7 @@ Furniture, trim and services are explicit modelling assumptions. The envelope,
 floor elevations, passage and open courts belong to yibin_facades. Nothing
 here depends on the camera, screen coordinates or the rendering engine.
 """
-from math import pi
+from math import pi, cos, sin
 from random import Random
 
 # The five glazing grades are thin panes. lookdev applies their view-dependent
@@ -13,7 +13,7 @@ _TINTS = ('#8aa8af','#73969f','#62838e','#486978','#365766')
 _FINISH = {
     'paint':'#e0ddd3', 'chalk':'#e6e9e7', 'chalk_rim':'#96a59e',
     'ceiling':'#dfdbcf', 'tile':'#c3c0b4', 'timber':'#e8b370',
-    'stone':'#999793', 'veneer':'#d5b99b', 'rail':'#282a30', 'orange':'#df7629', 'oak':'#966549',
+    'column':'#dedcda', 'stone':'#999793', 'veneer':'#d5b99b', 'rail':'#282a30', 'orange':'#df7629', 'oak':'#966549',
     'chair':'#59636b', 'pinboard':'#757064', 'base':'#615e58',
     'shade0':'#a4adac', 'shade1':'#b6ae9f', 'shade2':'#9babae',
     'shade3':'#d3caba', 'gasket':'#2d363a', 'panel0':'#d9d6cf',
@@ -193,7 +193,138 @@ def _table(f,x,y,z,w,full,rng):
             f.box(x-.154,y+.034,z+.785,.285,.206,.005,'room_ceiling')
 
 
-def _classroom(f,x,w,start,depth,floor,rng):
+def _laminates(b):
+    """Lacquered ash and the powder coat on the prototype classroom fixtures."""
+    b.define('room_steel','#494d51',.291,.414)
+    b.define('room_latch','#a1a2a0',.218,.72)
+    b.define('room_edge','#c58b56',.395)
+    b.define('room_reveal','#745541',.505)
+    b.define('room_ink','#444f74',.513)
+    b.define('room_red','#903831',.418)
+    for i,colour in enumerate(('#dca468','#edbd7e','#e5b271','#dfae72')):
+        m = b.define('room_ash'+str(i),colour,.37)
+        if not getattr(m,'node_tree',None):
+            continue
+        p = next((n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED'),None)
+        if not p or p.inputs['Base Color'].is_linked:
+            continue
+        from lookdev import Graph
+        g = Graph(m.node_tree)
+        uv = g.node('TexCoord',-1810,240,'米制坐标').outputs['UV']
+        # The writing surface is long along local Y. Rotate the stock a few
+        # degrees per cut and offset it in the grain, even for adjacent leaves.
+        rotate = g.node('VectorRotate',-1580,240,'面板木纹方向')
+        rotate.rotation_type = 'Z_AXIS'
+        g.set(rotate.inputs['Vector'],uv)
+        g.set(rotate.inputs['Angle'],(.026,-.041,.073,-.015)[i])
+        coord = g.vec('ADD',rotate.outputs[0],(3.782*i,.56*i,0.),-1340,330)
+        grain_uv = g.vec('MULTIPLY',coord,(11.+2*i,1.,1.),-1140,280)
+        pattern = g.noise(grain_uv,4.72,3.,-970,340,'旋切纹')
+        fine = g.noise(grain_uv,19.2,2.,-970,40,'纤维')
+        variation = g.noise(coord,5.64,3.,-970,-260,'磨耗')
+        texture = g.op('MULTIPLY',pattern,fine,-704,340)
+        tint = g.mix(m.diffuse_color,texture,.276,-476,330,'MULTIPLY')
+        g.set(p.inputs['Base Color'],tint)
+        gloss = (.236,.324,.298,.353)[i]
+        g.set(p.inputs['Roughness'],g.remap(variation,.26,.72,gloss,gloss+.183,-529,12))
+        g.set(p.inputs['Normal'],g.bump(texture,.25,.00026,-470,-183))
+        g.set(p.inputs['Coat Weight'],.198-i*.028)
+        g.set(p.inputs['Coat Roughness'],.238+i*.037)
+
+
+def _desk_leaf(f,x,y,z,w,d,thick,r,mat):
+    """Rounded laminate, with a tangent break at the edge band above the core."""
+    loops = []
+    for dz,cut in ((0.,.004),(.004,0.),(thick-.005,0.),(thick-.0015,.0019),(thick,.005)):
+        for i in range(4):
+            a = i*pi/2
+            u = x+(w*.5-r)*(1 if i in (0,3) else -1)
+            v = y+(d*.5-r)*(1 if i<2 else -1)
+            for j in range(4):
+                angle = a+pi*j/6
+                loops.append(f.pt(u+(r-cut)*cos(angle),v+(r-cut)*sin(angle),z+dz))
+    # f.pt maps outward to -Y. Clockwise winding on the top faces upwards.
+    n = 16
+    faces = [list(range(n)), list(reversed(range(4*n,5*n)))]
+    for ring in range(4):
+        base = ring*n
+        for i in range(n):
+            a,b = base+i,base+(i+1)%n
+            faces.append((a,a+n,b+n,b))
+    f.b.mesh(loops,faces,mat)
+
+
+def _reading_desk(f,x,y,z,w,rng):
+    """Two separately edged tops and a braced steel bench, in the close room."""
+    cuts = rng.sample(range(4),2)
+    for i,s in enumerate((-1,1)):
+        u = x+s*w*.25
+        _desk_leaf(f,u,y,z+.728,w*.5-.003,.423,.031,rng.uniform(.012,.021),'room_ash'+str(cuts[i]))
+    f.box(x,y,z+.722,w-.065,.143,.016,'room_steel')
+    f.box(x,y-.167,z+.574,w-.104,.021,.167,'room_edge')
+    f.box(x,y+.012,z+.604,w-.073,.378,.017,'room_ash'+str(cuts[1]))
+    f.box(x,y+.201,z+.604,w-.075,.006,.014,'room_edge')
+    f.box(x,y+.007,z+.662,.014,.33,.123,'room_steel')
+    f.box(x,y-.164,z+.48,w-.099,.041,.039,'room_steel')
+    _desk_leaf(f,x,y+.412,z+.421,w-.09,.343,.033,.042,'room_edge')
+    f.sheet(x,y+.642,z+.624,w-.095,.359,'room_ash'+str(cuts[0]),-.067)
+    f.line((x-w*.48,y+.638,z+.807),(x+w*.48,y+.638,z+.807),.021,'room_steel',10)
+    for s in (-1,0,1):
+        u = x+s*(w*.5-.046)
+        f.line((u,y+.563,z+.418),(u,y+.638,z+.802),.024,'room_steel',10)
+        f.line((u,y+.629,z+.803),(u,y+.666,z+.803),.009,'room_latch',8)
+    for s in (-1,1):
+        u = x+s*(w*.5-.061)
+        f.line((u,y-.019,z+.049),(u,y+.021,z+.728),.033,'room_steel',10)
+        f.line((u,y+.404,z+.049),(u,y+.404,z+.432),.029,'room_steel',10)
+        f.line((u,y+.017,z+.409),(u,y+.587,z+.409),.026,'room_steel',9)
+        f.line((u,y-.151,z+.696),(u,y+.105,z+.696),.033,'room_steel',9)
+        f.line((u,y-.193,z+.037),(u,y+.572,z+.037),.031,'room_steel',9)
+        for dy in (-.187,.55):
+            f.box(u,y+dy,z+.013,.079,.101,.026,'room_gasket')
+            f.b.cylinder(f.pt(u,y+dy,z+.07),.014,.012,'room_latch',n=6)
+        for dy,dz in ((.018,.699),(.396,.413)):
+            f.line((u, y+dy,z+dz),(u+s*.038,y+dy,z+dz),.016,'room_latch',8)
+    # Sparse loose objects use the same per-room seed on every rebuild.
+    if rng.random()<.18:
+        u,v = x+rng.choice((-1,1))*w*.219, y+rng.uniform(-.035,.031)
+        angle = f.a+rng.uniform(-.21,.2)
+        cover = rng.choice(('room_ink','room_shade2','room_guide'))
+        for dz,t,material in ((.761,.004,cover),(.769,.012,'room_ceiling'),(.776,.002,cover)):
+            f.b.box(f.pt(u,v,z+dz),(.199,.267,t),material,angle)
+        f.line((u+.147,v-.05,z+.765),(u+.17,v+.088,z+.765),.005,'room_ink',7)
+
+
+def _door_trim(f,x,y,z):
+    """Recess the closed leaf between planted stops and a mitred architrave."""
+    # The structural core is behind this door. Do not imply an open passage.
+    f.box(x,y+.038,z+1.142,1.144,.083,2.284,'room_gasket')
+    f.box(x,y+.094,z+1.102,.963,.043,2.182,'room_timber')
+    for sign in (-1,1):
+        u = x+sign*.527
+        f.box(u,y+.081,z+1.126,.083,.142,2.252,'room_reveal')
+        f.box(u,y+.154,z+1.126,.069,.014,2.252,'room_edge')
+        f.box(u+sign*.038,y+.085,z+1.126,.013,.107,2.252,'room_oak')
+        f.box(u-sign*.035,y+.144,z+1.126,.009,.024,2.25,'room_gasket')
+    f.box(x,y+.085,z+2.239,1.12,.134,.08,'room_reveal')
+    f.box(x,y+.155,z+2.239,1.127,.014,.072,'room_edge')
+    f.box(x,y+.125,z+.089,.947,.017,.127,'steel')
+    f.box(x,y+.119,z+1.633,.403,.019,.654,'room_latch')
+    f.box(x,y+.131,z+1.633,.381,.009,.635,'room_rail')
+    f.sheet(x,y+.138,z+1.633,.351,.597,'room_guide')
+    f.sheet(x,y+.142,z+1.633,.351,.597,'glass_room2')
+    for h in (.245,1.119,2.019):
+        f.b.cylinder(f.pt(x-.48,y+.146,z+h),.014,.127,'room_latch',n=9)
+    f.box(x+.389,y+.126,z+1.016,.061,.023,.162,'room_latch')
+    f.line((x+.389,y+.121,z+1.052),(x+.389,y+.193,z+1.052),.021,'room_latch',10)
+    f.line((x+.389,y+.193,z+1.052),(x+.253,y+.193,z+1.052),.016,'room_latch',10)
+    f.line((x+.389,y+.135,z+.972),(x+.389,y+.143,z+.972),.013,'room_rail',8)
+    f.box(x+.812,y+.018,z+1.283,.141,.037,.092,'room_ceiling')
+    for j in (-1,0,1):
+        f.box(x+.812+j*.039,y+.041,z+1.283,.035,.018,.065,'white')
+
+
+def _classroom(f,x,w,start,depth,floor,rng,detailed=False):
     """Rotate furnishings so daylight falls from the students' left.
 
     School photograph https://www.cdtu.edu.cn/info/1385/22140.htm and
@@ -234,6 +365,14 @@ def _classroom(f,x,w,start,depth,floor,rng):
         f.box(u,front+1.11,floor+1.026,1.03,.612,.264,'silver')
         f.box(u,front+1.422,floor+1.063,.562,.021,.144,'room_orange')
         f.box(u,front+1.11,floor+.049,.924,.555,.098,'room_base')
+    if detailed:
+        for i,cap in enumerate(('room_ink','room_red','room_rail')):
+            u = center+bw*.254+i*.181
+            f.line((u,front+.234,floor+1.137),(u+.11,front+.234,floor+1.137),.01,'white',8)
+            f.line((u+.109,front+.234,floor+1.137),(u+.143,front+.234,floor+1.137),.012,cap,8)
+        f.box(center-.51,front+.217,floor+1.149,.146,.069,.043,'room_shade2')
+        f.box(center-.51,front+.217,floor+1.169,.147,.071,.016,'room_ink')
+        f.box(center,front+.179,floor+2.352,bw+.033,.102,.024,'room_latch')
     cols = 3 if depth>5.77 else 2
     # The film mesh simplifies rows seen through glass at a distance.
     rows = max(1,min(5 if not f.lod else 3,int(w-2.7)))
@@ -241,10 +380,14 @@ def _classroom(f,x,w,start,depth,floor,rng):
         y = front+2.33+max(0.,w-3.85)*i/max(1,rows-1)
         for j in range(cols):
             tx = center+depth*.901*((j+.5)/cols-.5)
-            _table(f,tx,y,floor,min(depth*.653/cols,1.62),not f.lod,rng)
+            span = min(depth*.653/cols,1.62)
+            if detailed:
+                _reading_desk(f,tx,y,floor,span,rng)
+            else:
+                _table(f,tx,y,floor,span,not f.lod,rng)
 
 
-def room(f,x,w,start,depth,z0,pitch,rng,office=False):
+def room(f,x,w,start,depth,z0,pitch,rng,office=False,detailed=False):
     """Set dressing in the actual space between windows and a recessed core."""
     rear = start-depth
     if w<1.45 or depth<1.24:
@@ -279,18 +422,22 @@ def room(f,x,w,start,depth,z0,pitch,rng,office=False):
     if w<3.4 or depth<2.38:
         return
     door_x = x-w*.32
-    f.box(door_x,rear+.053,floor+1.135,1.12,.137,2.27,'room_base')
-    f.box(door_x,rear+.142,floor+1.127,.975,.063,2.16,'room_timber')
-    f.box(door_x,rear+.179,floor+1.645,.422,.034,.669,'room_chair')
-    f.sheet(door_x,rear+.197,floor+1.645,.373,.619,'room_guide')
-    f.sheet(door_x,rear+.201,floor+1.645,.368,.614,'glass_room2')
-    if not f.lod:
-        f.box(door_x+.389,rear+.183,floor+1.016,.064,.023,.175,'frame')
-        f.box(door_x+.389,rear+.221,floor+1.05,.039,.067,.038,'silver')
-        f.box(door_x+.334,rear+.251,floor+1.05,.138,.027,.024,'silver')
-        f.sheet(door_x,rear+.178,floor+.16,.95,.148,'silver')
+    if detailed:
+        _laminates(f.b)
+        _door_trim(f,door_x,rear,floor)
+    else:
+        f.box(door_x,rear+.053,floor+1.135,1.12,.137,2.27,'room_base')
+        f.box(door_x,rear+.142,floor+1.127,.975,.063,2.16,'room_timber')
+        f.box(door_x,rear+.179,floor+1.645,.422,.034,.669,'room_chair')
+        f.sheet(door_x,rear+.197,floor+1.645,.373,.619,'room_guide')
+        f.sheet(door_x,rear+.201,floor+1.645,.368,.614,'glass_room2')
+        if not f.lod:
+            f.box(door_x+.389,rear+.183,floor+1.016,.064,.023,.175,'frame')
+            f.box(door_x+.389,rear+.221,floor+1.05,.039,.067,.038,'silver')
+            f.box(door_x+.334,rear+.251,floor+1.05,.138,.027,.024,'silver')
+            f.sheet(door_x,rear+.178,floor+.16,.95,.148,'silver')
     if not office and depth>3.86 and w>4.55:
-        _classroom(f,x,w,start,depth,floor,rng)
+        _classroom(f,x,w,start,depth,floor,rng,detailed)
         return
     xb,wb = x+w*.116,w*.482
     if not office:
@@ -338,7 +485,11 @@ def floor_zone(f,side,z,pitch,depth,seed,*,start=-.35,office=False,gap=0.):
         f.box(middle-section*.5,start-depth*.5,z+pitch*.5,.137,depth,pitch-.134,'room_paint')
         for i in range(n):
             rng = Random(f'{seed}/{side}/{z}/{middle}/{i}')
-            room(f,middle+w*(i+.5-n/2),w,start,depth,z,pitch,rng,office)
+            # Limit the furniture workshop detail to one representative
+            # classroom in Zaoqing A, front wing, fourth storey (site seed 103).
+            detailed = (f.lod==0 and not office and side==0 and seed==103 and
+                        i==n//2 and abs(z-3*pitch)<.001)
+            room(f,middle+w*(i+.5-n/2),w,start,depth,z,pitch,rng,office,detailed)
 
 
 def frame_trim(f,x,dep,z,w,h):
@@ -605,6 +756,83 @@ def _hall_lining(f,width,back,low,high,stair,fore):
         f.box((a+c)/2,-back*k,high-.404,c-a,.142,.186,'room_rail')
 
 
+def _stair_skin(f,a,b,z0,z1,y0,y1,low,high,mat):
+    """Continuous folded fascia along a level landing or a pitched flight."""
+    verts = [f.pt(x,y,z+dz) for dz in (low,high) for x,y,z in (
+        (a,y0,z0),(b,y0,z1),(b,y1,z1),(a,y1,z0))]
+    f.b.mesh(verts,[(0,1,2,3),(4,7,6,5),(0,4,5,1),(1,5,6,2),
+                    (2,6,7,3),(3,7,4,0)],mat)
+
+
+def _landing_rail(f,x0,y0,z0,x1,y1,z1):
+    """Glass infill between stainless posts, including the landing returns."""
+    length = ((x1-x0)**2+(y1-y0)**2)**.5
+    count = max(1,round(length/1.02))
+    def pt(t,h=0):
+        return (x0+(x1-x0)*t,y0+(y1-y0)*t,z0+(z1-z0)*t+h)
+    f.line(pt(0,1.061),pt(1,1.061),.035,'silver',10)
+    f.line(pt(0,.09),pt(1,.09),.022,'steel',7)
+    for j in range(count):
+        t = j/count
+        f.line(pt(t,-.072),pt(t,1.061),.024,'silver',8)
+        f.line(pt(t,-.01),pt(t,.097),.051,'steel',8)
+        s,e = t+.03/length,(j+1)/count-.03/length
+        f.b.face([f.pt(*pt(u,z)) for u,z in (
+            (s,.124),(e,.124),(e,1.012),(s,1.012))],'glass_room0')
+        if not f.lod:
+            for z in (.26,.881):
+                f.line(pt(t,z),pt(t+.073/length,z),.022,'steel',6)
+
+
+def _external_soffit(f,w,h,left,low,deck):
+    """Match the slab and outer rail in yibin_facades._activity_aperture.
+
+    The aperture photographs (Y03/Y04) show a planar inclined soffit and
+    glazed guards. Keep the existing treads exposed only on their upper side.
+    """
+    radius = min(h*.24,w*.071)
+    start = left+.75
+    end = start+1.217*radius
+    west = left-.916
+    # A return along the lobby edge closes the exposed side of the landing.
+    for a,b,z0,z1,offset in ((west,start,low,low,-.348),(start,end,low,deck,-.113)):
+        _stair_skin(f,a,b,z0,z1,offset,1.912,-.765,-.322,'room_ceiling')
+        _stair_skin(f,a,b,z0,z1,offset-.071,offset+.075,-.762,.199,'room_panel0')
+        _stair_skin(f,a,b,z0,z1,offset-.077,offset-.064,-.692,-.671,'room_course')
+        _stair_skin(f,a,b,z0,z1,offset-.079,offset+.074,.176,.206,'room_flash')
+        if not f.lod:
+            n = max(2,round((b-a)/1.074))
+            for j in range(1,n):
+                u = a+(b-a)*j/n
+                z = z0+(z1-z0)*j/n
+                f.box(u,offset-.074,z-.22,.008,.009,.795,'room_grout')
+                f.box(u,(offset+1.912)*.5,z-.766,.011,1.912-offset,.006,'room_grout')
+    # The flat soffit continues as far as the returning flight.
+    _stair_skin(f,west,start,low,low,-2.56,-.347,-.765,-.333,'room_ceiling')
+    _stair_skin(f,west,west+.133,low,low,-2.56,1.91,-.76,.143,'room_panel0')
+    _stair_skin(f,start,start+.166,low,low,-2.56,-.055,-.753,.149,'room_panel0')
+    _stair_skin(f,end,end+7.262,deck,deck,-.103,-.04,-.763,.131,'room_panel0')
+    # Both branches of the returning handrail turn around the staggered
+    # bottom landing. Keep the path onto the top and bottom treads clear.
+    nodes = [(left-.894,-2.407,low),(left-.894,1.89,low)]
+    _landing_rail(f,*nodes[0],*nodes[1])
+    path = [(left+.894,-2.407,low),(left+.894,-.153,low),
+            (end,-.153,deck),(end+4.93,-.153,deck)]
+    for a,b in zip(path,path[1:]):
+        _landing_rail(f,*a,*b)
+
+
+def _hall_column(f,x,y,low,tall,main):
+    """A finer circular profile avoids broad bands on the cylindrical piers."""
+    n = (160 if main else 48) if not f.lod else 24
+    f.b.cylinder(f.pt(x,y,low+tall*.5),.241,tall,'room_column',n=n)
+    f.b.cylinder(f.pt(x,y,low+.079),.247,.158,'silver',n=n)
+    if main:
+        f.b.cylinder(f.pt(x,y,low+.162),.244,.009,'room_gasket',n=n)
+        f.b.cylinder(f.pt(x,y,low+tall-.501),.257,.068,'room_flash',n=n)
+        f.b.cylinder(f.pt(x,y,low+tall-.452),.283,.032,'room_gasket',n=n)
+
+
 def activity_hall(f,w,h,back):
     """The Y03 lobby has a light timber raft, dark mullions and side stair."""
     b = f.b
@@ -643,6 +871,7 @@ def activity_hall(f,w,h,back):
     # Return flight from the sheltered lower landing into the lobby.
     low = h*(.642-.624*.24)
     left = -.071*w-.706*.24*h
+    _external_soffit(f,w,h,left,low,deck)
     risers = 16
     for j in range(risers):
         t = -2.407-3.982*(j+.5)/risers
@@ -654,11 +883,20 @@ def activity_hall(f,w,h,back):
                 f.box(left+sign*.894,t,elevation+.568,.044,.044,1.124,'steel')
     for sign in (-1,1):
         u = left+sign*.894
+        # Close the stair-side cut edge with a continuous stringer.
+        f.b.face([f.pt(u+sign*.061,t,z+dz) for t,z,dz in (
+            (-2.407,low,-.464),(-6.39,floor,-.464),
+            (-6.39,floor,.076),(-2.407,low,.076))],'room_panel0')
+        f.line((u+sign*.061,-2.407,low+.074),
+               (u+sign*.061,-6.39,floor+.074),.024,'silver',8)
         f.b.face([f.pt(u,t,z+dz) for t,z,dz in (
             (-2.407,low,-.186),(-6.39,floor,-.186),
             (-6.39,floor,1.066),(-2.407,low,1.066))],'glass_room0')
         f.line((left+sign*.894,-2.407,low+1.094),
                (left+sign*.894,-6.39,floor+1.094),.037,'silver')
+    b.face([f.pt(left+dx,y,z-.464) for dx,y,z in (
+        (-.955,-2.407,low),(.955,-2.407,low),(.955,-6.39,floor),(-.955,-6.39,floor))],
+        'room_ceiling')
     for i in range(3):
         low = (0.,floor,deck)[i]
         high = (floor,deck,h)[i]
@@ -685,8 +923,7 @@ def activity_hall(f,w,h,back):
         # Regular columns and intermittent low rails along the promenade.
         for j in range(1,8):
             x = width*(j/8-.5)
-            f.b.cylinder(f.pt(x,-back*.708,low+tall*.5),.241,tall,'cdtuf_panel',n=18)
-            f.b.cylinder(f.pt(x,-back*.708,low+.079),.247,.158,'silver',n=18)
+            _hall_column(f,x,-back*.708,low,tall,i==1)
             if i==2 and j not in (3,5):
                 f.box(x,-1.577,low+.566,.047,.067,1.082,'steel')
         if i==2:

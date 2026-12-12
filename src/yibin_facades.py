@@ -394,6 +394,20 @@ def _glazed_front(f, kind, h, pitch, count):
                     x = pos+s*bay*.25
                     rooms.light(f,x,base+stride*.5,half_width,stride,-.30,rng,
                                 clerestory=True,curtain=not (left and i==1))
+                    if left and i==1:
+                        # Independent use of blinds behind the recessed office
+                        # gallery, including two groups on the same tube.
+                        local=Random(173+j*33+(1 if s>0 else 0))
+                        drop=(.79,.81,.12,0.,.047,.46,.34,0.,.59)[j]+local.uniform(-.07,.05)
+                        if drop>.06:
+                            top_y=base+stride-.243
+                            width=half_width-.057
+                            blind=drop*(stride-.265)
+                            f.sheet(x,-.661,top_y-.5*blind,width,blind,
+                                    ('room_shade0','room_shade1','room_shade2')[(j//2)%3])
+                            f.box(x,-.667,top_y-blind,width,.037,.042,'room_gasket')
+                        if (j in (1,4,7,8) and s<0):
+                            f.sheet(x-.281,-.313,base+1.326,.31,.226,'room_paint')
                 if not left:
                     f.box(pos,-.205,base+stride*.5,.048,.145,stride,'frame')
             # Zaoqing has a high-contrast alternating stack of short piers.
@@ -1140,8 +1154,24 @@ def _office_corner(f,side,h,pitch):
     width = .86+(f.length-1.72)*round(bays*(.315 if side else .586))/bays
     x = (f.length-width)*(.5 if side==0 else -.5)
     high = 3*pitch-.06
-    f.box(x,.11,high/2,width,.326,high,'glass')
-    f.grid(x,.32,high/2,width,high,max(5,round(width/1.4)),5,'frame')
+    divisions=max(5,round(width/1.4))
+    if f.lod==2:
+        f.box(x,.11,high/2,width,.326,high,'glass')
+    else:
+        # The perimeter wall already has finished offices. A single outer
+        # pane per opening now reflects either the street or the lawn.
+        rng=Random(139210+side*125)
+        for j in range(3):
+            f.b.define('yb_cornercoat'+str(j),('#445b65','#486167','#3c525b')[j],.07,.32)
+        for j in range(5):
+            for k in range(divisions):
+                u=x+width*((k+.5)/divisions-.5)
+                h0=high*(j+.5)/5
+                f.sheet(u,.257,h0,width/divisions,high/5,'yb_cornercoat'+str(rng.choice((0,1,1,2))),
+                        rng.uniform(-.005,.005))
+        for i in (1,2):
+            f.box(x,.207,pitch*i,width,.077,.252,'room_gasket')
+    f.grid(x,.32,high/2,width,high,divisions,5,'frame')
     f.box(x,.414,high,width+1.11,1.31,.33,'red')
     f.box(x+width*(.5 if side==1 else -.5),.414,high/2,.33,1.31,
           high,'red')

@@ -151,10 +151,14 @@ if not web:
     render_yibin.configure(sc,args)
     lookdev.apply(sc,quality=args.quality,hour=args.hour)
     if not pidu:
+        import yibin_foliage
+        report("叶片",yibin_foliage.apply(sc))
         import photography
         photography.apply(sc,quality=args.quality,hour=args.hour)
         cloud_light.install(sc)
         if args.quality=='movie':
+            import yibin_traffic
+            yibin_traffic.animate(sc,plan)
             import yibin_shutter
             yibin_shutter.install(sc)
     sc.frame_set(271)

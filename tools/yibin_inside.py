@@ -2,7 +2,8 @@
 
     blender -b -t 2 --python-exit-code 1 -P tools/yibin_inside.py -- /tmp/inside
 
-The optional --view switch renders just one wing. Uses the project's sky and
+With --check-only, run clearance and surface probes on the selected --view
+without rendering. The default uses both wings with the project's sky and
 glass, local daylight orientation and an indoor exposure. No cutaway walls,
 hidden camera lights, other buildings or landscaping. Does not save a .blend.
 """
@@ -21,6 +22,47 @@ import campuskit
 import lookdev
 import photography
 import yibin_facades
+
+
+def check_interior(obj, item, lod, level):
+    """Regress actual visible surfaces and clearances, in local metres."""
+    w, d, h = item['size']
+    count = 0
+
+    def probe(start, direction, distance=2.):
+        nonlocal count
+        ok, loc, _, face = obj.ray_cast(start, direction, distance=distance)
+        assert ok, (item['name'], 'miss', start)
+        count += 1
+        return loc, obj.data.materials[obj.data.polygons[face].material_index].name
+
+    if item['kind']=='tongbo':
+        # The middle bay on the fourth floor has three banks of two seats.
+        # Sample off-centre to miss the joint in the writing surface.
+        for j in (-1,0,1):
+            y = -d/2+3.41+j*1.838
+            for i in range(3 if lod else 5):
+                x = 2.33+i*(1.934 if lod else .967)
+                for offset,base in ((0.,.759),(.40,.454)):
+                    p, mat = probe((x+offset,y+.083,level+1.23),(0.,0.,-1.))
+                    assert abs(p.z-level-base)<.036, ('desk / seat',i,j,p,mat)
+        p, mat = probe((1.21,-d/2+3.63,level+1.626),(-1.,0.,0.))
+        assert mat=='room_chalk', ('board',p,mat)
+    else:
+        # Under the external flight the soffit should rise continuously,
+        # with inboard guard glass visible from the lobby above the treads.
+        radius = min(h*.24,w*.071)
+        bottom = .642*h-.624*radius
+        start = -.071*w-.706*radius+.75
+        for j in range(11):
+            t = (j+.37)/11
+            x = start+1.217*radius*t
+            z = bottom+(.672*h-bottom)*t
+            p, mat = probe((x,-d/2-.93,z-1.26),(0.,0.,1.))
+            assert abs(p.z-(z-.765))<.012, ('soffit',p,mat)
+            p, mat = probe((x,-d/2+1.1,z+.63),(0.,-1.,0.))
+            assert mat in ('glass_room0','silver','steel'), ('guard',p,mat)
+    print(item['name'], count, 'interior surface checks passed', flush=True)
 
 
 def render(args, item, seed):
@@ -66,6 +108,7 @@ def render(args, item, seed):
     print(kind, len(obj.data.loop_triangles), 'triangles', 'eye', eye, 'target', target,
           'standing on', surface, flush=True)
     if args.check_only:
+        check_interior(obj, item, args.lod, level)
         return
     cam = bpy.data.cameras.new(kind)
     co = bpy.data.objects.new('Eye', cam)
@@ -88,9 +131,9 @@ def render(args, item, seed):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('out', type=Path)
-    parser.add_argument('--samples', type=int, default=12)
+    parser.add_argument('--samples', type=int, default=24)
     parser.add_argument('--check-only', action='store_true')
-    parser.add_argument('--width', type=int, default=768)
+    parser.add_argument('--width', type=int, default=1024)
     parser.add_argument('--lod', type=int, choices=(0,1), default=0)
     parser.add_argument('--view', choices=('tongbo', 'activity'))
     parser.add_argument('--exposure', type=float, default=2.25)

@@ -146,6 +146,8 @@ def _road_detail(b,d):
             b.face([p(s,-w,z),p(q,-w,t),p(q,w,t),p(s,w,z)], 'asphalt')
     # Street paint and staggered lamps on University Road. Existing short
     # approach roads already have paint and vehicles from the campus plan.
+    from campuskit import Kit
+    parked = Kit('校外公路 · 静帧车流', b.collection, lod=b.lod)
     rng = Random(12407592405)
     for ident,kind,width,line in d['axes']:
         if kind not in ('primary','secondary','tertiary'):
@@ -182,10 +184,11 @@ def _road_detail(b,d):
                     cx,cy,_=_tangent(px,py,a,0,-3.86,0)
                     h=_grade(cy)
                     color=rng.choice(('yo_cloud','yo_sky','yo_chalk','yo_slate','yo_window'))
-                    b.box((cx,cy,h+.68),(4.38,1.83,.88),color,a)
-                    b.box((cx,cy,h+1.3),(2.65,1.71,.51),'yo_window',a)
-                    b.box((cx,cy,h+1.57),(2.2,1.68,.08),color,a)
+                    parked.box((cx,cy,h+.68),(4.38,1.83,.88),color,a)
+                    parked.box((cx,cy,h+1.3),(2.65,1.71,.51),'yo_window',a)
+                    parked.box((cx,cy,h+1.57),(2.2,1.68,.08),color,a)
             distance+=length
+    parked.flush()
     _stop(b,d['stop'])
 
 
