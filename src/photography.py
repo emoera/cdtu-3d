@@ -130,6 +130,64 @@ def pane_mask(layer):
     return name
 
 
+def sheltered_surfaces(sc):
+    """Keep outdoor aerosol off short indoor rays without flattening the view.
+
+    The Cycles Mist pass also contains the effects of stochastic transparency.
+    Even a dark frame a few metres from the lens can receive a bright outlier.
+    Write the coverage of the sheltered surfaces themselves, at each sample.
+    Exterior glazing and the water beyond are intentionally left out.
+    """
+    layer=sc.view_layers[0]
+    name='YB shelter'
+    if not layer.aovs.get(name):
+        mask=layer.aovs.add()
+        mask.name=name
+        mask.type='VALUE'
+    for m in bpy.data.materials:
+        if not m.name.startswith('room_') or m.name.startswith('room_lobby_pane'):
+            continue
+        nt=m.node_tree
+        if not nt or any(n.bl_idname=='ShaderNodeOutputAOV' and n.aov_name==name for n in nt.nodes):
+            continue
+        distance=nt.nodes.new('ShaderNodeCameraData')
+        distance.location=(-66,-1010)
+        falloff=nt.nodes.new('ShaderNodeMapRange')
+        falloff.location=(128,-1010)
+        falloff.label='室内近距空气'
+        falloff.clamp=True
+        for socket,val in zip(list(falloff.inputs)[1:5],(18.,38.,1.,0.)):
+            socket.default_value=val
+        nt.links.new(distance.outputs['View Distance'],falloff.inputs[0])
+        write=nt.nodes.new('ShaderNodeOutputAOV')
+        write.aov_name=name
+        write.label='室内近距表面'
+        write.location=(359,-1010)
+        nt.links.new(falloff.outputs[0],write.inputs['Value'])
+    # Keep the original strength socket and any curves on its input.
+    tree=sc.compositing_node_group
+    src=next(n for n in tree.nodes if n.type=='R_LAYERS')
+    mix=next(n for n in tree.nodes if n.label=='远处空气散射')
+    fac=next(s for s in mix.inputs if s.identifier=='Factor_Float')
+    density=fac.links[0].from_node
+    if density.inputs[0].links[0].from_node.label=='室内外空气':return
+    strength=density.inputs[0]
+    invert=tree.nodes.new('ShaderNodeMath')
+    invert.label='非室内表面'
+    invert.location=(-646,-1107)
+    invert.operation='SUBTRACT'
+    invert.inputs[0].default_value=1.
+    invert.use_clamp=True
+    tree.links.new(src.outputs[name],invert.inputs[1])
+    gate=tree.nodes.new('ShaderNodeMath')
+    gate.label='室内外空气'
+    gate.location=(-445,-1104)
+    gate.operation='MULTIPLY'
+    tree.links.new(strength.links[0].from_socket,gate.inputs[0])
+    tree.links.new(invert.outputs[0],gate.inputs[1])
+    tree.links.new(gate.outputs[0],strength)
+
+
 def optics(scene):
     """Per-pixel lens effects. Mist uses the actual antialiased camera distance."""
     if not hasattr(scene,'compositing_node_group'):return
@@ -325,7 +383,8 @@ def day_cycle(scene):
     # twenty minutes of shadow travel in a seven-second take.
     sun=scene.objects[SUN]
     heading=next(n for n in scene.world.node_tree.nodes if n.bl_idname=='ShaderNodeVectorRotate')
-    for i,hour in enumerate((8.32,8.65,9.72,10.8,11.57,16.38,16.68,14.28)):
+    from yibin_hours import HOURS
+    for i,hour in enumerate(HOURS):
         d=_sun(hour)
         for frame in (1+i*180,180+i*180):
             sun.rotation_euler=(-d).to_track_quat('-Z','Y').to_euler()

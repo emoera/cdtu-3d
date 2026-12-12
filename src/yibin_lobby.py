@@ -84,7 +84,39 @@ def _polish(g, p, pos, cut, worn, aisle_y):
     g.set(p.inputs['IOR'], 1.59)
 
 
-def _mineral(b,name,colour,rough,aisle_y=None):
+def _deposits(g, pos, grain, colour, rough, grid):
+    """A broken edge of dry sediment around the feet and glazing shoe.
+
+    Use the actual column pitch and object-space wall position. Keep the
+    dirt continuous across tile boundaries and out of the walking lane.
+    """
+    pitch, y = grid
+    axes = g.node('SeparateXYZ',-3030,2666)
+    g.set(axes.inputs[0],pos)
+    dy = g.op('SUBTRACT',axes.outputs['Y'],y,-2750,2570)
+    if pitch:
+        dx = g.op('PINGPONG',axes.outputs['X'],pitch/2,-2750,2810)
+        x2 = g.op('MULTIPLY',dx,dx,-2490,2840)
+        y2 = g.op('MULTIPLY',dy,dy,-2490,2610)
+        dist = g.op('SQRT',g.op('ADD',x2,y2,-2220,2690),0.,-2000,2690)
+        dist = g.op('SUBTRACT',dist,.26,-1750,2690)
+        tint = (.145,.119,.087,1.)
+    else:
+        dist = g.op('ABSOLUTE',dy,0.,-1740,2680)
+        tint = (.107,.088,.066,1.)
+    sweep = g.noise(pos,13.71,3.4,-2600,2220,'擦拭不及处')
+    edge = g.remap(sweep,.26,.68,-.045,.042,-2190,2190)
+    residue = g.op('ADD',dist,edge,-1450,2650)
+    border = g.remap(residue,.012,.159 if pitch else .396,1.,0.,-1180,2650,'沉尘边沿')
+    grains = g.mix(sweep,grain,.55,-1590,2120)
+    density = g.remap(grains,.374,.665,.036,.61,-1290,2180)
+    film = g.op('MULTIPLY',density,border,-900,2480)
+    soil = g.mix(colour,tint,film,-527,1960)
+    haze = g.op('MULTIPLY',film,.794,-655,2280)
+    return soil,g.op('ADD',rough,haze,-310,2090)
+
+
+def _mineral(b,name,colour,rough,aisle_y=None,grid=None):
     m=b.define(name,colour,rough)
     if not getattr(m,'node_tree',None):
         return
@@ -119,11 +151,14 @@ def _mineral(b,name,colour,rough,aisle_y=None):
     ao.inputs['Distance'].default_value=.187
     ao.samples=3
     contact=g.remap(ao.outputs['AO'],.33,1.,.47,1.,-805,810)
-    g.set(p.inputs['Base Color'],g.mix(a,contact,.79,-495,560,'MULTIPLY'))
+    base=g.mix(a,contact,.79,-495,560,'MULTIPLY')
     grit=g.mix(wave,drag,.33,-1040,-394)
     marks=g.remap(grit,.54,.71,0.,.022 if polished else .082,-795,-410)
     dry=g.remap(patch,.27,.68,.84*rough,1.13*rough,-1030,-121)
     worn=g.op('ADD',dry,marks,-560,-95)
+    if grid:
+        base,worn=_deposits(g,pos,grain,base,worn,grid)
+    g.set(p.inputs['Base Color'],base)
     if polished:
         _polish(g,p,pos,cut,worn,aisle_y)
         return
@@ -164,7 +199,7 @@ def _column_paint(b, floor):
     stipple = g.noise(pos, 92., 2.8, -1796, 1050, '漆面橘皮纹')
     trace = g.vec('MULTIPLY', pos, (1., 1., 8.7), -2040, 2220)
     scuff = g.noise(trace, 8.9, 2.7, -1788, 2230, '低处擦碰')
-    edge = g.remap(scuff, .51, .744, .012, .28, -1480, 2160)
+    edge = g.remap(scuff, .477, .71, .017, .38, -1480, 2160)
     dirt = g.op('MULTIPLY', low, edge, -1199, 1820)
     shade = g.remap(roller, .26, .754, .902, 1.066, -1420, 1460)
     grain = g.remap(stipple, .26, .767, .858, 1.088, -1420, 1100)
@@ -191,7 +226,11 @@ def _kick_marks(g, xyz, floor, lines, colour, shine, normal):
     rub.node.inputs['Distortion'].default_value = .35
     fleck = g.mix(rub, lines, .115, -1120, 1930)
     arcs = g.remap(fleck, .551, .672, 0., .78, -866, 1890)
-    wear = g.op('MULTIPLY', low, arcs, -581, 1765)
+    scuffs = g.op('MULTIPLY', low, arcs, -581, 1765)
+    bead = g.remap(gap,.031,.071,1.,0.,-1220,2840,'踢脚线下缘')
+    spots = g.remap(rub,.324,.716,.033,.537,-919,2790)
+    dust = g.op('MULTIPLY',bead,spots,-649,2590)
+    wear = g.op('MAXIMUM',dust,scuffs,-386,2050)
     steel = g.mix(colour, (.103, .089, .078, 1.), wear, -275, 1321)
     matt = g.op('ADD', shine, g.op('MULTIPLY', wear, .337, -499, 935), -256, 817)
     relief = g.bump(wear, .46, .00021, -321, 532, '细微擦痕')
@@ -275,6 +314,18 @@ def _plate(f,x,y,z,w,d,m,thick=.012,bevel=.0018,tilt=(0.,0.),ease=0.):
     f.b.mesh(points,faces,m)
 
 
+def _grit(f,rng,x,y,z):
+    """Occasional chips of tracked-in grit resting in the wiped margins."""
+    r = rng.uniform(.0009,.0037)
+    a = rng.random()*2*pi
+    shape = ((-.71,-.46,-.10),(1.,-.22,-.10),(.49,.49,-.10),
+             (-.84,.32,-.10),(-.05,.03,.35))
+    vertices = [f.pt(x+r*(u*cos(a)-v*sin(a)),y+r*(u*sin(a)+v*cos(a)),z+r*h)
+                for u,v,h in shape]
+    mat = rng.choice(('room_base','room_course','room_lobby_caulk','room_grout'))
+    f.b.mesh(vertices,[(0,1,2,3),(1,0,4),(2,1,4),(3,2,4),(0,3,4)],mat)
+
+
 def stonework(f,width,back,floor):
     """Real seams between large polished slabs, including the window bench."""
     _glazing(f.b,'room_lobby_pane',floor)
@@ -290,9 +341,11 @@ def stonework(f,width,back,floor):
     finishes=[('#3e3d3e',.033),('#41403f',.041),('#39383a',.029),
               ('#444243',.052),('#403e3d',.037),('#393837',.046)]
     aisle_y=f.pt(0,-(2.68+back*.708)*.5,floor)[1]
+    columns=(width/8,f.pt(0,-back*.708,floor)[1])
+    shoe=(0.,f.pt(0,-.124,floor)[1])
     for i,(colour,rough) in enumerate(finishes):
-        _mineral(f.b,'room_lobby_granite'+str(i),colour,rough,aisle_y)
-    _mineral(f.b,'room_lobby_sill','#bcbab3',.235)
+        _mineral(f.b,'room_lobby_granite'+str(i),colour,rough,aisle_y,columns)
+    _mineral(f.b,'room_lobby_sill','#bcbab3',.235,grid=shoe)
     _mineral(f.b,'room_lobby_edge','#a09d95',.305)
     f.b.define('room_lobby_caulk','#454445',.802)
     # Carry the substrate all the way through the envelope. Retain the same
@@ -300,6 +353,7 @@ def stonework(f,width,back,floor):
     f.box(0,-back*.5,floor-.136,width,back,.263,'room_lobby_caulk')
     rng=Random('Y03 internal ashlar')
     bedding=Random('Y03 mortar bed')
+    debris=Random('Y03 sill and floor')
     cols=round(width/.8)
     rows=round((back-2.68)/.8)
     pitch=width/cols
@@ -315,6 +369,22 @@ def stonework(f,width,back,floor):
             ease=bedding.uniform(.000021,.000063)
             _plate(f,x,y,floor+.0015,pitch-.0027,deep-.0027,'room_lobby_granite'+str(t),
                    bevel=.00125,tilt=slope,ease=0. if f.lod else ease)
+            if f.lod or abs(y+back*.708)>deep*.5+.34:
+                continue
+            # Follow the actual pitch and tilt of this slab. Keep the
+            # particles away from the eased rim and expansion joints.
+            pier=round(x/(width/8))*width/8
+            if abs(pier-x)>pitch*.5+.34 or abs(pier)>=width/2:
+                continue
+            for _ in range(4):
+                angle=debris.uniform(0.,2*pi)
+                for _ in range(debris.randint(4,14)):
+                    a=angle+debris.gauss(0.,.117)
+                    r=.262+abs(debris.gauss(0.,.027))
+                    u,v=pier+r*cos(a),-back*.708+r*sin(a)
+                    if abs(u-x)<pitch*.5-.02 and abs(v-y)<deep*.5-.02:
+                        z=floor+.0015+(u-x)*slope[0]+(v-y)*slope[1]
+                        _grit(f,debris,u,v,z)
     # Existing solid sill (plaster in yibin_facades) terminates at depth
     # 2.67 m and floor + 0.17 m on the full height curtain wall.
     n=round(width/1.21)
@@ -325,6 +395,15 @@ def stonework(f,width,back,floor):
         x=(j+.5)*step-width/2
         _plate(f,x,-1.402,floor+.206,step-.004,2.644,'room_lobby_sill',.026,.004)
         f.box(x,-2.697,floor+.104,step-.005,.012,.144,'room_lobby_edge')
+        if not f.lod:
+            # Concentrate particles just inside the vent slot and at
+            # the glazing, with a few isolated fragments along the lip.
+            for v in (-.174,-.439,-2.659):
+                center=x+debris.uniform(-.38,.38)*step
+                for _ in range(debris.randint(2,9)):
+                    p=center+debris.uniform(-.095,.095)
+                    q=v+debris.uniform(-.031,.031)
+                    _grit(f,debris,p,q,floor+.206)
     # Silicone, shoe and a recessed vent slot. Leave breaks at expansion
     # joints. A small band follows the sill, never across either stair.
     f.box(0,-2.703,floor+.022,width,.009,.013,'room_lobby_alloy')
@@ -538,18 +617,15 @@ def fittings(f,width,back,floor,deck,left,low):
         _brushed(f.b,'room_lobby_grip','#a1a29f',.29,.865,slope=(low-floor)/3.983)
     for sign in (-1,1):
         x=left+sign*.955
-        for k in range(1,6):
-            t=k/6
-            y=-2.407-3.983*t
-            z=low+(floor-low)*t
-            if z-.463>floor:
-                f.box(x+sign*.002,y,z-.197,.005,.009,.525,'room_grout')
-            f.line((x,y,z-.041),(x+sign*.008,y,z-.041),.016,'room_lobby_alloy',12)
-            if not f.lod:
-                f.line((x,y,z-.041),(x+sign*.003,y,z-.041),.019,'room_gasket',16)
-                _button(f,x+sign*.008,y,z-.041,sign,0.,.008)
-        for dz,mat in ((-.387,'room_grout'),(-.435,'room_lobby_alloy')):
-            f.line((x,-2.407,low+dz),(x,-6.39,floor+dz),.007,mat,6)
+        if f.lod:
+            for k in range(1,6):
+                y=-2.407-3.983*k/6
+                z=low+(floor-low)*k/6
+                if z-.463>floor:
+                    f.box(x+sign*.002,y,z-.197,.005,.009,.525,'room_grout')
+                f.line((x,y,z-.041),(x+sign*.008,y,z-.041),.016,'room_lobby_alloy',12)
+            for dz,mat in ((-.387,'room_grout'),(-.435,'room_lobby_alloy')):
+                f.line((x,-2.407,low+dz),(x,-6.39,floor+dz),.007,mat,6)
         u=left+sign*.894
         if not f.lod:
             _rail_sleeve(f,u,floor,low)
@@ -567,20 +643,19 @@ def fittings(f,width,back,floor,deck,left,low):
                 f.b.cylinder(f.pt(u,y,z+1.133),.020,.031,'room_lobby_alloy',16)
                 f.box(u,y,z+.067,.053,.053,.009,'room_gasket')
                 f.box(u,y,z+.091,.050,.050,.041,'room_lobby_alloy')
-            for dz in (.297,.868):
-                f.box(u,y+.046,z+dz,.036,.066,.052,'room_gasket')
-                for side in (-1,1):
-                    f.box(u+side*.021,y+.046,z+dz,.008,.062,.049,'room_lobby_alloy')
-                    if not f.lod:
-                        _button(f,u+side*.025,y+.056,z+dz,side,0.,.0097)
+            else:
+                for dz in (.297,.868):
+                    f.box(u,y+.046,z+dz,.036,.066,.052,'room_gasket')
+                    for side in (-1,1):
+                        f.box(u+side*.021,y+.046,z+dz,.008,.062,.049,'room_lobby_alloy')
         # A separate base channel and cap run continuously next to the glass.
         for dz,r,mat in ((.095,.016,'room_rail'),(1.054,.011,'room_lobby_alloy')):
             f.line((u,-2.407,low+dz),(u,-6.39,floor+dz),r,mat,9)
-        for i in range(1,4):
-            y=-2.407-3.982*i/4
-            z=low-(low-floor)*i/4
-            f.box(u,y,z+.576,.011,.004,.954,'room_guide')
-            if f.lod:
+        if f.lod:
+            for i in range(1,4):
+                y=-2.407-3.982*i/4
+                z=low-(low-floor)*i/4
+                f.box(u,y,z+.576,.011,.004,.954,'room_guide')
                 f.line((u,-.009+y,z+1.088),(u,.009+y,z+1.100),.039,'room_lobby_alloy',12)
     for j in range(16):
         z=low-(low-floor)*(j+1)/16
@@ -590,12 +665,12 @@ def fittings(f,width,back,floor,deck,left,low):
             f.box(left,y+.002,z+.018,1.753,.004,.021,'room_lobby_alloy')
             for d in (.008,.015,.022):
                 f.box(left,y+d,z+.030,1.746,.0025,.002,'room_gasket')
-    # Light exposed joint between the flat landing and the enclosure panel.
-    west=left-.916
-    for j in range(1,4):
-        y=-2.56+j*1.118
-        f.box(west-.002,y,low-.312,.004,.009,.887,'room_grout')
-    f.box(west-.003,-.324,low-.682,.009,4.462,.015,'room_lobby_alloy')
+    if f.lod:
+        west=left-.916
+        for j in range(1,4):
+            y=-2.56+j*1.118
+            f.box(west-.002,y,low-.312,.004,.009,.887,'room_grout')
+        f.box(west-.003,-.324,low-.682,.009,4.462,.015,'room_lobby_alloy')
     for j in range(8):
         x=width*((j+.5)/8-.5)
         y=-back+.30

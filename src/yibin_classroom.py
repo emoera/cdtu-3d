@@ -1,34 +1,122 @@
 """Y23 and Y24 classroom appliances. Room coordinates follow the teaching wall."""
 from math import cos, sin, tau
+from pathlib import Path
+
+
+def _print(f,u,v,z,w,h,stem,curl=0.):
+    """UVs follow the ink across the paper, including its turned lower corner."""
+    kit=f.b
+    if not hasattr(kit,'print_uv'):
+        f.sheet(u,v,z,w,h,'room_paper')
+        return
+    import bpy
+    from lookdev import Graph
+    key='room_print_'+stem
+    mat=kit.define(key,'#eeeee7',.62 if curl else .37)
+    if not mat.get('printed'):
+        g=Graph(mat.node_tree)
+        bsdf=next(n for n in mat.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+        image=g.node('TexImage',-720,460,'原创教学示例' if curl else '能效贴纸示例')
+        path=Path(__file__).resolve().parents[1]/'assets'/'stationery'/(stem+'.png')
+        image.image=bpy.data.images.load(str(path),check_existing=True)
+        image.extension='EXTEND'
+        g.set(bsdf.inputs['Base Color'],image.outputs['Color'])
+        if curl:
+            pos=g.node('NewGeometry',-1460,-170,'纸纹').outputs['Position']
+            grain=g.noise(pos,410.,2.,-1160,-170)
+            g.set(bsdf.inputs['Normal'],g.bump(grain,.17,.00017,-570,-150))
+        else:
+            g.set(bsdf.inputs['Coat Weight'],.18)
+        mat['printed']=True
+    n=8 if curl else 1
+    uv=[(i/n,j/n) for j in range(n+1) for i in range(n+1)]
+    pts=[f.pt(u+w*(s-.5),v+curl*(1-t)**4*s**6,z+h*(t-.5)) for s,t in uv]
+    faces=[]
+    for j in range(n):
+        for i in range(n):
+            k=i+(n+1)*j
+            q=(k,k+1,k+n+2,k+n+1)
+            kit.print_uv[len(kit.f)+len(faces)]=[uv[index] for index in q]
+            faces.append(q)
+    kit.mesh(pts,faces,key)
+
+
+def notice(f,u,v,z):
+    """A3 sample lesson plan. Neither class assignments nor room ID are known."""
+    f.box(u,v+.087,z+.005,.324,.025,.447,'room_latch')
+    f.box(u,v+.101,z+.005,.317,.004,.441,'room_chalk_rim')
+    _print(f,u+.002,v+.1036,z,.297,.42,'coursework',.009)
+    # Two rivets, hinge, folded jaw and grip of the spring clip.
+    f.box(u,v+.107,z+.216,.082,.007,.026,'room_steel')
+    f.line((u-.039,v+.114,z+.216),(u+.039,v+.114,z+.216),.005,'silver',12)
+    f.box(u,v+.111,z+.204,.072,.008,.016,'room_rail')
+    f.box(u,v+.114,z+.225,.042,.013,.015,'room_gasket')
+    for sign in (-1,1):
+        x=u+sign*.033
+        f.line((x,v+.11,z+.224),(x,v+.113,z+.224),.0026,'room_latch',10)
+    # Painted raceway seen above the notice in the teaching wall photograph.
+    f.box(u-.075,v+.083,z+1.334,.018,.018,2.216,'room_ceiling')
+    for h in (.353,1.189,2.087):
+        f.box(u-.075,v+.093,z+h,.024,.008,.016,'room_latch')
+
+
+def _digit(f,x,y,z,segments,mat,scale=1.):
+    """Six vertices per light bar, with small dark joints between them."""
+    layout=dict(a=(0,2,1),b=(1,1,0),c=(1,-1,0),d=(0,-2,1),
+                e=(-1,-1,0),f=(-1,1,0),g=(0,0,1))
+    for letter in segments:
+        a,b,horizontal=layout[letter]
+        half=.028 if horizontal else .023
+        r=.0044
+        outline=[(-half,0),(-half+r,-r),(half-r,-r),(half,0),(half-r,r),(-half+r,r)]
+        if not horizontal:
+            outline=[(-v,u) for u,v in outline]
+        f.b.face([f.pt(x+scale*(a*.031+u),y,z+scale*(b*.026+v)) for u,v in outline],mat)
+
+
+def _segment(f, states):
+    """One shared light for segments that switch together between takes."""
+    name='room_clock_' + ''.join('1' if lit else '0' for lit in states)
+    mat=f.b.define(name,'#342222',.33)
+    if getattr(mat,'node_tree',None) and not mat.get('timed_segment'):
+        p=next(n for n in mat.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+        p.inputs['Emission Color'].default_value=(.93,.009,.004,1.)
+        strength=p.inputs['Emission Strength']
+        if len(set(states))==1:
+            strength.default_value=.82 if states[0] else 0.
+        else:
+            for i,lit in enumerate(states):
+                strength.default_value=.82 if lit else 0.
+                for t in (180*i+1,180*i+180):
+                    strength.keyframe_insert('default_value',frame=t)
+        mat['timed_segment']=True
+    return name
 
 
 def _display(f,u,v,z):
-    # Static time for the 08:39 light setting of the interior inspection.
-    # Form the segments in metal and red resin so the display can be
-    # inspected edge-on. Wire conduit and cable are on the wall behind it.
-    face='room_display'
-    m=f.b.define(face,'#e12118',.33)
-    if getattr(m,'node_tree',None):
-        p=next(n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
-        p.inputs['Emission Color'].default_value=(.93,.009,.004,1.)
-        p.inputs['Emission Strength'].default_value=.82
+    # Physical segments emit according to the same time as the solar rig.
+    from yibin_hours import HOURS,digits
+    face=_segment(f,[True]*len(HOURS))
     f.box(u,v+.134,z,.655,.069,.193,'room_rail')
     f.box(u,v+.169,z,.628,.009,.163,'room_gasket')
-    f.box(u,v+.175,z,.615,.004,.15,'room_marker')
+    f.b.define('room_clock_lens','#29282b',.235)
+    f.box(u,v+.175,z,.615,.004,.15,'room_clock_lens')
     f.box(u,v+.099,z+.147,.021,.032,.18,'room_shade0')
+    f.box(u,v+.108,z+.229,.044,.047,.043,'room_latch')
+    f.box(u,v+.117,z+.125,.026,.007,.013,'room_steel')
     for dx in (-.231,.231):
         f.box(u+dx,v+.103,z,.041,.083,.133,'room_steel')
-        f.line((u+dx,v+.167,z-.084),(u+dx,v+.171,z-.084),.004,'room_latch',7)
-    for j,sign in enumerate(('abcdef','abcdefg',':','abcdg','abcdfg')):
-        x=u+(j-2)*.106
-        if sign==':':
-            for k in (-1,1):
-                f.sheet(x,v+.179,z+.024*k,.008,.011,face)
-            continue
-        for letter in sign:
-            a,b,r=dict(a=(0,2,1),b=(1,1,0),c=(1,-1,0),d=(0,-2,1),
-                       e=(-1,-1,0),f=(-1,1,0),g=(0,0,1))[letter]
-            f.sheet(x+a*.031,v+.179,z+b*.026,.055 if r else .009,.009 if r else .044,face)
+    for dx in (-.318,.318):
+        for dz in (-.086,.086):
+            f.line((u+dx,v+.168,z+dz),(u+dx,v+.171,z+dz),.0035,'room_latch',8)
+    glyphs=('abcdef','bc','abdeg','abcdg','bcfg','acdfg','acdefg','abc','abcdefg','abcdfg')
+    for k in (-1,1):
+        f.sheet(u,v+.179,z+.024*k,.008,.011,face)
+    for j,dx in enumerate((-2,-1,1,2)):
+        strokes=[glyphs[int(digits(h)[j])] for h in HOURS]
+        for bar in 'abcdefg':
+            mat=_segment(f,[bar in chars for chars in strokes])
+            _digit(f,u+dx*.106,v+.178,z,bar,mat)
 
 
 def _unit(f,u,v,z):
@@ -42,20 +130,51 @@ def _unit(f,u,v,z):
     for j in (-1,0,1):
         f.box(u+j*.112,v+.177,z+1.576,.006,.007,.337,'room_chair')
     f.box(u,v+.175,z+1.343,.427,.015,.047,'room_latch')
-    f.sheet(u+.109,v+.184,z+1.343,.119,.037,'room_guide')
+    f.box(u+.109,v+.184,z+1.343,.121,.006,.04,'room_gasket')
+    f.sheet(u+.109,v+.1875,z+1.343,.114,.035,'room_mint')
+    for dx,segments in ((.094,'abdeg'),(.114,'acdefg')):
+        _digit(f,u+dx,v+.188,z+1.343,segments,'room_gasket',.21)
+    f.line((u+.128,v+.188,z+1.351),(u+.128,v+.189,z+1.351),.0023,'room_gasket',10)
+    f.line((u+.128,v+.189,z+1.351),(u+.128,v+.1892,z+1.351),.0011,'room_mint',10)
+    _digit(f,u+.14,v+.188,z+1.342,'adef','room_gasket',.14)
+    for dx in (-.14,-.095,-.05,-.005):
+        f.line((u+dx,v+.182,z+1.343),(u+dx,v+.186,z+1.343),.012,'room_gasket',16)
+        f.line((u+dx,v+.186,z+1.343),(u+dx,v+.188,z+1.343),.01,'room_ceiling',16)
+    # Screen-printed power, mode, minus and plus marks on the four key caps.
+    def symbol(dx,points):
+        f.b.face([f.pt(u+dx+.001*x,v+.18825,z+1.343+.001*h) for x,h in points],'room_rail')
+    for i in range(14):
+        a,b=(i+1)*tau/16,(i+2)*tau/16
+        symbol(-.14,[(r*sin(t),r*cos(t)) for t,r in ((a,4),(b,4),(b,5.6),(a,5.6))])
+    f.sheet(u-.14,v+.18825,z+1.346,.0017,.007,'room_rail')
+    for h in (1.34,1.343,1.346):
+        f.sheet(u-.095,v+.18825,h,.01,.0016,'room_rail')
+    for dx in (-.05,-.005):
+        f.sheet(u+dx,v+.18825,z+1.343,.011,.0019,'room_rail')
+    f.sheet(u-.005,v+.1883,z+1.343,.0019,.011,'room_rail')
     for j in range(28):
         f.box(u,v+.179,z+.197+j*.023,.401,.013,.006,'room_shade0')
-    f.sheet(u-.113,v+.178,z+1.198,.101,.159,'room_page')
-    for j in range(4):
-        f.sheet(u-.133+j*.007,v+.181,z+1.241-.022*j,.052+.014*j,.015,
-                ('room_jade','room_mint','room_edge','room_rust')[j])
+    _print(f,u-.113,v+.1731,z+1.198,.101,.159,'efficiency')
     for dx in (-.23,.23):
         f.box(u+dx,v+.175,z+.899,.004,.008,1.452,'room_shade0')
 
 
-def front(f,c,y,z,depth):
+def front(f,c,y,z,depth,bw):
     _display(f,c-1.792,y,z+2.785)
     _unit(f,c-depth*.5+.463,y+.412,z)
+    # Spare magnetic buttons left on the two stationary whiteboard leaves.
+    for dx,h,color in ((-.5*bw+.083,2.233,'room_ink'),(-.5*bw+.131,2.224,'room_red'),
+                       (.5*bw-.094,2.173,'room_jade')):
+        x=c+dx
+        f.line((x,y+.16,z+h),(x,y+.162,z+h),.014,'room_steel',16)
+        f.line((x,y+.162,z+h),(x,y+.168,z+h),.016,color,20)
+        f.line((x,y+.168,z+h),(x,y+.17,z+h),.0135,color,20)
+    # Rubber grips and exposed screw heads at each end of the sliding handles.
+    for dx in (-.039,.039):
+        f.box(c+dx,y+.249,z+1.381,.018,.012,.136,'room_gasket')
+        for dz in (-.082,.082):
+            f.line((c+dx,y+.251,z+1.381+dz),(c+dx,y+.253,z+1.381+dz),
+                   .004,'room_latch',10)
     # Fixings and a service box on the side of the whiteboard.
     for s in (1,-1):
         u=c+s*depth*.385

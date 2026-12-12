@@ -483,39 +483,8 @@ class _PersonalItems:
         return points
 
     def bottle(self,style):
-        if style in ('tea','enameled'):
-            self.skin([(0,0,z,r,r) for z,r in (
-                (0,.031),(.004,.036),(.012,.037),(.164,.037),(.17,.033),(.178,.032))],style)
-            for a,b,r,mat in ((.17,.183,.033,'latch'),(.181,.219,.037,'lid'),
-                              (.219,.222,.033,'steel'),(.222,.225,.025,'lid')):
-                self.f.b.cylinder(self.p(0,0,(a+b)/2),r,b-a,'room_'+mat,n=24)
-            self.block(0,.035,.201,.023,.009,.022,'latch')
-            self.rod((0,.032,.201),(0,.041,.201),.006,'lid')
-            for z,r,h,mat in ((.003,.035,.004,'lid'),(.014,.0372,.002,'steel'),
-                              (.165,.0367,.0026,'steel'),(.177,.0336,.003,'lid'),
-                              (.184,.0371,.0013,'latch'),(.212,.0371,.0014,'latch')):
-                self.f.b.cylinder(self.p(0,0,z),r,h,'room_'+mat,n=44)
-            for i in range(21):
-                a=pi*.67+.057*i
-                self.rod((.037*cos(a),.037*sin(a),.19),
-                         (.037*cos(a),.037*sin(a),.208),.00055,'lid',5)
-            self.block(.003,.037,.05,.011,.00048,.005,'paper')
-            self.block(.003,.037,.045,.013,.00051,.00081,'paper')
-            return
-        rings = [(0,.024),(.004,.031),(.012,.033),(.021,.032)]
-        for t in (.028,.046,.064,.141,.16):
-            rings.extend([(t,.033),(t+.005,.031),(t+.009,.033)])
-        rings.extend([(.177,.031),(.188,.027),(.192,.021),(.198,.014),(.211,.014)])
-        self.skin([(0,0,z,r,r) for z,r in rings],'bottle',20)
-        for a,b,r,mat in ((.083,.13,.0334,'paper'),(.084,.092,.0337,style),
-                          (.116,.126,.0337,style),(.199,.203,.017,'paper'),
-                          (.205,.222,.016,style)):
-            self.f.b.cylinder(self.p(0,0,(a+b)/2),r,b-a,'room_'+mat,n=20)
-        for i in range(6):
-            a = i*pi/3
-            self.f.b.sphere(self.p(.021*cos(a),.021*sin(a),.008),(.011,.011,.008),
-                            'room_bottle',n=7,rings=4)
-        self.block(0,.033,.107,.03,.002,.011,style)
+        from yibin_drinks import bottle
+        bottle(self,style)
 
     def backpack(self,leather=False):
         from yibin_bags import bag
@@ -597,15 +566,8 @@ class _PersonalItems:
         self.block(-.042,0,.0108,.041,.003,.0009,body)
 
     def takeaway(self):
-        """Tapered tea cup with a sealed rim, paper sleeve and angled straw."""
-        for mat,profile in (
-            ('tea',((0,.029),(.003,.032),(.035,.035))),
-            ('clay',((.035,.036),(.085,.0415))),
-            ('badge',((.085,.0415),(.089,.0418))),
-            ('tea',((.089,.041),(.131,.045),(.134,.045))),
-            ('paper',((.134,.046),(.136,.047),(.139,.047),(.141,.044)))):
-            self.skin([(0,0,z,r,r) for z,r in profile],mat)
-        self.rod((.012,0,.141),(.026,.005,.223),.0048,'strap',10)
+        from yibin_drinks import takeaway
+        takeaway(self)
 
     def pencil_case(self):
         """Soft zipped canvas pouch, fuller at the tail."""
@@ -846,16 +808,44 @@ def _reading_desk(f,x,y,z,w,rng,row,col):
             f.b.cylinder(f.pt(u,y+dy,z+.07),.014,.012,'room_latch',n=12)
         for dy,dz in ((.018,.699),(.396,.413)):
             f.line((u, y+dy,z+dz),(u+s*.038,y+dy,z+dz),.016,'room_latch',18)
-    # Small chips in the edge band and old pencil marks, kept off the aisle.
-    for k in range(rng.randint(1,5)):
-        u = x+rng.choice((-1,1))*rng.uniform(.065,w*.5-.067)
-        width = rng.uniform(.008,.043)
-        f.sheet(u,y+.212,z+rng.uniform(.738,.75),width,rng.uniform(.001,.004),
-                rng.choice(('room_scuff','room_edgewear')))
-        if k==1:
-            for j in range(3):
-                f.line((u,y+.06+j*.011,z+.7593),(u+width,y+.093+j*.009,z+.7593),
-                       .00055,'room_pencil',4)
+    # Most of the melamine survives intact. Localised losses follow the
+    # vertical flat of the edge band, 0.05 mm above it. Taper the wear down
+    # to two points rather than drawing a row of rectangular chips.
+    edge=Random(f'band/{row}/{col}')
+    for _ in range(rng.randint(1,5)):
+        sign=rng.choice((-1,1))
+        u=x+sign*rng.uniform(.065,w*.5-.067)
+        span=rng.uniform(.008,.043)
+        h=z+rng.uniform(.738,.75)
+        scale=rng.uniform(.001,.004)
+        mat=rng.choice(('room_scuff','room_edgewear'))
+        if edge.random()>.286:continue
+        q=edge.uniform(-.003,.003)
+        pts=[]
+        for k in range(7):
+            t=k/6
+            center=h+q*t+edge.uniform(-.0007,.0007)
+            r=scale*sin(pi*t)*edge.uniform(.13,.71)+.00003
+            pts.extend(f.pt(u+span*(t-.5),y+.21155,center+s*r) for s in (-1,1))
+        f.b.mesh(pts,[(i,i+2,i+3,i+1) for i in range(0,12,2)],mat)
+    # Three distinct marks: a narrow arc, a scratch with a break, and an
+    # abandoned pen test. The other tops carry no drawn marks. All ink
+    # is contained in the flat area of one board, clear of the joint.
+    if (row,col) in ((1,1),(2,0),(4,2)):
+        u=x+(-.325 if col else .309)*w
+        if col==1:
+            path=[(.008+.032*cos(-1.47+i*.117),.109+.032*sin(-1.47+i*.117)) for i in range(26)]
+        elif col==0:
+            path=[(t*.063,.164-t*.021+.001*sin(t*4)) for t in (0,.13,.31,.33,.49,.72,.83,.97)]
+        else:
+            path=[(.0012*i+.0036*sin(i*.62),.162+.0051*cos(i*.62+.1)) for i in range(31)]
+        for j,((x1,y1),(x2,y2)) in enumerate(zip(path,path[1:])):
+            if col==0 and j in (2,3):continue
+            dx,dy=x2-x1,y2-y1
+            r=edge.uniform(.00014,.00036)/max(.0001,(dx*dx+dy*dy)**.5)
+            a,b=dy*r,-dx*r
+            f.b.face([f.pt(u+i,y+k,z+.75906) for i,k in
+                      ((x1-a,y1-b),(x2-a,y2-b),(x2+a,y2+b),(x1+a,y1+b))],'room_pencil')
     wear = Random(f'rail/{row}/{col}')
     _rail_bolt(f,x,y+.666,z+.803)
     for s in (-1,1):
@@ -865,27 +855,6 @@ def _reading_desk(f,x,y,z,w,rng,row,col):
             u = x+rng.uniform(.071,.401)*s
             if wear.random()<.52:
                 _rail_wear(f,u,y+.638,z+.807,wear)
-    # Concentrate pressure damage on individual corners of the edge
-    # band. The abrasion follows the lip rather than the page surfaces.
-    edge=Random(f'band/{row}/{col}')
-    for _ in range(edge.choice((0,0,1,1,2))):
-        s=edge.choice((-1,1))
-        u=x+s*(w*.5-edge.uniform(.055,.263))
-        for k in range(edge.randint(2,6)):
-            p=u+edge.uniform(-.027,.022)
-            h=z+.749+edge.uniform(-.004,.006)
-            amount=edge.uniform(.006,.032)
-            f.line((p,y+.2116,h),(p+amount,y+.2118,h+edge.uniform(-.003,.002)),
-                   edge.uniform(.0006,.00182),'room_scuff' if k%3 else 'room_edgewear',5)
-    if (row,col) in ((1,1),(3,1),(2,0),(4,2)):
-        # Ballpoint and rubbed-out graphite near the end of a used desk.
-        u=x+w*edge.choice((-.398,.372))
-        base=y+edge.uniform(.035,.11)
-        for k in range(8):
-            t=base+.006*k
-            p=u+.004*k
-            f.line((p,t,z+.75932),(p+.019+edge.uniform(-.01,.019),t+.014,z+.75926),
-                   .0006,'room_pencil',4)
     _in_use(f,x,y,z+.759,row,col)
 
 
@@ -965,20 +934,8 @@ def _media_wall(f,c,y,z,bw,depth):
             (c-.117,y+.202,z+2.498),(c-.056,y+.13,z+2.559)]
     for a,b in zip(lead,lead[1:]):
         f.line(a,b,.008,'room_rail',6)
-    # A clipped, partly filled timetable is a scale cue. There is no verified
-    # room number, instructor name or course assignment for this particular bay.
-    u = c+2.429
-    f.box(u,y+.087,z+1.572,.361,.025,.445,'room_latch')
-    f.sheet(u,y+.102,z+1.568,.343,.414,'room_paper')
-    f.sheet(u,y+.104,z+1.729,.307,.043,'room_guide')
-    for i in range(8):
-        f.sheet(u-.153+i*.0437,y+.107,z+1.539,.002,.32,'room_pencil')
-    for j in range(12):
-        f.sheet(u,y+.108,z+1.379+j*.029,.306,.002,'room_pencil')
-        for i in (j%4,6-j%3):
-            f.sheet(u-.132+i*.044,y+.106,z+1.393+j*.029,.038,.021,
-                    'room_shade2' if j%3 else 'room_tape')
-    f.box(u,y+.112,z+1.782,.085,.023,.044,'room_steel')
+    from yibin_classroom import notice
+    notice(f,c+2.429,y,z+1.566)
     # Marker remains on the right-hand panel after a partially erased plot.
     # Piecewise strokes sit on the board, preserving the gap between leaves.
     def mark(points,mat='room_marker',r=.0033):
@@ -1068,7 +1025,7 @@ def _classroom(f,x,w,start,depth,floor,rng,detailed=False):
         f.sheet(center,front+.074,floor+1.996,depth-.03,3.94,'room_wash')
         _media_wall(f,center,front,floor,bw,depth)
         from yibin_classroom import front as fit_media_wall
-        fit_media_wall(f,center,front,floor,depth)
+        fit_media_wall(f,center,front,floor,depth,bw)
         for sign in (-1,1):
             u = center+sign*(bw*.5-.064)
             for v in (1.134,2.314):
@@ -1130,10 +1087,14 @@ def room(f,x,w,start,depth,z0,pitch,rng,office=False,detailed=False):
             y = start-depth*k
             length = min(w*.356,1.514)
             drop = min(.68,pitch*.159)
-            f.box(u,y,top-drop,length,.213,.061,'room_ceiling')
-            f.box(u,y,top-drop-.039,length-.05,.194,.021,lamp)
-            for s in (-1,1):
-                f.sheet(u+s*length*.38,y,top-drop*.5,.02,drop,'silver')
+            if detailed and not f.lod and not office:
+                from yibin_luminaires import pendant
+                pendant(f,u,y,top,drop,length)
+            else:
+                f.box(u,y,top-drop,length,.213,.061,'room_ceiling')
+                f.box(u,y,top-drop-.039,length-.05,.194,.021,lamp)
+                for s in (-1,1):
+                    f.sheet(u+s*length*.38,y,top-drop*.5,.02,drop,'silver')
     if not office and not f.lod:
         for k in (.265,.73):
             f.box(x,start-depth*k,top-.19,w-.08,.045,.037,'silver')
@@ -1676,8 +1637,11 @@ def _stair_skin(f,a,b,z0,z1,y0,y1,low,high,mat):
                     (2,6,7,3),(3,7,4,0)],mat)
 
 
-def _landing_rail(f,x0,y0,z0,x1,y1,z1):
+def _landing_rail(f,x0,y0,z0,x1,y1,z1,terminal=False):
     """Glass infill between stainless posts, including the landing returns."""
+    if not f.lod:
+        from yibin_stair import guard
+        return guard(f,x0,y0,z0,x1,y1,z1,terminal)
     length = ((x1-x0)**2+(y1-y0)**2)**.5
     count = max(1,round(length/1.02))
     def pt(t,h=0):
@@ -1691,9 +1655,6 @@ def _landing_rail(f,x0,y0,z0,x1,y1,z1):
         s,e = t+.03/length,(j+1)/count-.03/length
         f.b.face([f.pt(*pt(u,z)) for u,z in (
             (s,.124),(e,.124),(e,1.012),(s,1.012))],'glass_room0')
-        if not f.lod:
-            for z in (.26,.881):
-                f.line(pt(t,z),pt(t+.073/length,z),.022,'steel',6)
 
 
 def _external_soffit(f,w,h,left,low,deck):
@@ -1706,32 +1667,30 @@ def _external_soffit(f,w,h,left,low,deck):
     start = left+.75
     end = start+1.217*radius
     west = left-.916
+    if not f.lod:
+        from yibin_stair import cladding
+        cladding(f,left,start,end,low,deck,h*.31)
+    backing = 'room_ceiling' if f.lod else 'room_lobby_reveal'
     # A return along the lobby edge closes the exposed side of the landing.
     for a,b,z0,z1,offset in ((west,start,low,low,-.348),(start,end,low,deck,-.113)):
-        _stair_skin(f,a,b,z0,z1,offset,1.912,-.765,-.322,'room_ceiling')
+        _stair_skin(f,a,b,z0,z1,offset,1.912,-.765,-.322,backing)
         _stair_skin(f,a,b,z0,z1,offset-.071,offset+.075,-.762,.199,'room_panel0')
-        _stair_skin(f,a,b,z0,z1,offset-.077,offset-.064,-.692,-.671,'room_course')
+        if f.lod:
+            _stair_skin(f,a,b,z0,z1,offset-.077,offset-.064,-.692,-.671,'room_course')
         _stair_skin(f,a,b,z0,z1,offset-.079,offset+.074,.176,.206,'room_flash')
-        if not f.lod:
-            n = max(2,round((b-a)/1.074))
-            for j in range(1,n):
-                u = a+(b-a)*j/n
-                z = z0+(z1-z0)*j/n
-                f.box(u,offset-.074,z-.22,.008,.009,.795,'room_grout')
-                f.box(u,(offset+1.912)*.5,z-.766,.011,1.912-offset,.006,'room_grout')
     # The flat soffit continues as far as the returning flight.
-    _stair_skin(f,west,start,low,low,-2.56,-.347,-.765,-.333,'room_ceiling')
+    _stair_skin(f,west,start,low,low,-2.56,-.347,-.765,-.333,backing)
     _stair_skin(f,west,west+.133,low,low,-2.56,1.91,-.76,.143,'room_panel0')
     _stair_skin(f,start,start+.166,low,low,-2.56,-.055,-.753,.149,'room_panel0')
     _stair_skin(f,end,end+7.262,deck,deck,-.103,-.04,-.763,.131,'room_panel0')
     # Both branches of the returning handrail turn around the staggered
     # bottom landing. Keep the path onto the top and bottom treads clear.
     nodes = [(left-.894,-2.407,low),(left-.894,1.89,low)]
-    _landing_rail(f,*nodes[0],*nodes[1])
+    _landing_rail(f,*nodes[0],*nodes[1],terminal=True)
     path = [(left+.894,-2.407,low),(left+.894,-.153,low),
             (end,-.153,deck),(end+4.93,-.153,deck)]
     for a,b in zip(path,path[1:]):
-        _landing_rail(f,*a,*b)
+        _landing_rail(f,*a,*b,terminal=b==path[-1])
 
 
 def _hall_column(f,x,y,low,tall,main):
@@ -1808,9 +1767,13 @@ def activity_hall(f,w,h,back):
         # Close the stair-side cut edge with a continuous stringer.
         f.b.face([f.pt(u+sign*.061,t,z+dz) for t,z,dz in (
             (-2.407,low,-.464),(-6.39,floor,-.464),
-            (-6.39,floor,.076),(-2.407,low,.076))],'room_panel0')
+            (-6.39,floor,.076),(-2.407,low,.076))],'room_panel0' if f.lod else 'room_lobby_reveal')
         f.line((u+sign*.061,-2.407,low+.074),
                (u+sign*.061,-6.39,floor+.074),.024,'silver',8)
+        if not f.lod:
+            from yibin_stair import return_glass
+            return_glass(f,u,low,floor)
+            continue
         f.b.face([f.pt(u,t,z+dz) for t,z,dz in (
             (-2.407,low,-.186),(-6.39,floor,-.186),
             (-6.39,floor,1.066),(-2.407,low,1.066))],'glass_room0')
@@ -1818,7 +1781,7 @@ def activity_hall(f,w,h,back):
                (left+sign*.894,-6.39,floor+1.094),.037,'silver')
     b.face([f.pt(left+dx,y,z-.464) for dx,y,z in (
         (-.955,-2.407,low),(.955,-2.407,low),(.955,-6.39,floor),(-.955,-6.39,floor))],
-        'room_ceiling')
+        'room_ceiling' if f.lod else 'room_lobby_reveal')
     for i in range(3):
         low = (0.,floor,deck)[i]
         high = (floor,deck,h)[i]

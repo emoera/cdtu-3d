@@ -8,6 +8,7 @@ from math import cos, radians, sin, tau
 from pathlib import Path
 import sys
 
+import bpy  # Initialize mathutils when used with the standalone bpy package.
 from mathutils import Euler, Matrix, Vector
 from mathutils.bvhtree import BVHTree
 

@@ -238,6 +238,7 @@ def review(args, item, obj, lod, window):
     prior_tree=getattr(sc,'compositing_node_group',None)
     if args.assembled and hasattr(sc,'compositing_node_group'):
         photography.optics(sc)
+        photography.sheltered_surfaces(sc)
         cam.animation_data_clear()
         sc.render.use_compositing=True
     cam.dof.use_dof=True

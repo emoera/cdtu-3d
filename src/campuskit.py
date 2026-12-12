@@ -161,6 +161,15 @@ class Kit:
         soft={i for i,mat in enumerate(m.materials) if mat.get('soft_fabric')}
         if soft:m.polygons.foreach_set('use_smooth',[i in soft for i in self.indices])
         m.update()
+        if not self.lod and any(mat.name.startswith('room_bag_') for mat in m.materials):
+            # On both close interior wings preserve structural corners,
+            # but join the side normals of connected tubes, bottles, fans
+            # and fittings. Per-material smoothing cannot distinguish a
+            # barrel from the flat end cap of the same steel part.
+            import numpy as np
+            m.polygons.foreach_set('use_smooth',np.ones(len(m.polygons),bool))
+            m.set_sharp_from_angle(angle=46*pi/180)
+            m.update()
         if self.uv:planar_uv(m)
         if self.print_uv:
             layer=m.uv_layers.get('UVMap') or m.uv_layers.new(name='UVMap')
