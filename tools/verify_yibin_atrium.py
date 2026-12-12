@@ -80,7 +80,21 @@ def check_paths(cast, floors):
 
 def check_sky(cast,finish,lod):
     # Sample each pane from inside, avoiding ribs and the metal centre boss.
-    n = 24 if lod==2 else 40
+    n = 40
+    # Probe between the hoops at every potential radial joint. Both
+    # Web and detailed views should show the same progression of ribs.
+    for j,expected in enumerate((10,20,40,40,40)):
+        count=0
+        r=atrium.skylight_radius(54,58)*(j+.5)/5
+        for i in range(n):
+            a=tau*i/n
+            hit,_,mat=cast((r*cos(a),r*sin(a),39.1),(0,0,1))
+            assert hit and hit.z>40.2, (j,i,hit)
+            if mat.name in ('yb_fins','silver'):
+                count+=1
+            else:
+                assert mat.name in ('glass_room0_library','yb_glasscap'), (j,i,mat.name)
+        assert count==expected,(j,count,expected)
     for i in range(n):
         a = tau*(i+.5)/n
         for r in (1.21,2.56,4.53,6.3,8.33):

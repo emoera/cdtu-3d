@@ -36,7 +36,7 @@ def _block(b, x0, x1, y0, y1, lo, hi, mat):
     b.box(((x0+x1)/2,(y0+y1)/2,(lo+hi)/2),(x1-x0,y1-y0,hi-lo),mat)
 
 
-def _sweep(b, sections, mat, loop=True):
+def _sweep(b, sections, mat, loop=True, omit=()):
     """Stitch matching radial cross sections, sharing vertices at each bend."""
     n = len(sections[0])
     count = len(sections)
@@ -44,6 +44,8 @@ def _sweep(b, sections, mat, loop=True):
     for i in range(count if loop else count-1):
         a,c = i*n, (i+1)%count*n
         for j in range(n):
+            if j in omit:
+                continue
             k = (j+1)%n
             faces.append((a+j,c+j,c+k,a+k))
     if not loop:
@@ -51,7 +53,7 @@ def _sweep(b, sections, mat, loop=True):
     b.mesh([v for row in sections for v in row],faces,mat)
 
 
-def _ring(b, r, outer, low, top, mat, n, gap=None):
+def _ring(b, r, outer, low, top, mat, n, gap=None, *, omit=()):
     # A square perimeter around a circular opening. Multiples of eight
     # guarantee real vertices at all four corners.
     if gap:
@@ -69,20 +71,46 @@ def _ring(b, r, outer, low, top, mat, n, gap=None):
         else:
             p,q = outer*cos(a),outer*sin(a)
         sections.append((_polar(a,r,low),(p,q,low),(p,q,top),_polar(a,r,top)))
-    _sweep(b,sections,mat,gap is None)
+    _sweep(b,sections,mat,gap is None,omit)
+
+
+def _rib_start(i):
+    # Y30 and Y54 upwards views: ten full bars, ten more after
+    # the first hoop and the remaining twenty after the second.
+    return 0 if i%4==0 else 1 if i%2==0 else 2
+
+
+def _light_ribs(b, i, point, r):
+    """Thin metal strips below the glazing, viewed from either side."""
+    a = tau*i/40
+    w = (.0485 if i%4==0 else .036 if i%2==0 else .0305)
+    dx,dy = -sin(a)*w,cos(a)*w
+    def end(j, side):
+        x,y,z = point(i,j)
+        return (x+side*dx,y+side*dy,z-.055)
+    for j in range(_rib_start(i),5):
+        b.face([end(j,-1),end(j,1),end(j+1,1),end(j+1,-1)],'yb_fins')
+    for j in range(1,5):
+        t,z = r*j/5,point(i,j)[2]-.079
+        b.face([_polar(tau*k/40,t+e,z) for e,k in
+                ((-.048,i),(-.048,i+1),(.048,i+1),(.048,i))],'yb_fins')
 
 
 def skylight(b,w,d,h):
-    """Pierced slab, open drum, shallow dome and two densities of rafters."""
+    """Pierced slab, open drum, shallow dome and three densities of rafters."""
     r = skylight_radius(w,d)
     # Keep each pane flat and the rafters on the pane joints. Only the
     # drum and circular rails need extra samples between those joints.
-    n = 40 if b.lod<2 else 24
-    ring_n = n*(4,2,1)[b.lod]
+    n = 40
+    ring_n = (160,80,24)[b.lod]
+    # The inner drum, sand-coloured kerb and metal cap touch in
+    # horizontal planes. Drop only their buried faces on the Web.
+    light = b.lod==2
     _ring(b,r-.19,(w/2-.17,d/2-.17),h-1.09,h-.79,'yb_shadow',ring_n)
-    _ring(b,r-.19,RADIUS+.16,h-1.22,h-1.09,'yb_ivory',ring_n)
-    _ring(b,r-.19,r+.37,h-.79,h+.03,'yb_sand',ring_n)
-    _ring(b,r-.21,r+.23,h+.03,h+.15,'yb_frame',ring_n)
+    _ring(b,r-.19,RADIUS+.16,h-1.22,h-1.09,'yb_ivory',ring_n,omit=(2,) if light else ())
+    _ring(b,r-.19,r+.37,h-.79,h+.03,'yb_sand',ring_n,omit=(0,) if light else ())
+    _ring(b,r-(.19 if light else .21),r+.23,h+.03,h+.15,'yb_frame',ring_n,
+          omit=(0,) if light else ())
     if b.lod<2:
         from yibin_lobby import _glazing
         _glazing(b,'yb_glasscap',h)
@@ -105,16 +133,15 @@ def skylight(b,w,d,h):
             if j:
                 pane.insert(1,point(i+1,j))
             b.face(pane,glass)
-        if b.lod==2 and i%2==0:
-            b.rod(point(i,0),point(i,3),.065,'silver',4)
-            b.rod(point(i,3),point(i,5),.065,'silver',4)
+        if light:
+            _light_ribs(b,i,point,r)
     crown = h+.15+rise
     b.cylinder((0,0,crown+.01),.36,.15,'silver',12)
     if b.lod==2:
         return
     from yibin_landmarks import _ramp
     # The ten primary rafters carry through the inner ring to the boss.
-    # The minor bars terminate at the first ring. Keep the glass on a single
+    # Minor bars stop at the first or second ring. Keep the glass on a single
     # optical interface and model thickness at the edges and clamps.
     b.cylinder((0,0,crown-.173),.302,.219,'yb_fins',n=20)
     b.cylinder((0,0,crown-.29),.353,.044,'silver',n=20)
@@ -128,7 +155,7 @@ def skylight(b,w,d,h):
         a = tau*i/n
         major = i%4==0
         width,depth = (.097,.268) if major else (.061,.153)
-        for j in range(0 if major else 1,5):
+        for j in range(_rib_start(i),5):
             # Miter to the horizontal rings and stop behind the central boss.
             inner,outer = r*j/5,r*(j+1)/5
             low,high = point(i,j)[2],point(i,j+1)[2]
