@@ -116,7 +116,9 @@ def glazing(b):
     """Two-sided refracting envelope. Keep shadows transmissive in Cycles."""
     if b.lod == 2:
         return "glass_ys_hall"
-    mat = b.define("s01_unit", "#dfe9ec", 0.06, 0.015)
+    # Two successive refracting faces. A roughness of .06 smears
+    # the entire tree crown outside the rear doors at the Y32 distance.
+    mat = b.define("s01_unit", "#dfe9ec", 0.013, 0.015)
     tree = mat.node_tree
     p = tree.nodes.get("Principled BSDF")
     if "S01 light" in tree.nodes:

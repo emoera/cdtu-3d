@@ -90,91 +90,181 @@ def _game(b, x, y, mark, half_width=3.58):
         flat(0, s * 4.34, 0.04, 4.64, 0.0036, "paint")
 
 
+def _net_finishes(b):
+    """Separate powder coating, solid rubber and spun metal from the hall finishes."""
+    from lookdev import Graph
+
+    b.define("s01_hem", "#862537", 0.73)
+    b.define("s01_bearing", "#bdc0bd", 0.28, 0.81)["soft_fabric"] = True
+    for tyre in (False, True):
+        mat = b.define("s01_tyre", "#29292b", 0.69) if tyre else b.b.mat("s01_post")
+        if mat.get("soft_fabric"):
+            continue
+        mat["soft_fabric"] = True  # Kit interpolates normals only on these parts.
+        p = mat.node_tree.nodes.get("Principled BSDF")
+        g = Graph(mat.node_tree)
+        xyz = g.node("TexCoord", -1400, 112, "网架米制坐标").outputs["Object"]
+        rub = g.noise(xyz, 22.0, 3.2, -1150, 320, "搬动擦痕")
+        grain = g.noise(xyz, 285.0, 1.8, -1150, -197, "橡胶颗粒" if tyre else "粉末涂层")
+        if tyre:
+            tint = g.remap(rub, 0.26, 0.76, 0.72, 1.48, -860, 359)
+            gloss = g.remap(rub, 0.26, 0.76, 0.54, 0.82, -695, 69)
+        else:
+            # The metal lies under the paint. Grazing highlights come
+            # from a thin finish over the slightly textured yellow coat.
+            g.set(p.inputs["Metallic"], 0.0)
+            g.set(p.inputs["Coat Weight"], 0.24)
+            g.set(p.inputs["Coat Roughness"], 0.23)
+            tint = g.remap(rub, 0.26, 0.76, 0.94, 1.09, -860, 359)
+            gloss = g.remap(rub, 0.26, 0.76, 0.27, 0.48, -695, 69)
+        g.set(p.inputs["Base Color"], g.mix(tuple(mat.diffuse_color), tint, 1.0, -487, 360, "MULTIPLY"))
+        g.set(p.inputs["Roughness"], gloss)
+        g.set(p.inputs["Normal"], g.bump(grain, 0.23 if tyre else 0.09, 0.00026, -531, -225))
+
+
 def _counterweight(b, a, y, s):
     """Y32 shows a low rear weight, a projecting foot and a light brace.
     The wheel recesses, clamps, cable routing and finishes are inferred.
     """
-    yellow = "s01_post"
-    dark, steel = "s01_rubber", "s01_trim"
-    n = 16 if b.lod else 24
+    yellow, dark, steel = "s01_post", "s01_tyre", "s01_trim"
+
+    def ring(n):
+        return [(cos(tau * i / n), sin(tau * i / n)) for i in range(n)]
+
+    n = 24 if b.lod else 32
+    circle = ring(n)
+    rim = ring(n - 4)
+    cap = ring(n - 8)
 
     def p(u, v, z):
         return a + s * u, y + v, FLOOR + z
 
+    def loft(verts, count, mat):
+        """Join successive CCW rings, then close both ends."""
+        end = len(verts) - count
+        faces = [tuple(reversed(range(count))), tuple(range(end, end + count))]
+        for start in range(0, end, count):
+            for j in range(count):
+                i, k = start + j, start + (j + 1) % count
+                faces.append((i, k, k + count, i + count))
+        b.mesh(verts, faces, mat)
+
     def casting(u0, u1, width, z0, z1, edge, mat=yellow):
-        # Closed corner-clipped extrusion with lips on top and bottom.
-        # Keep the long edges parallel to the doubles lines in the two
-        # mirrored cases by sorting the end coordinates in local space.
+        # Round in plan as well as across the rolled top and bottom
+        # lips. Narrow support rings keep the central faces planar.
         x0, x1 = sorted((a + s * u0, a + s * u1))
-        ring = []
-        for z, d in ((z0, edge), (z0 + edge, 0), (z1 - edge, 0), (z1, edge)):
-            lft, rgt = x0 + d, x1 - d
-            half = width / 2 - d
-            r = 2.3 * edge - 0.58 * d
-            ring.extend(
-                (u, y + v, FLOOR + z)
-                for u, v in (
-                    (lft + r, -half),
-                    (rgt - r, -half),
-                    (rgt, r - half),
-                    (rgt, half - r),
-                    (rgt - r, half),
-                    (lft + r, half),
-                    (lft, half - r),
-                    (lft, r - half),
-                )
-            )
-        faces = [
-            (i + j, i + (j + 1) % 8, i + 8 + (j + 1) % 8, i + 8 + j) for i in (0, 8, 16) for j in range(8)
+        r, half = 2.3 * edge, width / 2
+        corners = ((x1 - r, -half + r), (x1 - r, half - r), (x0 + r, half - r), (x0 + r, -half + r))
+        arc = (0, 0.08, 0.5, 0.92, 1)
+        lip = (0, 0.125, 0.875, 1) if b.lod else arc
+        if b.lod and edge <= 0.004:
+            arc = lip
+        outline = []
+        for i, (x, v) in enumerate(corners):
+            for t in arc:
+                angle = (i - 1 + t) * tau / 4
+                outline.append((x, v, cos(angle), sin(angle)))
+        bottom = [(edge * (1 - cos(t * tau / 4)), edge * (1 - sin(t * tau / 4))) for t in lip]
+        layers = [(z0 + h, d) for h, d in bottom] + [(z1 - h, d) for h, d in reversed(bottom)]
+        verts = [
+            (x + (r - d) * c, y + v + (r - d) * t, FLOOR + z) for z, d in layers for x, v, c, t in outline
         ]
-        b.mesh(ring, [tuple(reversed(range(8))), *faces, tuple(range(24, 32))], mat)
+        loft(verts, len(outline), mat)
 
     # Rubber pad starts beyond the 40 mm line, exactly on the 2 mm mat.
     # The low chassis narrows to clear both tyres under the overhang.
     casting(0.006, 0.106, 0.131, 0.002, 0.016, 0.002, dark)
     casting(-0.034, 0.193, 0.139, 0.016, 0.055, 0.004)
-    casting(0.303, 0.482, 0.196, 0.022, 0.108, 0.008)
-    casting(0.139, 0.326, 0.282, 0.023, 0.108, 0.007)
-    casting(0.137, 0.484, 0.286, 0.101, 0.158, 0.006)
-    casting(0.143, 0.478, 0.278, 0.158, 0.161, 0.001, "s01_frame")
+    casting(0.303, 0.482, 0.196, 0.022, 0.105, 0.008)
+    casting(0.139, 0.326, 0.282, 0.023, 0.105, 0.007)
+    casting(0.137, 0.484, 0.286, 0.102, 0.158, 0.006)
+    b.box(p(0.3105, 0, 0.1595), (0.334, 0.275, 0.004), "s01_frame")
     casting(0.135, 0.486, 0.290, 0.161, 0.178, 0.004)
     for u in (0.166, 0.455):
         for v in (-0.116, 0.116):
-            b.cylinder(p(u, v, 0.179), 0.0065, 0.003, steel, 6)
+            b.cylinder(p(u, v, 0.1786), 0.009, 0.0016, "s01_frame", 12)
+            b.cylinder(p(u, v, 0.181), 0.0065, 0.0035, steel, 6)
 
     axle = 0.411
     b.rod(p(axle, -0.141, 0.048), p(axle, 0.141, 0.048), 0.009, steel, 12)
     for side in (-1, 1):
 
-        def wheel(v):
-            return p(axle, side * v, 0.048)
+        def turn(profile, mat, section):
+            # Profiles run outwards from the chassis. Explicit angles
+            # preserve winding on both sides and the 2 mm mat contact.
+            verts = [
+                (a + s * axle + r * c, y + side * v, FLOOR + 0.048 - side * r * t)
+                for v, r in profile
+                for c, t in section
+            ]
+            loft(verts, len(section), mat)
 
-        # A 92 mm solid tyre with chamfered shoulders. Explicit local
-        # angles keep the tread on the mat in both the stand-alone hall
-        # and the rotated site, regardless of the kit's choice of up axis.
-        profile = ((0.100, 0.040), (0.104, 0.046), (0.129, 0.046), (0.133, 0.040))
-        tread = [
-            p(axle + s * r * cos(tau * i / n), side * v, 0.048 - side * r * sin(tau * i / n))
-            for v, r in profile
-            for i in range(n)
-        ]
-        faces = [
-            (j + i, j + (i + 1) % n, j + n + (i + 1) % n, j + n + i) for j in (0, n, 2 * n) for i in range(n)
-        ]
-        b.mesh(tread, [tuple(reversed(range(n))), *faces, tuple(range(3 * n, 4 * n))], dark)
-        b.rod(wheel(0.132), wheel(0.136), 0.028, yellow, n, 0.024)
-        b.rod(wheel(0.136), wheel(0.138), 0.016, steel, 12)
-        b.rod(wheel(0.138), wheel(0.145), 0.011, "s01_frame", 6)
+        # Rounded shoulders on a 92 mm solid tyre, a dished wheel with
+        # a rolled lip, then a recessed bearing and domed axle cap.
+        turn(
+            (
+                (0.100, 0.034),
+                (0.100, 0.040),
+                (0.102, 0.044),
+                (0.106, 0.046),
+                (0.127, 0.046),
+                (0.131, 0.0445),
+                (0.133, 0.041),
+                (0.1336, 0.037),
+                (0.1334, 0.032),
+                (0.132, 0.029),
+                (0.131, 0.027),
+            ),
+            dark,
+            circle,
+        )
+        turn(
+            (
+                (0.130, 0.029),
+                (0.134, 0.029),
+                (0.135, 0.028),
+                (0.135, 0.026),
+                (0.132, 0.023),
+                (0.132, 0.020),
+                (0.136, 0.016),
+                (0.136, 0.014),
+            ),
+            yellow,
+            rim,
+        )
+        turn(((0.135, 0.014), (0.137, 0.014), (0.138, 0.013), (0.138, 0.011)), "s01_bearing", cap)
+        turn(((0.137, 0.010), (0.140, 0.010), (0.143, 0.008), (0.145, 0.004)), dark, cap)
 
-    # Socket, diagonal stay and clamping bolt. The head and foot ties
-    # meet the original top cable and the folded lower hem.
-    b.cylinder(p(0, 0, 0.100), 0.033, 0.098, yellow, n)
-    b.cylinder(p(0, 0, 0.147), 0.035, 0.010, steel, n)
-    b.rod(p(0, 0, 0.147), p(0, 0, 1.55), 0.024, yellow, n)
-    b.rod(p(0, 0, 0.434), p(0.224, 0, 0.172), 0.0115, yellow, 12)
-    b.cylinder(p(0, 0, 0.435), 0.027, 0.048, yellow, n)
+    # The end caps are separated from the cylinder sides by two
+    # supporting rings. This keeps highlights parallel on the long post.
+    def tube(start, end, r, section, mat=yellow):
+        from mathutils import Vector
+
+        base = Vector(start)
+        axis = Vector(end) - base
+        length = axis.length
+        axis.normalize()
+        u = axis.orthogonal().normalized()
+        v = axis.cross(u)
+        profile = (
+            (0, r - 0.001),
+            (0.001, r),
+            (0.002, r),
+            (length - 0.002, r),
+            (length - 0.001, r),
+            (length, r - 0.001),
+        )
+        verts = [base + h * axis + radius * (u * c + v * t) for h, radius in profile for c, t in section]
+        loft(verts, len(section), mat)
+
+    tube(p(0, 0, 0.052), p(0, 0, 0.145), 0.033, rim)
+    tube(p(0, 0, 0.142), p(0, 0, 0.152), 0.035, circle, "s01_bearing")
+    tube(p(0, 0, 0.147), p(0, 0, 1.55), 0.024, rim)
+    b.rod(p(0, -0.038, 0.118), p(0, 0.038, 0.118), 0.006, steel, 6)
+    tube(p(0, 0, 0.434), p(0.224, 0, 0.172), 0.0115, cap)
+    tube(p(0, 0, 0.411), p(0, 0, 0.459), 0.027, rim)
     b.rod(p(0, -0.036, 0.438), p(0, 0.036, 0.438), 0.007, steel, 6)
-    b.cylinder(p(0, 0, 0.796), 0.026, 0.022, "s01_net", n)
+    b.cylinder(p(0, 0, 0.796), 0.026, 0.022, "s01_hem", n)
     b.cylinder(p(0, 0, 1.552), 0.026, 0.015, steel, n)
     b.rod(p(0.022, 0, 1.547), p(0.033, -0.006, 1.526), 0.003, "s01_pale")
     b.rod(p(0.033, -0.006, 1.526), p(0.034, -0.003, 1.257), 0.003, "s01_pale")
@@ -189,6 +279,9 @@ def _counterweight(b, a, y, s):
 def _net(b, x, y):
     def top(u):
         return FLOOR + 1.524 + 0.026 * (u / 3.05) ** 2
+
+    if b.lod < 2:
+        _net_finishes(b)
 
     for s in (-1, 1):
         a = x + s * 3.05
@@ -216,21 +309,21 @@ def _net(b, x, y):
                 )
             continue
         b.rod((a, y, h - 0.004), (c, y, k - 0.004), 0.004, "s01_pale", 6)
-        b.rod((a, y, h - 0.754), (c, y, k - 0.754), 0.006, "s01_net", 6)
-        # The darker folded hem at the foot is visible against the
-        # glazing in Y32, even where the individual strands disappear.
-        b.face([(a, y, h - 0.737), (a, y, h - 0.76), (c, y, k - 0.76), (c, y, k - 0.737)], "s01_net")
+        b.rod((a, y, h - 0.754), (c, y, k - 0.754), 0.006, "s01_hem", 6)
+        # In both Y32 frames (32.5 and 33 s) the burgundy hem remains
+        # legible against the windows even when the strands disappear.
+        b.face([(a, y, h - 0.737), (a, y, h - 0.76), (c, y, k - 0.76), (c, y, k - 0.737)], "s01_hem")
         for row in range(39):
             z = 0.035 + 0.018 * row
             b.face(
-                [(a, y, h - z), (a, y, h - z - 0.0025), (c, y, k - z - 0.0025), (c, y, k - z)],
+                [(a, y, h - z), (a, y, h - z - 0.00115), (c, y, k - z - 0.00115), (c, y, k - z)],
                 "s01_net",
             )
 
-    # 18 mm mesh. Crossed ribbons keep vertical threads visible nearly
-    # edge-on. Keep the warp just proud of the horizontal threads.
+    # The Y32 glazing stays visible through the 18 mm mesh. Approximate
+    # 1.15 mm thread with crossed ribbons to retain edge-on visibility.
     columns = 6 if b.lod == 2 else 339
-    cross_section = ((0.009, 0),) if b.lod == 2 else ((0.0013, 0), (0, 0.00068))
+    cross_section = ((0.009, 0),) if b.lod == 2 else ((0.000575, 0), (0, 0.00047))
     for j in range(1, columns):
         u = 6.1 * (j / columns - 0.5)
         z = top(u)

@@ -5,6 +5,9 @@ Only their front edges and the upper rail are easy to count. Seat pitches,
 fixed tiers, landings and door depths are estimates from the court views.
 """
 
+from math import cos, sin
+from random import Random
+
 BAY = 3.63
 BANKS = ((-11.92, 20, 0.48), (0, 24, 0.50), (11.92, 20, 0.48))
 AISLES = ((-17.36, 1.28), (-6.56, 1.12), (6.56, 1.12), (17.36, 1.28))
@@ -16,10 +19,39 @@ TRIM = "ys_gym_trim"
 RAIL = "ys_gym_rail"
 
 
-def _shell(b, x, y, z, width, profile):
-    """Loft the moulding across the seat. Profiles run CCW in XZ."""
-    stations = (-1, -0.93, -0.69, 0, 0.69, 0.93, 1) if b.lod == 0 else (-1, -0.8, 0, 0.8, 1)
-    vertices = [(x + u, y + t * width / 2, z + h) for t in stations for u, h in profile(abs(t))]
+def _finish(mat):
+    """Satin plastic, with slight variation where the moulding is handled."""
+    if mat.get("soft_fabric"):
+        return
+    from lookdev import Graph
+
+    mat["soft_fabric"] = True  # Kit.flush interpolates only the chair normals.
+    g = Graph(mat.node_tree)
+    p = mat.node_tree.nodes.get("Principled BSDF")
+    xyz = g.node("TexCoord", -1280, 130).outputs["Object"]
+    wear = g.noise(xyz, 3.8, 3.0, -1050, 190, "座壳光泽")
+    g.set(p.inputs["Roughness"], g.remap(wear, 0.23, 0.74, 0.22, 0.41, -490, 37))
+    fade = g.remap(wear, 0.24, 0.73, 0.92, 1.03, -786, 458)
+    g.set(p.inputs["Base Color"], g.mix(mat.diffuse_color, fade, 1.0, -465, 375, "MULTIPLY"))
+
+
+def _shell(b, x, y, z, width, profile, tilt=0.0):
+    """Loft a closed moulding across the seat. Profiles run CCW in XZ."""
+    # Tighter spacing where the rounded edges turn back. The shallow
+    # arches are seen in silhouette from under the nets in Y32.
+    if profile is _folded:
+        half = (0.23, 0.45, 0.64, 0.8, 0.91, 0.974, 1) if b.lod == 0 else (0.32, 0.61, 0.82, 0.95, 1)
+    else:
+        half = (0.42, 0.74, 0.91, 0.978, 1) if b.lod == 0 else (0.64, 0.94, 1)
+    stations = tuple(-s for s in reversed(half)) + (0,) + half
+    ct, st = cos(tilt), sin(tilt)
+    vertices = []
+    for t in stations:
+        for u, h in profile(abs(t)):
+            if tilt:
+                # Rotate about the hinge 17 cm behind the centre of the pan.
+                u, h = (u + 0.17) * ct - h * st - 0.17, (u + 0.17) * st + h * ct
+            vertices.append((x + u, y + t * width / 2, z + h))
     n = len(vertices) // len(stations)
     end = len(vertices) - n
     faces = [tuple(range(n)), tuple(reversed(range(end, end + n)))]
@@ -31,47 +63,60 @@ def _shell(b, x, y, z, width, profile):
 
 
 def _pan(t):
-    lip = 0.016 * t * t
-    front = 0.222 - 0.038 * t**8
+    lip = 0.012 * t * t
+    front = 0.222 - 0.049 * t**10
+    edge = 0.007 * t**34
     return [
-        (-0.19, -0.051),
-        (front - 0.031, -0.047),
-        (front, -0.028),
-        (front - 0.01, lip),
-        (0.132, lip + 0.005),
-        (-0.18, lip - 0.005),
+        (-0.19, -0.049 + edge),
+        (0.093, -0.047 + edge),
+        (front - 0.018, lip - 0.039 + edge),
+        (front - 0.004, lip - 0.034 + edge),
+        (front, lip - 0.018),
+        (front - 0.008, lip - 0.004 - edge),
+        (front - 0.031, lip - edge),
+        (-0.18, lip - 0.004 - edge),
     ]
 
 
 def _folded(t):
-    # A folded back makes the shallow arch above the horizontal seat lip.
-    crest = 0.173 - 0.07 * t * t - 0.034 * t**8
-    nose = 0.179 - 0.039 * t**8
+    # A rolled nose, with daylight under the wings of the folded back.
+    crest = 0.158 - 0.060 * t * t - 0.013 * t**8
+    nose = 0.191 - 0.056 * t**8
+    edge = 0.008 * t**28
+    hinge = 0.012 * t * t
     return [
-        (-0.174, -0.012),
-        (nose, crest - 0.046),
-        (nose + 0.012, crest - 0.023),
-        (nose - 0.03, crest),
-        (-0.19, 0.09 - 0.022 * t * t),
-        (-0.22, 0.043),
+        (-0.174, hinge - 0.020 + edge),
+        (-0.134, hinge + 0.011 + edge),
+        (nose - 0.048, crest - 0.055 + edge),
+        (nose - 0.011, crest - 0.038 + edge),
+        (nose, crest - 0.021),
+        (nose - 0.005, crest - 0.007 - edge),
+        (nose - 0.028, crest - edge),
+        (-0.157, 0.063 - edge),
+        (-0.21, 0.037),
     ]
 
 
 def _upright(t):
-    height = 0.404 - 0.014 * t * t - 0.042 * t**9
+    height = 0.404 - 0.014 * t * t - 0.042 * t**10
     bow = 0.052 * t * t
+    edge = 0.012 * t**34
     return [
         (-0.212, -0.028),
         (-0.163, -0.028),
-        (-0.18 + bow, height * 0.53),
-        (-0.227 + bow, height - 0.019),
-        (-0.245 + bow, height),
-        (-0.284 + bow, height - 0.006),
-        (-0.286 + bow, height - 0.045),
+        (-0.16 + bow - edge, height * 0.30),
+        (-0.191 + bow - edge, height * 0.69),
+        (-0.227 + bow - edge, height - 0.019),
+        (-0.243 + bow, height),
+        (-0.272 + bow, height - 0.002),
+        (-0.286 + bow + edge, height - 0.019),
+        (-0.233 + bow + edge, height * 0.39),
     ]
 
 
 def _chairs(b, x, z, folded=False):
+    # Estimated stop tolerance of ±0.8°, repeatable across both detailed models.
+    stops = Random(z)
     for y, count, pitch in BANKS:
         span = count * pitch
         if b.lod == 2:
@@ -86,7 +131,10 @@ def _chairs(b, x, z, folded=False):
         for i in range(count):
             yc = y + (i - (count - 1) / 2) * pitch
             _shell(b, x, yc, z, pitch - 0.026, _pan)
-            _shell(b, x, yc, z, pitch - 0.026, _folded if folded else _upright)
+            if folded:
+                _shell(b, x, yc, z, pitch - 0.026, _folded, stops.uniform(-0.014, 0.014))
+            else:
+                _shell(b, x, yc, z, pitch - 0.026, _upright)
 
 
 def _telescopic(b):
@@ -207,6 +255,34 @@ def _ends(b):
             b.rod((1.08, sign * 17.94, REAR + 1.04), (2.81, sign * 17.94, REAR + 0.348), 0.028, RAIL)
 
 
+def _plate(b, y, z):
+    """A small illuminated plate above the gallery doors in Y32."""
+    from pathlib import Path
+    import bpy
+
+    case = "ys_gym_exit"
+    name = "ys_gym_legend"
+    mat = b.define(name, "#008954", 0.32)
+    if not mat.get("printed"):
+        tree = mat.node_tree
+        ink = tree.nodes.new("ShaderNodeTexImage")
+        ink.location = (-450, 330)
+        path = Path(__file__).resolve().parents[1] / "assets" / "stationery" / "hall-exit.png"
+        ink.image = bpy.data.images.load(str(path), check_existing=True)
+        if not ink.image.packed_file:
+            ink.image.pack()
+        ink.extension = "EXTEND"
+        shader = tree.nodes.get("Principled BSDF")
+        for channel in ("Base Color", "Emission Color"):
+            tree.links.new(ink.outputs["Color"], shader.inputs[channel])
+        shader.inputs["Emission Strength"].default_value = 1.6
+        mat["printed"] = True
+    b.box((-0.034, y, z), (0.036, 0.472, 0.143), case)
+    b.b.print_uv[len(b.b.f)] = [(0,0),(1,0),(1,1),(0,1)]
+    b.face([(-0.0155, y+dy, z+dz) for dy,dz in
+            ((-.232,-.069),(.232,-.069),(.232,.069),(-.232,.069))], name)
+
+
 def _doors(b, soffit):
     # The paired windows belong to the raked exterior wall. Leave a clear
     # opening behind each set of doors, including the two side lights.
@@ -233,7 +309,7 @@ def _doors(b, soffit):
             for h in (0.046, 2.534):
                 b.box((-0.175, y, REAR + h), (0.133, 2.54, 0.088), RAIL)
             b.box((-0.165, y, head - 0.218), (0.24, 2.54, 0.242), TRIM)
-            b.box((-0.034, y, head - 0.237), (0.036, 0.472, 0.143), "ys_gym_exit")
+            _plate(b, y, head - 0.237)
             for d in (-1, 0, 1):
                 b.box((1.245, y + d * BAY / 3, head + 0.401), (0.018, 0.019, 0.794), RAIL)
     for side in (-1, 1):
@@ -248,7 +324,9 @@ def build(b, x0, floor, soffit=14.5):
     from yibin_sports import _Frame
 
     f = _Frame(b, x0, 0, floor)
-    f.define(CHAIR, "#eeefeb", 0.418)
+    shell = f.define(CHAIR, "#eeefeb", 0.418)
+    if b.lod < 2:
+        _finish(shell)
     f.define(TRIM, "#343941", 0.494, 0.28)
     f.define(RAIL, "#20252c", 0.405, 0.39)
     f.define("ys_gym_exit", "#5aa385", 0.35)
