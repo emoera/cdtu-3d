@@ -40,3 +40,7 @@ python3 tools/package_web.py outputs/yibin/CDTU-Yibin.glb outputs/yibin/CDTU-Yib
 ```
 
 脚本先检查 GLB，再从 npm 官方仓库读取 Three.js 0.180.0 的发行包，核对 SHA-512 后仅选取运行所需的模块和 MIT 许可。若已保存原始 npm 压缩包，追加 `--three-tgz /path/to/three-0.180.0.tgz` 即可完全离线打包。打包不运行 npm 安装脚本，仓库内不需要保留第三方代码。
+
+## 在线版
+
+[打开校园图集](https://emoera.github.io/cdtu-3d/)后选择机位，或从[博翠湖拱桥](https://emoera.github.io/cdtu-3d/web/?view=9)开始。公开站点自带引擎和压缩模型，支持[复制自选机位和本地复现](../docs/yibin/pages.md)。线上保留 8 个与影像对应的机位，第 9 个是桥头，第 10 个是田径场。本地版第 8 个为田径场。

@@ -49,7 +49,8 @@ def main():
     (dest/'.nojekyll').touch()
     for name in ('index.html','campus.css','campus.js','mark.svg'):
         shutil.copyfile(ROOT/'pages'/name,dest/name)
-    shutil.copyfile(ROOT/'docs/yibin/atlas.html',dest/'atlas.html')
+    atlas=(ROOT/'docs/yibin/atlas.html').read_text(encoding='utf-8')
+    (dest/'atlas.html').write_text(atlas.replace('<title>', '<link rel="icon" href="mark.svg"><title>',1),encoding='utf-8')
     media=dest/'media'
     media.mkdir()
     for i in range(1,9):

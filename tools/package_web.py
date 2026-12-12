@@ -168,7 +168,7 @@ def package(source, destination, three_tgz):
             z.writestr(entry('离线使用说明.txt'), README.encode('utf-8-sig'))
             z.writestr(entry('start.py'), LAUNCHER)
             z.writestr(entry('web/index.html'), offline_html())
-            for name in ('web/viewer.css', 'web/viewer.js', 'web/walking.js'):
+            for name in ('web/viewer.css', 'web/viewer.js', 'web/walking.js', 'web/terrain.js'):
                 z.writestr(entry(name), (ROOT / name).read_bytes())
             for name, contents in modules(three_tgz):
                 z.writestr(entry(name), contents)
