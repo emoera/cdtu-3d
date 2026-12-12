@@ -19,7 +19,17 @@ const samples={
     headline:'消除石板上多余的缝线',
     note:'原有纹理已经记录了错缝铺装，叠加的方格又画出另一套接缝。现在石板的颜色、粗糙度和法线共用同一套坐标，雨水和泥尘沿原来的细缝沉积。',
     limit:'画面只保留两种铺地。纹理来自公开材料库，现场石材的规格与铺法仍待实测。',
-    source:'https://polyhaven.com/a/concrete_tiles_02',record:'realism.md#r23-校门外广场'}
+    source:'https://polyhaven.com/a/concrete_tiles_02',record:'realism.md#r23-校门外广场'},
+  training:{images:['training-before','training-after'],place:'西南实训区',view:12,
+    headline:'按柱网重排主楼、连廊和车间',
+    note:'2025 年实验室改建项目的公开图纸标出首层柱网、门窗和卷帘范围。顺着轴线重建了前排横翼、右侧主楼、两者之间的连接体和后方三跨车间。拖动分隔线，可以对照楼间空隙、左端室外梯和车间屋脊。',
+    limit:'两图使用同一校区坐标、相机和光照，单独显示建筑。上层层高与屋面仍有推定，影像定位残差约 7 米。',
+    source:'https://ggzy.yibin.gov.cn/xegc-web/JyWeb/ZJJGXQ/XuanQuGongGaoView?guid=7bec73a3-f1e5-442e-9af9-49ea2921befd',record:'training.md'},
+  roof:{images:['roof-before','roof-after'],place:'学生活动中心',view:7,
+    headline:'辨认礼堂上方的透空屏架',
+    note:'从湖面看，中央屋顶比两侧高出一截。设计院的斜拍照片中，可以透过最高处的金属框架看到天空。将实体屋面和顶层屏架分开后，屋面、斜接段与百叶各有自己的轮廓。',
+    limit:'对照画面使用整校工程和同一水面机位。平台标高、屏架高度及百叶排列仍需实测。远处林缘和岸边也在两版间有变化。',
+    source:tjad,record:'lake-photo.md#礼堂屋顶和金属屏架'}
 };
 const slider=$('input');
 function split(value) {
@@ -34,13 +44,19 @@ function display(){
     if(a.hash==='#'+name) a.setAttribute('aria-current','true');
     else a.removeAttribute('aria-current');
   });
-  const title=$('[aria-current]').textContent;
+  const title=$('.samples [aria-current]').textContent;
   for(const [index,id] of ['before','after'].entries()){
     const image=$('#'+id);
     image.alt=item.place+' · '+title+(index?'修订后':'修订前');
     image.src=item.images[index]+'.webp';
   }
-  $('#station').textContent='0'+(Object.keys(samples).indexOf(name)+1)+' / 04　'+item.place;
+  const keys=Object.keys(samples);
+  const number=n=>String(n).padStart(2,'0');
+  $('#station').textContent=number(keys.indexOf(name)+1)+' / '+number(keys.length)+'　'+item.place;
+  const jump=$('#jump');
+  jump.hidden=!item.view;
+  if(item.view) jump.href='../web/?view='+item.view;
+  else jump.removeAttribute('href');
   $('#heading').textContent=item.headline;
   $('#finding').textContent=item.note;
   $('#limit').textContent=item.limit;
