@@ -94,7 +94,9 @@ README = """成都工业学院宜宾校区 · 离线三维漫游
    直接双击 HTML 可能因浏览器限制无法打开本地三维模块。
 3. 按 4 到校徽广场。按住 W 前进、S 后退、A 或 D 横移，拖动鼠标转向。
    切到航拍，按 E 升高、Q 降低，按住 Shift 加速。滚轮可前进或后退。
-   按 1 至 8 切换机位。点击右上角问号查看详细操作。步行允许穿过物体。
+   按 1 至 9 切换机位，9 为博翠湖拱桥，按住 W 可步行过桥。
+   步行默认避开主要楼体、湖面和桥栏。点「防穿越」可关闭或重新开启。
+   如当前位置受限，重新开启时会移到附近可走的位置。点问号可查看详细操作。
 4. 使用结束后，在终端按 Ctrl+C 关闭本地服务。
 
 模型位于 outputs/yibin/CDTU-Yibin.glb。页面只在本机读取模型，无需上传。
@@ -166,7 +168,7 @@ def package(source, destination, three_tgz):
             z.writestr(entry('离线使用说明.txt'), README.encode('utf-8-sig'))
             z.writestr(entry('start.py'), LAUNCHER)
             z.writestr(entry('web/index.html'), offline_html())
-            for name in ('web/viewer.css', 'web/viewer.js'):
+            for name in ('web/viewer.css', 'web/viewer.js', 'web/walking.js'):
                 z.writestr(entry(name), (ROOT / name).read_bytes())
             for name, contents in modules(three_tgz):
                 z.writestr(entry(name), contents)

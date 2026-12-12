@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { WalkSurface } from './walking.js';
 
 const $ = selector => document.querySelector(selector);
 const canvas = $('#campus');
@@ -53,8 +54,7 @@ const views = [
   ['活动中心', [-.81, 8.2, -107.83], [-115.39, 7.5, -115.64]],
   ['田径场', [-53, 40, -235], [-154, 0, -285]],
 ];
-views.forEach(([name], i) => $('#view').add(new Option(name, String(i))));
-let campus, walk = false, dirty = true, loading = 0;
+let campus, paths, walk = false, protect = false, dirty = true, loading = 0;
 const held = new Set();
 const surfaces = [];
 const ground = new THREE.Raycaster();
@@ -63,9 +63,29 @@ function eyeHeight() {
   ground.set(new THREE.Vector3(camera.position.x, 400, camera.position.z), down);
   return (ground.intersectObjects(surfaces, false)[0]?.point.y ?? 0) + 1.65;
 }
+function updateGuard() {
+  $('#guard').hidden = !walk || !paths?.available;
+  $('#guard').setAttribute('aria-pressed', String(protect));
+  $('#guard').textContent = protect ? '防穿越 · 开' : '防穿越 · 关';
+  $('#status').textContent = '';
+}
+function land() {
+  const p = camera.position;
+  const spot = protect ? paths.land(p.x,p.z) : paths?.sample(p.x,p.z,false);
+  if (protect && !spot) { preset(3); return; }
+  if (spot) {
+    if (p.x !== spot.x || p.z !== spot.z) $('#status').textContent = '已移至附近地面';
+    else if (spot.crossing) $('#status').textContent = '桥面';
+    p.x = spot.x;
+    p.z = spot.z;
+  }
+  p.y = spot?.y ?? eyeHeight();
+}
 function mode(onFoot, preserveView = false) {
   held.clear();
   walk = onFoot;
+  protect = walk && Boolean(paths?.available);
+  updateGuard();
   if (!preserveView) {
     // An aerial preset may be several hundred metres beyond the boundary.
     // In that case, start walking in the square instead of on an outer hill.
@@ -74,7 +94,7 @@ function mode(onFoot, preserveView = false) {
       preset(3);
       return;
     }
-    if (walk) camera.position.y = eyeHeight();
+    if (walk) land();
     else camera.position.y = Math.max(camera.position.y, 54);
     camera.rotation.x = walk ? 0 : -.32;
   }
@@ -189,6 +209,18 @@ async function load(file) {
     const gltf = await loader.parseAsync(bytes, '');
     if (token !== loading) { release(gltf.scene); return; }
     const { group, floor, primitives } = prepare(gltf.scene);
+    // Keep free viewing available for older exports without named walk surfaces.
+    let navigation = null;
+    try {
+      navigation = new WalkSurface(gltf.scene);
+    } catch (error) {
+      console.warn('无法识别步行边界，使用自由观察。', error);
+    }
+    const bridge = navigation?.bridgeView();
+    views.splice(8);
+    if (bridge) views.push(bridge);
+    $('#view').replaceChildren(...views.map(([name], i) => new Option(name, String(i))));
+    paths = navigation;
     if (campus) { scene.remove(campus); release(campus); }
     campus = group;
     surfaces.splice(0, surfaces.length, ...floor);
@@ -219,6 +251,14 @@ $('#help').onclick = () => { held.clear(); $('#guide').showModal(); };
 $('#home').onclick = () => preset(Number($('#view').value));
 $('#walk').onclick = () => { if (!walk) mode(true); };
 $('#fly').onclick = () => { if (walk) mode(false); };
+$('#guard').onclick = () => {
+  if (!walk || !paths?.available) return;
+  held.clear();
+  protect = !protect;
+  updateGuard();
+  if (protect) land();
+  dirty = true;
+};
 $('#view').onchange = event => { preset(Number(event.target.value)); event.target.blur(); };
 
 let drag;
@@ -248,7 +288,10 @@ const keyNames = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', '
 window.addEventListener('keydown', event => {
   if (!campus || $('#guide').open || event.target.tagName === 'SELECT' || event.ctrlKey || event.metaKey || event.altKey) return;
   if (keyNames.includes(event.code)) held.add(event.code);
-  if (/^Digit[1-8]$/.test(event.code)) preset(Number(event.code.slice(-1)) - 1);
+  if (/^Digit[1-9]$/.test(event.code)) {
+    const index = Number(event.code.slice(-1)) - 1;
+    if (index < views.length) preset(index);
+  }
 });
 window.addEventListener('keyup', e => held.delete(e.code));
 window.addEventListener('blur', () => held.clear());
@@ -256,9 +299,21 @@ document.addEventListener('visibilitychange', () => held.clear());
 function move(forward, right, up) {
   const yaw = camera.rotation.y;
   const cos = Math.cos(yaw), sin = Math.sin(yaw);
-  camera.position.x += right * cos - forward * sin;
-  camera.position.z -= right * sin + forward * cos;
-  camera.position.y = walk ? eyeHeight() : THREE.MathUtils.clamp(camera.position.y + up, 1.2, 1400);
+  const dx = right * cos - forward * sin, dz = -right * sin - forward * cos;
+  const p = camera.position;
+  if (walk && paths) {
+    const next = paths.move(p.x, p.z, dx, dz, protect);
+    const status = next.blocked || (next.crossing ? '桥面' : '');
+    if ($('#status').textContent !== status) $('#status').textContent = status;
+    if (p.x === next.x && p.z === next.z) return;
+    p.x = next.x;
+    p.z = next.z;
+    p.y = next.y ?? eyeHeight();
+  } else {
+    p.x += dx;
+    p.z += dz;
+    p.y = walk ? eyeHeight() : THREE.MathUtils.clamp(p.y + up, 1.2, 1400);
+  }
   dirty = true;
 }
 canvas.addEventListener('wheel', event => {
