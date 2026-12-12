@@ -53,6 +53,8 @@
 
 [宜宾新闻网的迎新报道 Y43](https://m.thepaper.cn/newsDetail_forward_9531434)同时报道两所学校。只取「成都工业学院宜宾校区」段落。[无人超市照片](https://imagepphcloud.thepaper.cn/pph/image/93/214/46.jpg)能看见两组通高黑框玻璃门、横向百叶、外挑的褐色门楣及楼上暖色栏板。报道说学生宿舍旁有无人超市、快递收发点和校史文化廊，未给门牌和楼号。与航拍和反向画面比对后可推断入口大致所在的楼翼，见[知行苑复核](residence.md)。前一所学校的寝室照片不能拿来复原这里的房间。
 
+[四川乾新招投标代理有限公司的公开项目页 Y45](http://www.qxztb.cn/Webs/Project/Detail/RkNCNjhEMzQ1M0E4OEU2QkNCNzEzQTFFQUYyRUUyMUQ=)列明项目 **QXZB-2026-0124S**。2026 年 1 月 9 日开始发售文件，计划于 1 月 29 日开标。页面「分包信息」列出第 1 包「一期食堂二楼」、第 2 包「二期食堂二楼」。这是公开招标，项目性质一栏为「非法定政府采购」。[公告链接](https://ctbpsp.com/#/bulletinDetail?uuid=ebf57af5-eb7d-46d7-95d5-17ce7bddee47&inpvalue)由代理机构项目页提供。此处仅据免费项目页核实楼层用途。两栋模型暂按三层估算，二楼餐饮有依据，第三层用途未知。该记录不能定位具体店铺或证明已经营业。
+
 [宜人宜宾的返校报道 Y44](https://app.ybvv.com/wap/thread/view-thread/tid/1728282)提及 2023 年 2 月 25 至 26 日返校，779 名新生搬进二期。两张食堂照片分别适合核对近景和空间层次。
 
 | 原图 | 可观察的构造 | 使用限制 |
