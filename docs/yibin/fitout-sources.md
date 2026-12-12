@@ -51,7 +51,7 @@
 
 ## 从迎新报道补充室内构造
 
-[宜宾新闻网的迎新报道 Y43](https://m.thepaper.cn/newsDetail_forward_9531434)同时报道两所学校。只取「成都工业学院宜宾校区」段落。[无人超市照片](https://imagepphcloud.thepaper.cn/pph/image/93/214/46.jpg)能看见两组通高黑框玻璃门、横向百叶、外挑的褐色门楣及楼上暖色栏板。报道说学生宿舍旁有无人超市、快递收发点和校史文化廊，未给门牌和楼号。前一所学校的寝室照片不能拿来复原这里的房间。
+[宜宾新闻网的迎新报道 Y43](https://m.thepaper.cn/newsDetail_forward_9531434)同时报道两所学校。只取「成都工业学院宜宾校区」段落。[无人超市照片](https://imagepphcloud.thepaper.cn/pph/image/93/214/46.jpg)能看见两组通高黑框玻璃门、横向百叶、外挑的褐色门楣及楼上暖色栏板。报道说学生宿舍旁有无人超市、快递收发点和校史文化廊，未给门牌和楼号。与航拍和反向画面比对后可推断入口大致所在的楼翼，见[知行苑复核](residence.md)。前一所学校的寝室照片不能拿来复原这里的房间。
 
 [宜人宜宾的返校报道 Y44](https://app.ybvv.com/wap/thread/view-thread/tid/1728282)提及 2023 年 2 月 25 至 26 日返校，779 名新生搬进二期。两张食堂照片分别适合核对近景和空间层次。
 
@@ -60,4 +60,12 @@
 | [03 号取餐口](https://pic.bbs.ybvv.com/forum/202302/27/142457ptrgg5lfrpow19hr.jpg) | 玻璃隔断、立柱与横梃、下方留空、浅色台面、蓝色圆牌、灯带与送风口 | 03 是窗口号。照片没有交代食堂名称 |
 | [餐桌和吊顶](https://pic.bbs.ybvv.com/forum/202302/27/142457j1cnx19k999213t9.jpg) | 浅木色桌椅、桌沿金属包边、黑色支架、浅色方柱、条形天花与嵌灯 | 可估计材质和相对比例，无法数出全厅开间与座位总数 |
 
-不能因为同篇提到二期入住就将照片归为二期食堂。餐桌和取餐口可用作样板构件，嵌入具体楼层时仍须注明位置推定。
+不能因为同篇提到二期入住就将照片归为二期食堂。在模型中把取餐口和餐桌放入翠竹苑食堂一层入口旁五个开间，作为位置推定的样间。主入口、玻璃、立柱、吊顶和托盘都是可观察的实体。没有把这一套房间复制到二期食堂。
+
+
+[食堂检查](../../tools/verify_yibin_refectory.py)覆盖两栋食堂的三档网格、天井和两处相机净空。用下列命令可检查独栋，或在第二条中追加 `--assembled` 和新工程路径、`--saved-wing`，在完整场景里复拍。样间仅存在于 Blender 的近景和影片模型。网页仍使用简化外壳。
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P tools/verify_yibin_refectory.py
+blender -b --factory-startup --python-exit-code 1 -P tools/yibin_inside.py -- build/dining --view canteen --angle both --width 1440 --samples 24
+```

@@ -9,6 +9,8 @@ from random import Random
 
 import yibin_rooms as rooms
 import yibin_court
+import yibin_infills
+import yibin_refectory
 
 KINDS = ('tongbo','pengbo','teaching','waterside','lab','office','dorm',
          'apartment','canteen','gym','bridge','service','activity','rotunda')
@@ -310,7 +312,7 @@ def _portal(f, u, w, h, recess):
                 f.box(u+s*.46*w,-recess+.202,1.85-.138*a,.44,.033,.023,'silver')
 
 
-def _arcade(f, side, level, depth, axis, gap, entrance, rng, glazed=False):
+def _arcade(f, side, level, depth, axis, gap, entrance, rng, glazed=False, dining=0.):
     """Set-back glazing and colonnade. Keep a passage to the internal court."""
     length = f.length-depth*2
     if length < 1:
@@ -334,6 +336,11 @@ def _arcade(f, side, level, depth, axis, gap, entrance, rng, glazed=False):
         else:
             f.box(u,-.6,level*.5,.56,.72,level,'plaster')
     for i,u in enumerate(_centers(length,count)):
+        if not side and abs(u)<dining*.5:
+            # The refectory supplies both the recessed windows and door leaves.
+            if i != count//2:
+                rng.random()  # preserve the original glazing sequence elsewhere
+            continue
         if side==0 and gap and abs(u)<gap*.52:
             continue
         if side==0 and entrance and i==(count//2 + (1 if gap else 0)):
@@ -596,14 +603,19 @@ def _ribbon(f, side, kind, z0, pitch, n, rng):
                 if not lab and not i%2 and j%7==4 and not f.lod:
                     _compressor(f,x,base+.39,.185)
 
-def _residence(f, side, pitch, n, seed, entrance):
+def _residence(f, side, pitch, n, seed, entrance, levels=None):
     """Inset reddish ventilation screens and casements within a white grid."""
     length = f.length
     end = side%2 and length<27
     count = max(1,round(length/(5.21 if end else 3.7)))
     span = length/count
-    for i in range(n):
-        z = i*pitch
+    roof = n*pitch
+    if levels is None:
+        levels = [(i*pitch,pitch) for i in range(n)]
+    else:
+        top = sum(levels[-1])
+        f.box(0,-.196,(top+roof)*.5,length,.441,roof-top,'cdtuf_panel')
+    for i,(z,pitch) in enumerate(levels):
         f.box(0,-.196,z+.083*pitch,length,.441,.166*pitch,'cdtuf_panel')
         f.box(0,-.194,z+.95*pitch,length,.435,.101*pitch,'cdtuf_panel')
         if not f.lod:
@@ -666,8 +678,10 @@ def _residence(f, side, pitch, n, seed, entrance):
                         rng.choice(('cdtuf_denim','cdtuf_cloth')))
     if f.lod<2 and count>5:
         for j in range(2,count,6):
-            f.line(((j-count*.5)*span,.096,.17), ((j-count*.5)*span,.096,n*pitch+.42),
+            f.line(((j-count*.5)*span,.096,.17), ((j-count*.5)*span,.096,roof+.42),
                    .054,'cdtuf_drain',8)
+
+
 def _sports(f, side, h):
     length = f.length
     f.box(0,-.13,h*.5,length,.51,h,'cdtuf_panel')
@@ -951,9 +965,12 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
     roomed = roomed and core_limit>ground+1.86
     upper_core = min(core_limit,6.47) if roomed else inset
     lower_core = min(core_limit,ground+4.914) if roomed else ground
+    dining = yibin_refectory.opening(b,kind,w,d,h,floors,hole,entrance,ground)
     if arcaded:
         _ring(b,w-2*lower_core,d-2*lower_core,inner,0,pitch,
-              'room_paint' if roomed else 'cdtuf_shadow',gap)
+              'room_paint' if roomed else 'cdtuf_shadow',gap or dining)
+        if dining:
+            yibin_refectory.build(b,dining,pitch,ground,inner)
         _ring(b,w,d,inner,pitch-.072,pitch+.031,'cdtuf_ceiling')
     _ring(b,w-2*upper_core,d-2*upper_core,inner,z0,h,
           'room_paint' if roomed else 'cdtuf_soffit')
@@ -975,7 +992,7 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
             yibin_court.build(b,f)
             continue
         if arcaded:
-            _arcade(f,i,pitch,ground,main,gap,entrance,rng,roomed)
+            _arcade(f,i,pitch,ground,main,gap,entrance,rng,roomed,dining)
         n = floors-int(arcaded)
         if roomed:
             rooms.floor_zone(f,i,0,pitch,lower_core-ground,seed,
@@ -984,7 +1001,12 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
                 rooms.floor_zone(f,i,pitch*j,pitch,upper_core-.35,seed,
                                  office=(j==1 and i==0))
         if kind=='dorm':
-            _residence(f,i,pitch,n,seed,entrance)
+            # Y22 and Y23 show a taller ground floor in the four original
+            # residences. Carry the sill lines round the ends of each wing.
+            early = n==6 and abs(h-24.8)<.001
+            if i!=2 or not early or not yibin_infills.build(f,d,pitch,n,seed):
+                levels = yibin_infills.levels(h) if early else None
+                _residence(f,i,pitch,n,seed,entrance,levels)
         elif main and i==0:
             _glazed_front(f,kind,h,pitch,floors)
         elif main or kind in ('teaching','office'):

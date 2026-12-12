@@ -4,6 +4,8 @@
 
     blender -b -P tools/yibin_inside.py -- /tmp/inside --assembled build/r10/CDTU-Yibin-movie.blend --angle both
 
+Use --view canteen --angle both for the serving counter and the seating area
+in the illustrative first-phase refectory. The photos do not locate these rooms.
 Use --view library --angle both for the library hall and the view up through
 the roof lantern. The default pair of rooms remains compatible with previous
 campus builds. Use --metal for Apple Silicon. The assembled review preserves the complete
@@ -58,6 +60,37 @@ def check_interior(obj, item, lod, level):
         for x in (-2.039,2.039):
             p, mat = probe((x,-2.13,1.81),(0.,0.,1.),h+4)
             assert p.z>h-.2, ('occluded roof',p,mat)
+    elif item['kind']=='canteen':
+        front = -d/2+1.58
+        # Clear openings in the three paired swing doors, along the centre
+        # aisle, and between the last row of backs and the serving line.
+        for x in (-1.92, 0., 1.92):
+            for dx in (-.55, 0., .55):
+                for z in (.2, 1.61, 2.06):
+                    p, _ = probe((x+dx, front-.58, level+z), (0.,1.,0.), 20.)
+                    assert p.y > front+14.28, ('entrance blocked', x, p)
+        for y in (12.18, 12.82, 13.81):
+            for z in (.15, 1.55, 2.10):
+                p, _ = probe((-13., front+y, level+z), (1.,0.,0.), 29.)
+                assert p.x > 13., ('queue blocked', y, p)
+        for x in (-6.49, .62, 8.18):
+            for z in (1.18, 1.64):
+                p, mat = probe((x, front+13.71, level+z), (0.,1.,0.), 4.)
+                if z<1.3:
+                    assert p.y > front+15.55, ('serving slot', x, p, mat)
+                else:
+                    assert mat=='room_dine_guard', ('guard', x, p, mat)
+            p, mat = probe((x, front+14.53, level+1.32), (0.,0.,-1.))
+            assert abs(p.z-level-.954)<.003 and mat=='room_dine_quartz', ('ledge', p, mat)
+        for i in (-1., 1.):
+            p, mat = probe((i*4.156, front+1., level+1.35), (0.,-1.,0.))
+            assert mat=='room_dine_door', ('outer glazing', p, mat)
+            for j in range(5):
+                y = front + 1.84 + 2.17*j
+                for x in (4.76, 6.96, 10.42, 12.65):
+                    for offset, high in ((0., .756), (.547, .449), (-.547, .449), (.697, .933)):
+                        p, mat = probe((i*x+.413, y+offset, level+1.24), (0.,0.,-1.))
+                        assert abs(p.z-level-high)<.007 and mat=='room_dine_maple', ('table', p, mat)
     elif item['kind']=='tongbo':
         # The middle bay on the fourth floor has three banks of two seats.
         # Sample off-centre to miss the joint in the writing surface.
@@ -143,7 +176,9 @@ def wing(args, item, seed):
     if not obj or obj.type!='MESH' or not obj.parent or obj.parent.get('source_id')!=item['id']:
         raise ValueError('Missing assembled Yibin wing '+item['name'])
     if args.saved_wing:
-        detailed = any(m.name.startswith('room_ash') for m in obj.data.materials)
+        if item['kind']=='canteen' and not any(m.name.startswith('room_dine_') for m in obj.data.materials):
+            raise ValueError('This saved wing predates the dining hall or uses the Web mesh')
+        detailed = any(m.name.startswith(('room_ash', 'room_dine_violet')) for m in obj.data.materials)
         yield obj, 0 if detailed else 1
         return
 
@@ -221,6 +256,17 @@ def camera_pose(item, window):
         eye,target=((.08,-4.31,level+1.60),(.08,0.,25.)) if window else (
             (.08,-6.30,level+1.60),(.08,2.,3.4))
         lens=16
+    elif item['kind']=='canteen':
+        from yibin_refectory import FLOOR
+        level = FLOOR
+        if window:
+            eye = (13.72, -21.41, level+1.60)
+            target = (.12, -26.75, level+1.25)
+            lens = 21
+        else:
+            eye = (-.91, -16.93, level+1.60)
+            target = (1.89, -15.98, level+1.41)
+            lens = 24
     elif item['kind']=='tongbo':
         level = 3*h/item['floors'] + .092
         if window:
@@ -283,7 +329,11 @@ def review(args, item, obj, lod, window):
         sc.render.use_compositing=True
     cam.dof.use_dof=True
     cam.dof.focus_distance=3.25 if kind=='tongbo' else 4.65
-    cam.dof.aperture_fstop=3.2
+    if kind=='canteen' and not window:
+        cam.dof.focus_distance=1.46
+        cam.dof.aperture_fstop=5.6
+    else:
+        cam.dof.aperture_fstop=3.2
     cam.dof.aperture_blades=9
     meter(sc, kind, args.exposure, float(window))
     suffix = '-skylight' if kind=='library' else '-window'
@@ -317,10 +367,10 @@ def main(args):
             sc.frame_set(args.frame)
         print('Campus',path,'frame',sc.frame_current,len(sc.objects),'objects',flush=True)
     for i, item in enumerate(plan['buildings']):
-        if item['kind'] not in ('tongbo','activity','library') or (args.view and args.view!=item['kind']):
-            continue
-        if item['kind']=='library' and args.view!='library':
-            # Pre-atrium saved projects can still be checked unchanged.
+        if args.view=='canteen':
+            if item['id']!='1280199186':
+                continue
+        elif item['kind'] not in ((args.view,) if args.view else ('tongbo','activity')):
             continue
         with wing(args,item,100+i) as (obj,lod):
             configure(bpy.context.scene,args)
@@ -343,7 +393,7 @@ if __name__ == '__main__':
     parser.add_argument('--check-only',action='store_true')
     parser.add_argument('--width',type=int,default=1024)
     parser.add_argument('--lod',type=int,choices=(0,1),default=0)
-    parser.add_argument('--view',choices=('tongbo','activity','library'))
+    parser.add_argument('--view',choices=('tongbo','activity','library','canteen'))
     parser.add_argument('--exposure',type=float,help='lock exposure in stops')
     args = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else sys.argv[1:])
     if args.saved_wing and not args.assembled:
