@@ -96,7 +96,7 @@ def _well(b, tree, plan, surface, ground, tops):
     return .69
 
 
-def _mound(b, rng, x, y, radius, scale):
+def _mound(b, rng, x, y, radius, scale, *, turf=False):
     """Softly sloped root collar with shared vertices and a buried rim."""
     n = 12 if b.lod else 17
     u = rng.uniform
@@ -105,7 +105,10 @@ def _mound(b, rng, x, y, radius, scale):
     directions = []
     for i in range(n):
         t = tau*(i + u(-.16, .16))/n + phase
-        r = radius*(.855 + .078*sin(2*t+lean) + .045*cos(3*t+phase) + u(-.022, .022))
+        # Leave more intact lawn on one side of an open tree. The gardens
+        # in raised stone boxes keep their existing compact planting holes.
+        width = .72 + .132*sin(t+phase) if turf else .855
+        r = radius*(width + .078*sin(2*t+lean) + .045*cos(3*t+phase) + u(-.022, .022))
         directions.append((r*cos(t), r*sin(t), sin(5*t+lean)))
     points = [(x, y, height)]
     faces = []
@@ -124,7 +127,7 @@ def _mound(b, rng, x, y, radius, scale):
     return BVHTree.FromPolygons(points, faces, all_triangles=True)
 
 
-def _undergrowth(b, rng, bed, x, y, radius, clearance, leaves, greens):
+def _undergrowth(b, rng, bed, x, y, radius, clearance, leaves, greens, *, stem=None):
     """Bent leaves and narrow fresh blades. Each midrib or root touches soil."""
     u = rng.uniform
 
@@ -154,15 +157,8 @@ def _undergrowth(b, rng, bed, x, y, radius, clearance, leaves, greens):
             points.append((px, py, height(px, py)+size*lift-.0004))
         b.mesh(points, [(i, (i+1) % 6, 6) for i in range(6)], rng.choice(leaves))
 
-    # Narrow blades bend outwards from several off-centre crowns.
-    count = round(u(7., 14.)*radius*(.54 if b.lod else 1.))
-    for _ in range(count):
-        t = u(0, tau)
-        d = radius*u(.65, 1.35)
-        if d + .142 >= clearance:
-            continue
+    def blades(t, d, vigour):
         a, c = x+d*cos(t), y+d*sin(t)
-        vigour = u(.046, .142)
         pigment = rng.choice(greens)
         for i in range(rng.randint(4, 7)):
             angle = t + i*2.4 + u(-.34, .34)
@@ -172,12 +168,40 @@ def _undergrowth(b, rng, bed, x, y, radius, clearance, leaves, greens):
             reach = u(.031, .114)
             px, py = a + .016*dx, c + .016*dy
             z = height(px, py)
+            if stem is not None:
+                w *= .75
             points = [(px+dx*reach*f-dy*w*q, py+dy*reach*f+dx*w*q, z+h)
                       for f, q, h in ((0., -1., -.009), (0., 1., -.009),
                                       (.37, -.79, shoot*.69), (.37, .79, shoot*.69),
                                       (1., 0., shoot*u(.64, 1.)))]
             b.mesh(points, [(0, 2, 3, 1), (2, 4, 3)],
                    pigment if rng.random() < .75 else rng.choice(greens))
+
+    # Narrow blades bend outwards from several off-centre crowns.
+    count = round(u(7., 14.)*radius*(.54 if b.lod else 1.))
+    for _ in range(count):
+        t = u(0, tau)
+        d = radius*u(.65, 1.35)
+        if d + .142 < clearance:
+            blades(t, d, u(.046, .142))
+
+    # Grass missed by the mower grows against the flutes and into the
+    # exposed patch. Scatter from a few offsets, leaving open gaps. This
+    # stream is local to a single inventory tree and ends at this bed.
+    if stem is None or clearance <= stem*1.19 + .142:
+        return
+    inner = stem*1.19
+    outer = min(clearance-.142, max(inner, min(stem*2.95, radius*.66)))
+    count = rng.randint(4, 8) if b.lod else rng.randint(7, 12)
+    phase = u(0, tau)
+    for i in range(count):
+        if i % 2 == 0:
+            angle = phase + i*1.2 + u(-.55, .55)
+            distance = u(inner, outer)
+        # Two neighbouring crowns of different heights share a patch.
+        t = angle + u(-.036, .036)/distance
+        d = max(inner, min(outer, distance + u(-.036, .036)))
+        blades(t, d, u(.052, .127))
 
 
 def _index(trees):
@@ -229,8 +253,10 @@ def build(plan, col, level):
         rng = Random(2314 + i*331)
         stem = TREES[kind][3]
         radius = min(clearance, (.55 + 2.52*stem)*scale*rng.uniform(.83, 1.14))
-        bed = _mound(soil, rng, x, y, radius, scale)
-        _undergrowth(cover, rng, bed, x, y, radius, clearance, leaves, greens)
+        lawn = top['mat'] == 'grass'
+        bed = _mound(soil, rng, x, y, radius, scale, turf=lawn)
+        _undergrowth(cover, rng, bed, x, y, radius, clearance, leaves, greens,
+                     stem=stem*scale if lawn else None)
     obj = soil.flush()
     if obj:
         # Preserve the quay coping and only smooth the mound triangles.
@@ -258,11 +284,11 @@ def finish():
     bsdf = next(n for n in soil.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
     pos = graph.node('NewGeometry', -1620, -5620, '根际地表').outputs['Position']
     rise = graph.vec('DOT_PRODUCT', pos, (0., 0., 1.), -1380, -5530)
-    height = graph.remap(rise, .001, .026, 0., 1., -1140, -5520, '土层厚度')
+    height = graph.remap(rise, .004, .034, 0., 1., -1140, -5520, '土层厚度')
     height.node.interpolation_type = 'SMOOTHERSTEP'
     mulch = graph.noise(pos, 4.75, 3.6, -1380, -5820, '草根与苔藓')
     dust = graph.noise(pos, 39., 2.2, -1380, -6240, '土粒')
-    clods = graph.remap(mulch, .29, .69, .35, 1.42, -1130, -5870)
+    clods = graph.remap(mulch, .36, .63, .07, 1.26, -1130, -5870)
     exposed = graph.op('MULTIPLY', height, clods, -886, -5510)
     exposed.node.use_clamp = True
     tone = graph.remap(dust, .24, .75, .01, .96, -1130, -6240)

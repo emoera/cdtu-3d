@@ -15,7 +15,7 @@ def weights(plan):
     out=np.zeros((N,N,4),np.float32)
     out[:,:,3]=1
     roots={'sapling':.86,'camphor':1.13,'ginkgo':1.02,'willow':1.26,
-           'plum':1.0,'bamboo':1.,'hedge':.72,'shrub':.75,'topiary':.71}
+           'plum':1.0,'bamboo':1.,'hedge':.72,'shrub':.75,'topiary':.71,'shore_tree':.82}
     for kind,x,y,z,a,s,*_ in plan['props']:
         if kind not in roots or abs(z)>.45:continue
         r=s*roots[kind]
@@ -25,10 +25,24 @@ def weights(plan):
         i,j=int(u),int(v)
         if min(i,j,N-1-i,N-1-j)<m:continue
         q=out[j-m:j+m+1,i-m:i+m+1]
-        dist=(np.arange(i-m,i+m+1)+.5-u)**2+(np.arange(j-m,j+m+1)[:,None]+.5-v)**2
-        d=dist*(CELL/r)**2
-        np.maximum(q[:,:,0],np.clip(1.37-1.23*d,0,1),out=q[:,:,0])
-        q[:,:,1]+=np.exp(-d*.21)
+        dx=np.arange(i-m,i+m+1)+.5-u
+        dy=np.arange(j-m,j+m+1)[:,None]+.5-v
+        if kind in ('bamboo','hedge','shrub'):
+            d=(dx**2+dy**2)*(CELL/r)**2
+            pit=np.clip(1.37-1.23*d,0,1)
+            shade=np.exp(-d*.21)
+        else:
+            # At 0.5 m/texel the map can express thinning turf, but not the
+            # soil at a trunk. That contact is on the actual mounded mesh.
+            angle=math.radians(a)
+            c,t=math.cos(angle),math.sin(angle)
+            along=(c*dx+t*dy)*(CELL/r)
+            across=(c*dy-t*dx)*(CELL/r)
+            wear=(along-.21)**2+1.96*across**2
+            pit=.27*np.clip(1.-wear,0,1)
+            shade=.49*np.exp(-.24*((along+.24)**2+1.42*across**2))
+        np.maximum(q[:,:,0],pit,out=q[:,:,0])
+        q[:,:,1]+=shade
     # Compute only outside edges, not the internal triangulation seams.
     from collections import Counter
     for surf in plan['surfaces']:

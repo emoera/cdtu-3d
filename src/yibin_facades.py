@@ -868,6 +868,82 @@ def _activity_roof(f,w,d,h,back):
     return left,right,near,far
 
 
+def _lake_stone(b):
+    """Pale dressed panels on the low lake walls, in building metres."""
+    m = b.define('cdtuf_lake_stone','#ddd9d0',.69)
+    if not b.uv or not getattr(m,'node_tree',None):
+        return
+    p = next(n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+    if p.inputs['Base Color'].is_linked:
+        return
+    from lookdev import Graph
+    g = Graph(m.node_tree)
+    xyz = g.node('TexCoord',-1730,180,'活动中心局部坐标').outputs['Object']
+    unit = g.node('NewGeometry',-1540,640,'独立石板').outputs['Random Per Island']
+    tone = g.remap(unit,0.,1.,.936,1.054,-1280,620,'板材色差')
+    grain = g.noise(xyz,77.,2.6,-1240,206,'石英细粒')
+    fleck = g.remap(grain,.24,.78,.88,1.1,-982,276)
+    damp = g.noise(xyz,3.78,4.1,-1230,-200,'局部吸水差异')
+    patch = g.remap(damp,.26,.73,1.041,.951,-975,-4,'石材斑驳')
+    gain = g.op('MULTIPLY',tone,g.op('MULTIPLY',fleck,patch,-743,251),-704,531)
+    base = g.vec('SCALE',m.diffuse_color[:3],gain,-476,507)
+    # A little unequal splash at the paving joint. Local Z=0 is the
+    # pavement, while the entrance itself sits 1.7 m higher.
+    z = g.node('SeparateXYZ',-1230,-570)
+    g.set(z.inputs[0],xyz)
+    reach = g.remap(damp,.38,.71,-.042,.158,-986,-219,'局部湿痕高度')
+    gap = g.op('SUBTRACT',z.outputs[2],reach,-735,-385)
+    stain = g.remap(gap,-.053,.014,.22,0.,-521,-288)
+    colour = g.mix(base,(.37,.32,.24,1.),stain,-220,431,'MULTIPLY','板底尘迹')
+    g.set(p.inputs['Base Color'],colour)
+    g.set(p.inputs['Normal'],g.bump(grain,.23,.0013,-262,-32,'细凿面'))
+    g.set(p.inputs['Roughness'],g.remap(grain,.26,.76,.57,.82,-270,190))
+
+
+def _lake_cladding(f, w, west, east):
+    """Wrap the two cheeks, sill wall and exposed apron in the Y03 bond."""
+    from yibin_lake_section import SILL, SOFFIT, RECESS
+    if f.lod>=2:
+        return
+    _lake_stone(f.b)
+    # Y03 027/028 show about six courses from the west door sill to the
+    # soffit. In 012 the shorter wall below the fins has three courses.
+    # Continue their lines around each corner, cutting the bottom row.
+    rise = SOFFIT/6
+    below = (-SILL+.018,-2*rise,-rise,0.)
+    above = tuple(i*rise for i in range(7))
+    joint,thick = .009,.025
+
+    def panels(a,c,out,levels,side=0):
+        # On returns the run follows t and the outward normal is +/- X.
+        def slab(u,v,z,width,depth,height,mat):
+            if side:
+                f.box(out+side*v,u,z,depth,width,height,mat)
+            else:
+                f.box(u,out+v,z,width,depth,height,mat)
+        lo,hi = levels[0],levels[-1]
+        slab((a+c)/2,.006,(lo+hi)/2,c-a,.016,hi-lo,'room_grout')
+        count = max(1,round((c-a)/1.02))
+        pitch = (c-a)/count
+        for low,high in zip(levels,levels[1:]):
+            for i in range(count):
+                slab(a+(i+.5)*pitch,.5*thick,(low+high)/2,
+                     pitch-joint,thick,high-low-joint,'cdtuf_lake_stone')
+
+    full = below+above[1:]
+    front,lip = .065,.898
+    jamb = w*.465
+    # Front pieces cap the ends of the returns. The recessed course
+    # between them stops at their inside faces.
+    panels(-w/2,west+thick,front,full)
+    panels(jamb-thick,w/2,front,full)
+    panels(-RECESS,front,west,above,1)
+    panels(-RECESS,front,jamb,full,-1)
+    panels(east+thick,jamb-thick,-RECESS,below)
+    panels(-5.18,east+thick,lip,below)
+    panels(-RECESS,lip,east,below,1)
+
+
 def _lake_entrances(f, w, h):
     """Recessed double doors and the transverse landing on TJAD plan 001."""
     from yibin_lake_section import SILL, SOFFIT, DOOR_HEIGHT, ENTRIES, RECESS
@@ -911,6 +987,7 @@ def _lake_entrances(f, w, h):
     for a,c in ((-w/2,west),(w*.465,w/2)):
         f.box((a+c)*.5,-1.215,(SOFFIT-SILL)*.5,c-a,2.56,SOFFIT+SILL,'cdtuf_panel')
     f.box(0,out-.18,-SILL*.5,w*.94,.36,SILL,'cdtuf_panel')
+    _lake_cladding(f,w,west,east)
 
 
 def _activity(b,w,d,h):

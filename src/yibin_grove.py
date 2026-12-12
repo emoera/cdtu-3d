@@ -99,18 +99,9 @@ class Grove(_Tree):
                 stem + UP * (clear + (h - clear) * (0.765 if broad else 0.85) * t)
             )
             widths.append(radius * (0.90 - 0.826 * t))
-        self.limb(base, widths, 10)
-        for i in range(6):
-            d = _dir(phase + 2.399 * i)
-            self.limb(
-                [
-                    d * radius * 0.67 + UP * 0.23,
-                    d * radius * 1.38 + UP * 0.07,
-                    d * radius * 2.3,
-                ],
-                [radius * 0.51, radius * 0.44, radius * 0.18],
-                5,
-            )
+        from yibin_collars import grove_bole
+
+        grove_bole(self, base, widths, radius, 10)
         if kind == "sapling" or (kind == "shore_tree" and self.seed % 2):
             self.limb([UP * 1.28, UP * 1.38], [0.098, 0.102], 9)
             for i in range(3):

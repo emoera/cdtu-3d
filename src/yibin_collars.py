@@ -1,4 +1,4 @@
-"""Lower stems and soil contact for the two rows on Yibin's central walk.
+"""Lower stems and soil contact for Yibin's avenue and linked grove trees.
 
 All dimensions are in metres. Root spread, pruning and ground cover are
 inferred. The nursery shoots retain their own seeds and placement.
@@ -15,8 +15,6 @@ from yibin_foliage import UP, _dir
 
 def bole(tree, leader, sizes, radius):
     """Flute a single continuous trunk surface into buried lateral roots."""
-    rng = Random(tree.root_seed)
-    u = rng.uniform
     # The old stock ended on a flat cut at ground level. Sink the last
     # ring through both the lawn and the soil topping on the raised beds.
     levels = (-.013, .016, .031, .052, .08, .119, .173, .241, .327, .44, .59, .762, .92)
@@ -24,9 +22,50 @@ def bole(tree, leader, sizes, radius):
     start = len(tree.wood)
     tree.limb([UP * z for z in levels] + leader[2:],
               [radius] * len(levels) + sizes[2:], sides)
+    _flute(tree, start, levels, sides, radius, leader[2].z, tree.root_seed)
+
+
+def grove_bole(tree, leader, sizes, radius, sides):
+    """Reallocate the old root tubes to one continuous flared collar.
+
+    Keep 90 vertices per grove tree and 105 per clipped tree below the
+    leader. Lakeside crown sampling and stake matching both use vertex IDs.
+    """
+    stem = len(tree.wood)
+    tree.limb([UP * .119] + leader[1:], [radius * 1.13] + sizes[1:], sides)
+    n = 21 if tree.clipped else 18
+    levels = (-.037, .013, .032, .056, .084)
+    start = len(tree.wood)
+    x, y, _ = tree.wood[stem]
+    phase = atan2(y, x)
+    for j, z in enumerate(levels):
+        row = start + j * n
+        for i in range(n):
+            a = phase + tau * i / n
+            tree.wood.append((cos(a), sin(a), z))
+            lo, hi = row+i, row+(i+1) % n
+            if j:
+                tree.tris.extend(((lo-n, hi-n, hi), (hi, lo, lo-n)))
+    # Stitch the tighter folds into the coarser stem, sharing both rings.
+    for i in range(n):
+        lo, hi = row+i, row+(i+1) % n
+        j, k = round(i*sides/n), round((i+1)*sides/n)
+        a, b = stem + j % sides, stem + k % sides
+        tree.tris.append((lo, hi, b))
+        if j != k:
+            tree.tris.append((b, a, lo))
+    _flute(tree, start, levels, n, radius, .119, tree.seed, compact=True)
+
+
+def _flute(tree, start, levels, sides, radius, join, seed, *, compact=False):
+    """Vary root spread, sweep and height without consuming any shoot seeds."""
+    rng = Random(seed)
+    u = rng.uniform
 
     phase, twist = u(0, tau), u(-.37, .37)
     bend = _dir(u(0, tau)) * u(.18, .62)
+    if compact:
+        bend *= .14
     count = rng.randint(3, 6)
     roots = []
     for i in range(count):
@@ -35,7 +74,7 @@ def bole(tree, leader, sizes, radius):
         roots.append((angle, reach, u(.17, .345), u(.048, .148), u(-.29, .29)))
     for j, z in enumerate(levels):
         h = max(0., z)
-        t = h / leader[2].z
+        t = h / join
         # Ease back onto the survey axis under the first brace. Both the
         # long axis and the centre of each section change with elevation.
         centre = bend * (radius * sin(tau * .5 * t))
@@ -52,6 +91,8 @@ def bole(tree, leader, sizes, radius):
                 delta = a - angle - sweep * h / (.092+h)
                 fold = (cos(delta)-1) / (spread + .23*h)**2
                 bulk += reach * exp(fold - h/rise)
+            if compact:
+                bulk += (1.13 - bulk) * t*t
             p = centre + _dir(a) * (radius * bulk)
             tree.wood[k] = (p.x, p.y, z)
 

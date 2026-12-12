@@ -71,7 +71,18 @@ def _material(leaf):
             elem.position = start
             elem.color = linear(col)
         connect(grain.outputs["Fac"], tint.inputs[0])
-        connect(tint.outputs[0], p.inputs["Base Color"])
+        # Moisture clings to the bark furrows just above the soil line.
+        # Use the existing relief and local height so that the dry upper
+        # trunk is unchanged and no extra texture is evaluated per twig.
+        from lookdev import Graph
+
+        g = Graph(graph)
+        z = g.vec("DOT_PRODUCT", pos.outputs["Object"], (0., 0., 1.), -1060, -285)
+        wet = g.op("MULTIPLY", grain.outputs["Fac"], .26, -662, -124)
+        line = g.op("SUBTRACT", z, wet, -460, -246)
+        damp = g.remap(line, -.099, .022, .79, 0., -220, -270, "根颈湿痕")
+        stain = g.mix(tint.outputs[0], (.32, .415, .22, 1.), damp, -237, 417, "MULTIPLY")
+        connect(stain, p.inputs["Base Color"])
         bump = new("ShaderNodeBump")
         bump.location = (-310, -210)
         bump.inputs["Strength"].default_value = 0.28
@@ -169,24 +180,12 @@ class _Tree:
             stem = drift * (t + 0.041) + _dir(phase + 2.4 * i) * radius * (0.13 + 0.23 * t)
             leader.append(stem + UP * (start + (height - start) * 0.88 * t))
             sizes.append(radius * (0.875 - 0.811 * t))
-        if self.root_seed is not None:
-            from yibin_collars import bole
+        from yibin_collars import bole, grove_bole
 
+        if self.root_seed is not None:
             bole(self, leader, sizes, radius)
         else:
-            # Retain the original silhouette for lakeside subclasses.
-            self.limb(leader, sizes, 12)
-            for i in range(7):
-                v = _dir(i * 2.4)
-                self.limb(
-                    [
-                        v * radius * 0.72 + UP * 0.28,
-                        v * radius * 1.45 + UP * 0.082,
-                        v * radius * 2.44,
-                    ],
-                    [radius * 0.54, radius * 0.39, radius * 0.12],
-                    5,
-                )
+            grove_bole(self, leader, sizes, radius, 12)
         if not self.clipped and not self.fan:
             # Stakes in the old sapling were part of its mesh. The ginkgo
             # row already has independent support geometry in the landscape.
