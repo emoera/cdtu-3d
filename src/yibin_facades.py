@@ -953,18 +953,9 @@ def _activity(b,w,d,h):
         g.grid(0,.174,h*.423,g.length*.71,h*.61,max(3,round(g.length*.51)),4,'steel')
         for u in _centers(g.length*.71,max(2,round(g.length*.46))):
             g.box(u,.26,h*.423,.13,.51,h*.61,'cdtuf_sunshade')
-    b.box((0,1,roof+1.194),(w*.716,d*.612,2.378),'cdtuf_gasket')
-    b.box((0,1,roof+2.433),(w*.717,d*.613,.105),'frame')
-    # Y03 fig. 005 marks H=20.20 m on the high auditorium roof only.
-    # Do not scale the lobby, gallery steps or the low roof up to this datum.
-    crown = 20.2
-    bottom = roof+2.433+.105/2
-    b.box((w*.154,1,(crown-.112+bottom)/2),(w*.408,d*.609,crown-.112-bottom),'cdtuf_gasket')
-    b.box((w*.154,1,crown-.056),(w*.411,d*.613,.112),'frame')
+    import yibin_auditorium
+    yibin_auditorium.build(b,w,d,roof)
     if b.lod<2:
-        for x in _centers(w*.716,round(w*1.673)):
-            size = crown-roof-.112 if x>-w*.049 else 2.372
-            b.box((x,1-d*.306,roof+size*.5),(.059,.138,size),'frame')
         # Keep the two southern intakes on the slab beside the open terrace.
         for x in (well[0]-4.55,well[0]-1.30,w*.229,.304*w):
             f.box(x,-4.56,h+.693,1.426,1.16,1.283,'room_flash')

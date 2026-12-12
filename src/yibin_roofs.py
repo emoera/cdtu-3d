@@ -16,6 +16,7 @@ from random import Random
 
 import bpy
 from campuskit import Kit
+from yibin_lake_section import SILL as ACTIVITY_SILL
 from yibin_sports import _Frame
 
 # Both main teaching courts and the activity centre have their own finishes.
@@ -529,21 +530,22 @@ def _span_roof(b,w,d):
 
 
 def _hall_caps(b,w,d):
-    # The activity centre already has a tall and a low crown. Add turned
-    # edges, drainage channels and standing seams, clear of the front vents.
-    for lo,hi,z,mat in ((-.356*w,-.054*w,2.446,3),(-.046*w,.356*w,4.586,1)):
-        span = hi-lo
-        run = d*.606
+    from yibin_auditorium import decks
+    # Apply the finishes to the two solid roofs inside the open metal screen.
+    for (lo,hi,near,far,z),mat in zip(decks(w,d),(3,1)):
+        span = hi-lo-.16
+        run = far-near-.16
         x = (lo+hi)*.5
-        b.box((x,1,z+.009),(span,run,.021),COLORS[mat])
+        y = (near+far)*.5
+        b.box((x,y,z+.009),(span,run,.021),COLORS[mat])
         n = round(span/1.213)
         for i in range(1,n):
-            b.box((lo+span*i/n,1,z+.043),(.054,run,.088),'yroof_tin')
+            b.box((x+span*(i/n-.5),y,z+.043),(.054,run,.088),'yroof_tin')
         for s in (-1,1):
-            b.box((x+s*(span*.5-.132),1,z+.112),(.208,run,.211),'yroof_edge')
-            b.box((x,1+s*(run*.5-.096),z+.107),(span,.19,.192),'yroof_tin')
+            b.box((x+s*(span*.5-.132),y,z+.112),(.208,run,.211),'yroof_edge')
+            b.box((x,y+s*(run*.5-.096),z+.107),(span,.19,.192),'yroof_tin')
     for x in (-w*.414,w*.443):
-        _duct(_Frame(b,x,1,angle=pi/2),d*.466,.653)
+        _duct(_Frame(b,x,1,z=.0595,angle=pi/2),d*.466,.653)
 
 
 def _screen(b,length,height,finish='yroof_tin'):
@@ -847,6 +849,6 @@ def build(plan,col,lod):
         o = box.flush()
         if o is not None:
             x,y,a = part['pose']
-            finish = {'bridge': .165, 'library': -.79}.get(kind,.04)
+            finish = {'bridge': .165, 'library': -.79, 'activity': ACTIVITY_SILL}.get(kind,.04)
             o.location = (x,y,.134+h+finish)
             o.rotation_euler.z = radians(a)

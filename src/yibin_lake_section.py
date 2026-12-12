@@ -1,8 +1,8 @@
 """Y03, metric lake elevation. All positions are local to the student centre.
 
 The lake door sill is distinct from the terrain origin. The 15 m upper
-envelope is measured from that sill. The high auditorium crown keeps its
-own working datum until the survey benchmark for the 20.2 m label is known.
+envelope and the estimated 20.2 m auditorium slab are measured from that
+sill. The separate metal screen is described in yibin_auditorium.
 """
 SILL = 1.70
 DOOR_HEIGHT = 2.26
