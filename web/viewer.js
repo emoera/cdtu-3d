@@ -5,6 +5,7 @@ import { WalkSurface } from './walking.js';
 const $ = selector => document.querySelector(selector);
 const canvas = $('#campus');
 const message = $('#message');
+const pages = document.documentElement.dataset.pages === 'yibin';
 const camera = new THREE.PerspectiveCamera(49, 1, .08, 6500);
 camera.rotation.order = 'YXZ';
 const renderer = new THREE.WebGLRenderer({
@@ -44,6 +45,7 @@ scene.background = scene.environment = skyMap;
 scene.environmentIntensity = .55;
 
 // Metres, +X east, +Y up, -Z north. Camera coordinates follow yibin_camera.py.
+const stadium = ['田径场', [-53, 40, -235], [-154, 0, -285]];
 const views = [
   ['山谷全景', [895.65, 372, -156.53], [68.15, 0, 9.97]],
   ['大学路正轴', [617.18, 84, 186.42], [143.76, 44, 10.61]],
@@ -52,7 +54,7 @@ const views = [
   ['图书馆', [222.77, 9, 5.06], [134.99, 18.1, 8.38]],
   ['博翠湖', [-62.36, 7.8, -128.82], [7.19, 12, -9.74]],
   ['活动中心', [-.81, 8.2, -107.83], [-115.39, 7.5, -115.64]],
-  ['田径场', [-53, 40, -235], [-154, 0, -285]],
+  pages ? ['湖区回望', [-193.72, 63, 81.4], [18.53, 17, 8.41]] : stadium,
 ];
 let campus, paths, walk = false, protect = false, dirty = true, loading = 0;
 const held = new Set();
@@ -108,6 +110,7 @@ function preset(index) {
   camera.position.fromArray(pos);
   camera.lookAt(...target);
   $('#view').value = String(index);
+  if (pages) $('#atlas').href = '../?view=' + (index === 8 ? 6 : Math.min(8, index + 1));
   mode(Boolean(onFoot), true);
 }
 function resize() {
@@ -189,13 +192,52 @@ manager.setURLModifier(url => {
   throw new Error('请打开已内嵌纹理的单文件 GLB。');
 });
 const loader = new GLTFLoader(manager);
+class PagesError extends Error {}
+
+async function pagesModel() {
+  message.classList.add('loading');
+  message.textContent = '正在下载校园模型…';
+  const response = await fetch('../outputs/yibin/CDTU-Yibin.glb.gz');
+  if (!response.ok) throw new PagesError('模型下载失败，请稍后重试或返回图集。');
+  let source = response;
+  if (response.body && typeof TransformStream === 'function') {
+    // Fetch returns decoded bytes when the server sets Content-Encoding.
+    const total = response.headers.has('Content-Encoding') ? 0 : Number(response.headers.get('Content-Length'));
+    let size = 0, lastUpdate = -Infinity;
+    source = new Response(response.body.pipeThrough(new TransformStream({
+      transform(chunk, controller) {
+        size += chunk.byteLength;
+        if (performance.now() - lastUpdate > 160 || size === total) {
+          const amount = total && size <= total ? Math.floor(100 * size / total) + '%'
+            : (size / 1e6).toFixed(1) + ' MB';
+          message.textContent = '正在下载校园模型 · ' + amount;
+          lastUpdate = performance.now();
+        }
+        controller.enqueue(chunk);
+      },
+    })));
+  }
+  const bytes = await source.arrayBuffer();
+  // A static host can deliver either a gzip file or a decoded GLB at this URL.
+  if (bytes.byteLength < 2 || new DataView(bytes).getUint16(0) !== 0x1f8b) return bytes;
+  let decoder;
+  try {
+    decoder = new DecompressionStream('gzip');
+  } catch {
+    throw new PagesError('此浏览器无法解压校园模型。请更新浏览器，或返回图集查看校园渲染图。');
+  }
+  message.textContent = '正在解压校园模型…';
+  return new Response(new Response(bytes).body.pipeThrough(decoder)).arrayBuffer();
+}
+
 async function load(file) {
   const token = ++loading;
   message.hidden = false;
   message.textContent = file ? '正在读取本地文件…' : '正在读取宜宾校区模型…';
   try {
     let bytes;
-    if (file) bytes = await file.arrayBuffer();
+    if (pages) bytes = await pagesModel();
+    else if (file) bytes = await file.arrayBuffer();
     else {
       const response = await fetch('../outputs/yibin/CDTU-Yibin.glb');
       if (!response.ok) throw new Error('默认路径缺少模型。');
@@ -206,6 +248,7 @@ async function load(file) {
       throw new Error('文件格式不符。');
     }
     message.textContent = '正在装配场景…';
+    if (pages) await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
     const gltf = await loader.parseAsync(bytes, '');
     if (token !== loading) { release(gltf.scene); return; }
     const { group, floor, primitives } = prepare(gltf.scene);
@@ -219,6 +262,7 @@ async function load(file) {
     const bridge = navigation?.bridgeView();
     views.splice(8);
     if (bridge) views.push(bridge);
+    if (pages && bridge) views.push(stadium); // Menu only. Views 1–8 mirror the gallery.
     $('#view').replaceChildren(...views.map(([name], i) => new Option(name, String(i))));
     paths = navigation;
     if (campus) { scene.remove(campus); release(campus); }
@@ -230,23 +274,32 @@ async function load(file) {
     $('#stats').textContent = 'Three.js r' + THREE.REVISION + ' · ' + (bytes.byteLength / 1e6).toFixed(1)
       + ' MB · ' + primitives.toLocaleString() + ' 个图元合并为 '
       + campus.children.length.toLocaleString() + ' 个绘制对象';
-    $('#navigation').hidden = false;
-    message.hidden = true;
-    preset(0);
+    const start = pages ? Number($('#atlas').dataset.start) - 1 : 0;
+    preset(views[start] ? start : 0);
+    if (pages) message.textContent = '正在渲染首帧…';
+    else {
+      $('#navigation').hidden = false;
+      message.hidden = true;
+    }
   } catch (error) {
     if (token !== loading) return;
-    message.textContent = file ? '文件读取失败，请选择完整的宜宾校区 GLB。'
+    message.classList.remove('loading');
+    if (pages) message.textContent = error instanceof PagesError ? error.message
+      : '校园模型加载失败，请刷新重试或返回图集。';
+    else message.textContent = file ? '文件读取失败，请选择完整的宜宾校区 GLB。'
       : '默认模型未找到，请点击右上角「打开 GLB」选择 CDTU-Yibin.glb。';
     if (campus) setTimeout(() => { if (token === loading) message.hidden = true; }, 4500);
     console.warn(error);
   }
 }
-$('#open').onclick = () => $('#file').click();
-$('#file').onchange = event => {
-  const file = event.target.files[0];
-  if (file) load(file);
-  event.target.value = '';
-};
+if (!pages) {
+  $('#open').onclick = () => $('#file').click();
+  $('#file').onchange = event => {
+    const file = event.target.files[0];
+    if (file) load(file);
+    event.target.value = '';
+  };
+}
 $('#help').onclick = () => { held.clear(); $('#guide').showModal(); };
 $('#home').onclick = () => preset(Number($('#view').value));
 $('#walk').onclick = () => { if (!walk) mode(true); };
@@ -342,6 +395,14 @@ function frame(now) {
   $('#bearing').textContent = '方位 ' + ((heading % 360 + 360) % 360) + '°';
   $('#altitude').textContent = '标高 ' + camera.position.y.toFixed(1) + ' m';
   renderer.render(scene, camera);
+  if (pages && !message.hidden) {
+    // Keep loading feedback visible while WebGL compiles the first frame.
+    requestAnimationFrame(() => {
+      message.hidden = true;
+      message.classList.remove('loading');
+      $('#navigation').hidden = false;
+    });
+  }
   dirty = false;
 }
 requestAnimationFrame(frame);

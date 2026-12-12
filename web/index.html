@@ -71,9 +71,28 @@
       <small id="credit"></small>
     </dialog>
   </main>
+  <script>
+    // Install the link before any 3D module import or WebGL context creation.
+    if (document.documentElement.dataset.pages === 'yibin') {
+      const requested = new URLSearchParams(location.search).get('view');
+      const view = /^[1-9]$/.test(requested) ? Number(requested) : 1;
+      const back = document.createElement('a');
+      back.id = 'atlas';
+      back.textContent = '返回图集';
+      back.dataset.start = view;
+      back.href = '../?view=' + (view === 9 ? 6 : view);
+      document.getElementById('open').replaceWith(back);
+      document.getElementById('file').remove();
+    }
+  </script>
   <script type="module">
     import('./viewer.js').catch(error => {
       console.error(error);
+      if (document.documentElement.dataset.pages === 'yibin') {
+        document.querySelector('#message').textContent =
+          '三维引擎无法启动，请使用支持 WebGL 2 的浏览器，或返回图集查看校园渲染图。';
+        return;
+      }
       document.querySelector('#message').textContent = location.protocol === 'file:'
         ? '请用本地 HTTP 服务打开 web/ 目录，步骤见 README。'
         : '三维引擎加载失败，请检查网络和浏览器的 WebGL 2 支持。';

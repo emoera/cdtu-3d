@@ -97,3 +97,21 @@ small, #stats { display: block; font-size: 12px; color: #52706b }
 @media (max-height: 350px) {
   .walk-tools { top: auto; bottom: 96px; flex-direction: column-reverse }
 }
+
+/* Only the hosted viewer links back to the gallery. */
+#atlas {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 46px; padding: 0 14px; white-space: nowrap;
+  background: var(--paper); color: var(--ink); text-decoration: none;
+  border-radius: 13px; box-shadow: 0 3px 22px #132e331f, 0 0 0 1px #132e3310;
+}
+#atlas:hover { background: #dfece6 }
+#atlas:focus-visible { outline: 3px solid #e49639 }
+@media (max-width: 600px) { #atlas { height: 42px; padding: 0 10px } }
+#message.loading::before {
+  content: ""; display: inline-block; vertical-align: -.14em; margin-right: .65em;
+  width: .88em; height: .88em; border: 2px solid #c4d9d5; border-top-color: var(--accent);
+  border-radius: 50%; animation: loading 1s linear infinite;
+}
+@keyframes loading { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { #message.loading::before { animation: none } }

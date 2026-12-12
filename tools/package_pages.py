@@ -1,0 +1,71 @@
+"""Build a standalone GitHub Pages project subtree. Does not push or deploy."""
+import argparse
+import gzip
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import zipfile
+
+from package_web import MODEL_PATH,package
+
+ROOT=Path(__file__).resolve().parents[1]
+
+def encode(src,dest,w,q):
+    subprocess.run(['ffmpeg','-nostdin','-loglevel','error','-y','-i',str(src),
+        '-vf',f'scale=min(iw\\,{w}):-2:flags=lanczos','-map_metadata','-1',
+        '-frames:v','1','-q:v',str(q),str(dest)],check=True)
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('out',type=Path,help='An empty staging directory')
+    p.add_argument('--glb',type=Path,required=True)
+    p.add_argument('--stills',type=Path,required=True)
+    p.add_argument('--three-tgz',type=Path)
+    p.add_argument('--film',type=Path,help='Optional Web H.264 cut, under 90 MB')
+    p.add_argument('--release',action='store_true',help='Link to the published release')
+    args=p.parse_args()
+    dest=args.out.resolve()
+    if dest.exists() and any(dest.iterdir()):
+        p.error('Choose a new empty folder')
+    dest.mkdir(exist_ok=True,parents=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        arc=Path(tmp)/'offline.zip'
+        package(args.glb,arc,args.three_tgz)
+        with zipfile.ZipFile(arc) as z:
+            for f in z.namelist():
+                if f.startswith('web/'):
+                    z.extract(f,dest)
+            assert z.read(MODEL_PATH)==args.glb.read_bytes()
+    compressed=dest/(MODEL_PATH+'.gz')
+    compressed.parent.mkdir(parents=True,exist_ok=True)
+    compressed.write_bytes(gzip.compress(args.glb.read_bytes(),compresslevel=6,mtime=0))
+    assert gzip.decompress(compressed.read_bytes())==args.glb.read_bytes()
+    view=dest/'web/index.html'
+    html=view.read_text(encoding='utf-8').replace('<html lang="zh-CN">','<html lang="zh-CN" data-pages="yibin">')
+    assert 'data-pages="yibin"' in html and 'cdn.jsdelivr.net' not in html
+    view.write_text(html,encoding='utf-8')
+    (dest/'.nojekyll').touch()
+    for name in ('index.html','campus.css','campus.js','mark.svg'):
+        shutil.copyfile(ROOT/'pages'/name,dest/name)
+    shutil.copyfile(ROOT/'docs/yibin/atlas.html',dest/'atlas.html')
+    media=dest/'media'
+    media.mkdir()
+    for i in range(1,9):
+        src=args.stills/('Yibin-%04d.png'%(91+(i-1)*180))
+        encode(src,media/f'{i}.jpg',2240,3)
+        encode(src,media/f't{i}.jpg',432,4)
+    home=dest/'index.html'
+    html=home.read_text(encoding='utf-8')
+    if args.film:
+        assert 0<args.film.stat().st_size<90_000_000
+        shutil.copyfile(args.film,media/'campus.mp4')
+        html=html.replace('class="film" hidden','class="film"')
+    if args.release:
+        html=html.replace('cdtu-3d/releases"','cdtu-3d/releases/tag/yibin-v0.1.0"')
+    else:
+        html=html.replace('cdtu-3d/releases">下载工程','cdtu-3d">项目源码')
+    home.write_text(html,encoding='utf-8')
+    print('Compressed model',compressed.stat().st_size,'bytes')
+if __name__=='__main__':
+    main()
