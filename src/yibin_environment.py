@@ -595,27 +595,70 @@ def surfaces(plan,col,level):
 
 def stone_bridge(p,col,level):
     b=Kit('博翠湖 · 双池拱桥',col,lod=level)
-    (x,y),(u,v)=p[0],p[-1];length=hypot(u-x,v-y)+2
-    a=atan2(v-y,u-x);span=length*.5
-    def z(r):return .074+.61*(1-(r/span)**2)
-    def arch(r):return min(z(r)-.26,-1.94+2.12*max(0,1-abs(r/(span*.62))**2)**.54)
-    count=48
-    for i in range(count):
-        x0=span*(2*i/count-1);x1=x0+length/count
-        x=(x0+x1)/2;d=x1-x0
-        deck=[(u,v,z(u)+dz) for dz in (-.196,0.) for u,v in [(x0,-4.5),(x1,-4.5),(x1,4.5),(x0,4.5)]]
-        b.mesh(deck,[(0,3,2,1),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)],'paving')
-        for s in (-1,1):
-            b.face([(x0,4.45*s,arch(x0)),(x1,4.45*s,arch(x1)),(x1,4.45*s,z(x1)),(x0,4.45*s,z(x0))][::(-s)],'stone')
-            b.box((x,4.3*s,z(x)+.085),(d+.005,.42,.17),'stone')
-            b.rod((x0,4.3*s,z(x0)+1.05),(x1,4.3*s,z(x1)+1.05),.074,'stone',8)
-            b.rod((x0,4.3*s,z(x0)+.38),(x1,4.3*s,z(x1)+.38),.052,'stone',8)
-            b.rod((x,4.3*s,z(x)+.2),(x,4.3*s,z(x)+1.05),.055,'stone',8)
-            if i%4==0:
-                b.box((x0,4.3*s,z(x0)+.56),(.28,.31,1.12),'stone')
-                b.sphere((x0,4.3*s,z(x0)+1.18),.165,'stone')
-        b.face([(x0,-4.45,arch(x0)),(x0,4.45,arch(x0)),(x1,4.45,arch(x1)),(x1,-4.45,arch(x1))],'concrete')
-    o=b.flush();o.location=((p[0][0]+u)/2,(p[0][1]+v)/2,0);o.rotation_euler.z=a
+    (x,y),(u,v)=p[0],p[-1]
+    length=hypot(u-x,v-y)+2
+    span=length*.5
+
+    def z(r):
+        return .074+.61*(1-(r/span)**2)
+
+    def strip(left,right,centre,width,bottom,top,mat):
+        near,far=centre-width*.5,centre+width*.5
+        corners=((left,near),(right,near),(right,far),(left,far))
+        verts=[(r,t,z(r)+dz) for dz in (bottom,top) for r,t in corners]
+        b.mesh(verts,[(0,3,2,1),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)],mat)
+
+    # Keep the 48 original road sections. Only paving is walkable in the GLB.
+    step=length/48
+    for i in range(48):
+        left=span*(2*i/48-1)
+        strip(left,left+step,0,9,-.196,0,'paving')
+
+    # Y03-027 (u ~246, 310) and Y12 show adjacent arches. A matching
+    # third opening on the obscured left is inferred. Fit the portals to
+    # the model's narrow bank (-7.4 to +8.69 m), keeping the road datum.
+    bed=-3.18
+    profile=[(-span,bed)]
+    segments=(32,24,12)[level]
+    for centre,radius,rise in ((-8*step,3.5*step,1.58),(step,4*step,1.81),(10*step,3.5*step,1.58)):
+        profile.append((centre-radius-.08,bed))
+        for j in range(segments+1):
+            t=pi*j/segments
+            profile.append((centre-radius*cos(t),-1.62+rise*sin(t)))
+        profile.append((centre+radius+.08,bed))
+    profile.append((span,bed))
+
+    # Extrude the continuous soffit across the deck, down through the
+    # lake bed at each pier. Embed the top edge inside the road slab.
+    verts=[]
+    faces=[(3,2,1,0)]
+    for r,low in profile:
+        top=z(r)-.14
+        k=len(verts)
+        verts.extend(((r,-4.45,low),(r,4.45,low),(r,4.45,top),(r,-4.45,top)))
+        if k:
+            for j in range(4):
+                m=(j+1)%4
+                faces.append((k-4+j,k-4+m,k+m,k+j))
+    faces.append((k,k+1,k+2,k+3))
+    b.mesh(verts,faces,'plaster')
+
+    # Low pale panels, a narrow opening below the rail and square posts
+    # projecting above it. In 027 the post spacing is about 14 pixels.
+    posts=[(span-.17)*(2*i/14-1) for i in range(15)]
+    for side in (-4.3,4.3):
+        for i in range(48):
+            strip(-span+i*step,-span+(i+1)*step,side,.40,-.02,.16,'plaster')
+        for r in posts:
+            b.box((r,side,z(r)+.58),(.24,.29,1.2),'white')
+            b.box((r,side,z(r)+1.18),(.29,.34,.08),'white')
+        for left,right in zip(posts,posts[1:]):
+            strip(left+.11,right-.11,side,.13,.15,.74,'white')
+            strip(left+.11,right-.11,side,.20,.70,.78,'plaster')
+            strip(left+.11,right-.11,side,.20,.945,1.065,'white')
+    o=b.flush()
+    o.location=((x+u)/2,(y+v)/2,0)
+    o.rotation_euler.z=atan2(v-y,u-x)
 
 def axis(plan,col,level):
     b=Kit('旗台与广场地景',col,lod=level)
