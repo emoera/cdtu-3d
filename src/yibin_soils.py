@@ -158,6 +158,8 @@ def install(plan):
     # to the raised ground, after the lawn scans and wear are in place.
     from yibin_rootbeds import finish
     finish()
+    from yibin_meadow import finish_apron
+    finish_apron()
 
 
 def sport_finishes():

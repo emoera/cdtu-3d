@@ -131,6 +131,14 @@ TRACKS=(
      (580,-478),(604,-463),(617,-453)),
     ((276,-434),(291,-455),(318,-480),(343,-504),(362,-524),(384,-531),(403,-525)),
 )
+DISTURBANCE=((273,-429),(278,-438),(291,-458),(309,-476),(339,-506),(364,-530),(379,-548))
+
+
+def meadow_bank(a,b):
+    """Both banks between the culvert and the bend past the storage shed."""
+    return all(423<x<675 and -571<y<-287 for x,y in (a,b))
+
+
 # Work compound centred on temporary buildings already in the inventory.
 COURT=(512.,-211.)
 BEARING=-pi/9
@@ -268,6 +276,12 @@ def _end(b,axis,grade,ground,rng):
 
 def _ribbon(b,path,width,ground,rng,track=False):
     """Follow the actual assembled terrain triangles, including low spots."""
+    if track and b.lod!=2:
+        # The detailed wheel ruts now share a single surface with the bank.
+        # Preserve the subsequent swale, shrub and linked street-tree draws.
+        steps=sum(max(1,round(hypot(q-x,r-y)/2.12)) for (x,y),(q,r) in zip(path,path[1:]))
+        for _ in range(1+steps*(2 if width>4 else 1)):rng.random()
+        return
     old=None
     for (x,y),(q,r) in zip(path,path[1:]):
         length=hypot(q-x,r-y)
@@ -278,7 +292,12 @@ def _ribbon(b,path,width,ground,rng,track=False):
             w=length*j/n
             gate=min(hypot(x-path[0][0],y-path[0][1])+w,
                      hypot(q-path[-1][0],r-path[-1][1])+length-w)
-            scale=width*rng.uniform(.87,1.13)*(.19+.81*min(1.,(max(0.,gate)/13)**.63))
+            scale=width*rng.uniform(.87,1.13)
+            # Receding water and raised ditch lips settle into the grass.
+            fade=min(1.,max(0.,gate/11.))
+            if b.lod==2:
+                scale*=.19+.81*min(1.,(max(0.,gate)/13)**.63)
+                fade=1.
             weave=.29*sin(w*.26)*sin(pi*j/n)
             row=[]
             # Small drainage banks sit above the channel. The pair of
@@ -286,9 +305,9 @@ def _ribbon(b,path,width,ground,rng,track=False):
             heights=(-.12,.16,.09,.17,.13,.09,.16,-.12) if track else (-.08,.32,.16,.098,.098,.16,.36,-.08)
             for f,h in zip((-1.25,-1.,-.69,-.27,.27,.69,1.,1.25),heights):
                 a,c,_=p(w,scale*f+weave,0)
-                row.append((a,c,ground(a,c)+h))
+                row.append((a,c,ground(a,c)+h*fade-.19*(1.-fade)))
             if old:
-                keys=(('lichen','fill','sand','lichen' if width>4 and rng.random()<.73 else 'fill','sand','soil','creek') if track else
+                keys=(('lichen','fill','sand','fill','sand','soil','creek') if track else
                       ('creek','lichen','soil','channel','soil','creek','privet'))
                 for i,m in enumerate(keys):
                     b.face([old[i],row[i],row[i+1],old[i+1]],'fringe_'+m)
@@ -341,7 +360,7 @@ def _field(b,rng,ground,grade,trees):
     for side in (-1,1):_rail(b,line,side,2.4,lambda y:grade(y)+.32)
     # The broad disturbance adjacent to 1230333628 has grasses breaking
     # through a pale compacted base. It does not connect as finished asphalt.
-    _ribbon(b,((273,-429),(278,-438),(291,-458),(309,-476),(339,-506),(364,-530),(379,-548)),5.49,ground,rng,True)
+    _ribbon(b,DISTURBANCE,5.49,ground,rng,True)
     # Broken shoulder clumps under the roadside hedges and swale edges.
     for line in (*ditches,TRACKS[0],TRACKS[3]):
         for (x,y),(u,v) in zip(line,line[1:]):
@@ -375,6 +394,25 @@ def _field(b,rng,ground,grade,trees):
                 trees.append((x,y))
 
 
+def _bank_shrubs(b,waterlines,ground):
+    """Occasional waterside thickets break up the lower herbaceous bank."""
+    rng=Random(685190062)
+    for line in waterlines:
+        for a,c in zip(line,line[1:]):
+            if not meadow_bank(a,c):continue
+            x,y=a
+            u,v=c
+            p=_local(x,y,atan2(v-y,u-x))
+            length=hypot(u-x,v-y)
+            s=rng.uniform(1.,16.)
+            while s<length:
+                height=rng.uniform(.71,1.69)
+                for _ in range(rng.randint(3,7)):
+                    tx,ty,_=p(s+rng.uniform(-3.7,3.7),rng.uniform(-1.46,1.93),0.)
+                    _clump(b,rng,tx,ty,ground,rng.uniform(.58,1.95),height*rng.uniform(.68,1.17))
+                s+=rng.uniform(8.,26.)
+
+
 def build(b,data,grade,ground,trees):
     rng=Random(1230333628)
     if b.lod!=2:_meadow()
@@ -383,3 +421,4 @@ def build(b,data,grade,ground,trees):
     _equipment(b,grade)
     _end(b,next(line for i,k,w,line in data['axes'] if i==1230333628),grade,ground,rng)
     _field(b,rng,ground,grade,trees)
+    if b.lod!=2:_bank_shrubs(b,data['waterlines'],ground)

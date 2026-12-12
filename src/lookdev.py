@@ -206,7 +206,7 @@ def _glass(g, p, uv):
     g.set(p.inputs["Roughness"], rough)
 
 
-def _ridge(g, p, quality):
+def _ridge(g, p, quality, *, lawn=False):
     # R tree cover, G lowland class, B crown exposure, A outside-campus blend.
     # Both substrate and continuous canopy carry the same physical coordinates.
     cover = g.node("Attribute", -2550, 1240, "ESA WorldCover 2021 · 宜宾 10 米")
@@ -248,17 +248,29 @@ def _ridge(g, p, quality):
     low = g.mix(low, relief, 0.67, -780, -175, "MULTIPLY")
     terrain = g.mix(low, forest, canopy, -440, 345, label="林地边界")
 
-    # The campus edge interpolates into the very same lawn material at Z=0.
-    xy = g.vec("MULTIPLY", xyz, (1.0, 1.0, 0.0), -2110, -1410)
-    grass, blades = _meadow(g, xy, quality, -1970)
+    # The apron uses a copy of the finished turf, including the scanned
+    # blades, root zones and moisture. Keep those maps off the distant hills.
+    if lawn:
+        grass = p.inputs["Base Color"].links[0].from_socket
+    else:
+        xy = g.vec("MULTIPLY", xyz, (1.0, 1.0, 0.0), -2110, -1410)
+        grass, blades = _meadow(g, xy, quality, -1970)
     colour = g.mix(grass, terrain, outside, -173, 387, label="绿地过渡")
     height = g.mix(local, fronds, 0.64, -1171, -501)
     height = g.op("MULTIPLY", height, canopy, -949, -514)
-    lawn = g.op("MULTIPLY", blades, .0021 if quality!="preview" else 0., -915, -713)
-    height = g.mix(lawn, height, outside, -670, -516)
-    g.set(p.inputs["Normal"], g.bump(height, 0.65, 0.86, -297, -505, "林冠枝叶层次"))
-    g.set(p.inputs["Specular IOR Level"], g.remap(canopy, 0.0, 1.0, 0.24, 0.047, -687, 807))
-    g.set(p.inputs["Roughness"], 0.934)
+    if not lawn:
+        blades = g.op("MULTIPLY", blades, .0021 if quality!="preview" else 0., -915, -713)
+        height = g.mix(blades, height, outside, -670, -516)
+    normal = g.bump(height, 0.65, 0.86, -297, -505, "林冠枝叶层次")
+    specular = g.remap(canopy, 0.0, 1.0, 0.24, 0.047, -687, 807)
+    roughness = 0.934
+    if lawn:
+        normal = g.mix(p.inputs["Normal"].links[0].from_socket, normal, outside, 280, -635)
+        roughness = g.mix(p.inputs["Roughness"].links[0].from_socket, (roughness,) * 4, outside, 280, -390)
+        specular = g.mix((p.inputs["Specular IOR Level"].default_value,) * 4, specular, outside, 280, -145)
+    g.set(p.inputs["Normal"], normal)
+    g.set(p.inputs["Specular IOR Level"], specular)
+    g.set(p.inputs["Roughness"], roughness)
 
     # The compositor handles atmospheric scattering for the entire scene.
     # Only fade the terrain limit where its detailed relief ends, 1.8–3.6 km.

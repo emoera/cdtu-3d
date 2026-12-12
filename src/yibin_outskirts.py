@@ -296,6 +296,7 @@ def _verge(b,d):
     for shore in d['waterlines']:
         last=None
         for (x,y),(u,v) in zip(shore,shore[1:]):
+            detailed = east_bank.meadow_bank((x,y),(u,v))
             a=atan2(v-y,u-x)
             n=max(1,round(hypot(u-x,v-y)/5.4))
             for k in range(n+1):
@@ -306,7 +307,7 @@ def _verge(b,d):
                 for sign in (-1,0,1):
                     px,py,_=_tangent(tx,ty,a,0,sign*margin,0)
                     row.append((px,py,_grade(py)+(-.139 if sign else rng.uniform(.16,.33))))
-                if last:
+                if last and not detailed:
                     for j in range(2):
                         b.face([last[j],row[j],row[j+1],last[j+1]],'yo_verge')
                 last=row
@@ -364,6 +365,10 @@ def build(plan,col,lod):
     b = Kit('大学路 · 滨水场地与外延道路',col,lod=lod)
     east_bank.build(b,d,_grade,ground,extra)
     b.flush()
+    if lod!=2:
+        # Match field margins to the final lowland cover and lawn perimeter.
+        import yibin_meadow
+        yibin_meadow.build(plan,col,lod,d['waterlines'])
     b = Kit('邻校 · 临港一期校园与看台',col,lod=lod)
     lingang.grounds(b,_grade,ground,exclude,extra)
     b.flush()

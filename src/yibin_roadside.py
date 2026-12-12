@@ -5,7 +5,6 @@ ends here. A narrower, unpaved spur (1574360284) continues past the junction.
 """
 
 import json
-from collections import Counter
 from math import atan2, cos, hypot, pi, sin, tau
 from pathlib import Path
 from random import Random
@@ -14,40 +13,9 @@ from campuskit import Kit
 from yibin_outskirts import _ground, _model, exclude
 
 
-def _meadow_edge(plan, lod):
-    """Use the actual lawn perimeter, including its municipal setback.
-
-    The coarse relief mask ends inside the flat lawn. The ground shader
-    interpolates toward that same lawn at zero YB_cover alpha. Allow one
-    terrain triangle beyond the edge before opening the mix to WorldCover.
-    """
-    import bpy
-    import numpy as np
-
-    lawn = next(s for s in plan["surfaces"] if s["mat"] == "grass" and s["z"] == 0)
-    edges = Counter(
-        tuple(sorted((i, j))) for face in lawn["f"] for i, j in zip(face, face[1:] + face[:1])
-    )
-    rim = [(lawn["v"][i], lawn["v"][j]) for (i, j), count in edges.items() if count == 1]
-    if lod < 2:
-        terrain = bpy.data.objects["宜宾 · 远山与地形 GLO-30"].data
-        mask = terrain.color_attributes["YB_cover"].data
-        xyz = np.empty((len(mask), 3), "f")
-        terrain.vertices.foreach_get("co", xyz.ravel())
-        rgba = np.empty((len(mask), 4), "f")
-        mask.foreach_get("color", rgba.ravel())
-        near = (abs(xyz[:, 0]) < 720) & (abs(xyz[:, 1]) < 650) & (rgba[:, 3] > 0)
-        x, y, _ = xyz[near].T
-        d2 = np.full_like(x, np.inf)
-        for (a, b), (c, d) in rim:
-            u, v = c - a, d - b
-            t = np.clip(((x - a) * u + (y - b) * v) / max(0.0001, u * u + v * v), 0.0, 1.0)
-            d2 = np.minimum(d2, (x - a - u * t) ** 2 + (y - b - v * t) ** 2)
-        width = 31 + 8 * np.sin(0.064 * x + 0.035 * y) + 6 * np.cos(0.11 * y - 0.038 * x)
-        t = np.clip((np.sqrt(d2) - 14.2) / width, 0.0, 1.0)
-        rgba[near, 3] *= t * t * (3 - 2 * t)
-        mask.foreach_set("color", rgba.ravel())
-        terrain.update()
+def _meadow_edge(plan):
+    from yibin_meadow import lawn_rim
+    rim = lawn_rim(plan)
     # The longest straight section is the north verge beside both playing fields.
     return sorted(
         max(rim, key=lambda pair: hypot(pair[0][0] - pair[1][0], pair[0][1] - pair[1][1]))
@@ -210,7 +178,7 @@ def build(plan, col, lod):
         obj.rotation_euler.z = rng.random() * tau
         obj.scale = (scale, scale * rng.uniform(0.87, 1.14), scale * rng.uniform(0.8, 1.09))
 
-    (x, y), (u, v) = _meadow_edge(plan, lod)
+    (x, y), (u, v) = _meadow_edge(plan)
     length = hypot(u - x, v - y)
     c, s = (u - x) / length, (v - y) / length
     roads = {ident: path for ident, _, _, path in _model()["axes"]}
