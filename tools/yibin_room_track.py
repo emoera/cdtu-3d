@@ -21,7 +21,7 @@ from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from yibin_inside import ROOT, camera_pose, configure, meter
+from yibin_inside import ROOT, camera_pose, check_roof_light, configure, meter
 
 FPS = 24
 FRAMES = 5 * FPS
@@ -270,6 +270,7 @@ def main(args):
         folder = args.out.resolve() / view
         folder.mkdir(parents=True, exist_ok=True)
         scene, wing = install(source, item, args, folder)
+        check_roof_light(scene, wing, item)
         report = check(scene, wing, item)
         exposures = [s['exposure_ev'] for s in report['samples']]
         if view == 'library' and args.exposure is None:

@@ -75,11 +75,14 @@ def _ring(b, r, outer, low, top, mat, n, gap=None):
 def skylight(b,w,d,h):
     """Pierced slab, open drum, shallow dome and two densities of rafters."""
     r = skylight_radius(w,d)
+    # Keep each pane flat and the rafters on the pane joints. Only the
+    # drum and circular rails need extra samples between those joints.
     n = 40 if b.lod<2 else 24
-    _ring(b,r-.19,(w/2-.17,d/2-.17),h-1.09,h-.79,'yb_shadow',n)
-    _ring(b,r-.19,RADIUS+.16,h-1.22,h-1.09,'yb_ivory',n)
-    _ring(b,r-.19,r+.37,h-.79,h+.03,'yb_sand',n)
-    _ring(b,r-.21,r+.23,h+.03,h+.15,'yb_frame',n)
+    ring_n = n*(4,2,1)[b.lod]
+    _ring(b,r-.19,(w/2-.17,d/2-.17),h-1.09,h-.79,'yb_shadow',ring_n)
+    _ring(b,r-.19,RADIUS+.16,h-1.22,h-1.09,'yb_ivory',ring_n)
+    _ring(b,r-.19,r+.37,h-.79,h+.03,'yb_sand',ring_n)
+    _ring(b,r-.21,r+.23,h+.03,h+.15,'yb_frame',ring_n)
     if b.lod<2:
         from yibin_lobby import _glazing
         _glazing(b,'yb_glasscap',h)
@@ -115,12 +118,12 @@ def skylight(b,w,d,h):
     # optical interface and model thickness at the edges and clamps.
     b.cylinder((0,0,crown-.173),.302,.219,'yb_fins',n=20)
     b.cylinder((0,0,crown-.29),.353,.044,'silver',n=20)
-    _ring(b,r-.211,r-.19,h-1.08,h+.03,'yb_ivory',n)
+    _ring(b,r-.211,r-.19,h-1.08,h+.03,'yb_ivory',ring_n)
     for j in range(1,5):
         radius = r*j/5
         z = point(0,j)[2]
-        _ring(b,radius-.044,radius+.044,z-.173,z+.019,'yb_fins',n)
-        _ring(b,radius-.056,radius+.056,z-.199,z-.173,'silver',n)
+        _ring(b,radius-.044,radius+.044,z-.173,z+.019,'yb_fins',ring_n)
+        _ring(b,radius-.056,radius+.056,z-.199,z-.173,'silver',ring_n)
     for i in range(n):
         a = tau*i/n
         major = i%4==0
@@ -256,11 +259,12 @@ def _hall(b,w,d,floors,roof):
         _block(b,x-.09,x+.09,-14.4,-13.91,g,z-.89,'silver')
     _block(b,-5.45,7.45,-14.39,-13.94,z-1.5,z-.89,'yb_marble')
     _block(b,-5.43,7.43,-14.40,-13.93,z-1.53,z-1.5,'lib_line')
+    from yibin_library_hall import column
     for x in (-14.4,14.4):
         for y in (-8.,8.):
-            b.box((x,y,(g+z-.89)/2),(.77,.77,z-.89-g),'yb_strata')
+            column(b,x,y,.77,g,z-.89,'yb_strata')
     for y in (-22.,-11.,0.,11.,22.):
-        b.box((23.5,y,(g+z-.89)/2),(.69,.69,z-.89-g),'yb_marble')
+        column(b,23.5,y,.69,g,z-.89,'yb_marble')
     if b.lod<2:
         for x in (-13.,-6.,0.,6.,13.,21.):
             for y in (-25.,-20.,-16.,15.,19.,24.):
@@ -306,7 +310,9 @@ def _soffit(b, level, z, n):
 
 
 def _gallery(b,level,z):
-    n = (160,80,40)[b.lod]
+    # Eight chords per 9-degree diffuser at LOD 0 keep a 1920 px radius
+    # within 0.1 px of its arc. Match the trim to the lens between joints.
+    n = (320,160,40)[b.lod]
     gap = tuple(i*n//160 for i in EXIT) if level==2 else None
     # The structural beam also forms the dark reveal beneath the honey fascia.
     _ring(b,RADIUS,(RIM,RIM),z-.89,z,'lib_grey',n)
@@ -588,23 +594,8 @@ def _cogs(b):
 
 
 def _plants(b):
-    rng = Random(105)
-    for x,y in ((-5.76,12.85),(5.76,12.85),(-4.91,-13.11),(6.79,-13.11)):
-        b.cylinder((x,y,GROUND+.25),.134,.50,'white',16,.217)
-        b.cylinder((x,y,GROUND+.503),.195,.013,'soil',16)
-        for j in range(4):
-            u,v = x+rng.uniform(-.13,.13),y+rng.uniform(-.13,.13)
-            top = GROUND+rng.uniform(1.24,1.86)
-            b.rod((x,y,GROUND+.50),(u,v,top),.014,'yb_stacks',5,.005)
-            for k in range(12):
-                a = k*2.4+j
-                h = top-k*.039
-                length = rng.uniform(.19,.37)
-                dx,dy = cos(a)*length,sin(a)*length
-                w = rng.uniform(.13,.27)
-                b.face([(u,v,h),(u+dx*.63+dy*w,v+dy*.63-dx*w,h+.064),
-                        (u+dx,v+dy,h-.138),(u+dx*.63-dy*w,v+dy*.63+dx*w,h+.064)],
-                       rng.choice(('yb_hardy','yb_olive','yb_hedge')))
+    from yibin_library_hall import plants
+    plants(b,GROUND)
 
 
 def _reception(b,labels):

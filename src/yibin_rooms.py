@@ -273,13 +273,18 @@ def _laminates(b):
         from lookdev import Graph
         g=Graph(tube.node_tree)
         paint=next(n for n in tube.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
-        pos=g.node('TexCoord',-1500,240,'椅架米制坐标').outputs['Object']
-        polish=g.noise(pos,21.7,3.,-1180,490,'手掌抛光')
+        coords=g.node('TexCoord',-1800,240,'椅架米制坐标').outputs
+        pos=coords['Object']
+        # The rail unwrap measures distance from a hand in two directions,
+        # along the bar and down its curved shoulder. Legs keep their paint.
+        reach=g.vec('DOT_PRODUCT',coords['UV'],coords['UV'],-1570,540)
+        palm=g.remap(reach,.026,1.,1.,0.,-1360,540,'横杆握持处')
+        polish=g.noise(pos,17.,3.,-1570,156,'漆面光泽')
         stipple=g.noise(pos,468.,2.,-1180,-185,'喷粉颗粒')
-        # Handling alters the gloss much more than the paint colour.
-        rough=g.remap(polish,.26,.74,.454,.282,-756,175)
-        rub=g.remap(polish,.52,.76,0.,.23,-756,472)
-        colour=g.mix(tube.diffuse_color,(.123,.126,.13,1.),rub,-421,455)
+        rub=g.op('MULTIPLY',palm,g.remap(polish,.29,.75,.42,1.,-1110,365),-880,523)
+        rough=g.remap(polish,.26,.74,.493,.314,-890,175)
+        rough=g.op('SUBTRACT',rough,g.op('MULTIPLY',rub,.213,-653,324),-425,175)
+        colour=g.mix(tube.diffuse_color,(.171,.166,.153,1.),rub,-421,530)
         g.set(paint.inputs['Base Color'],colour)
         g.set(paint.inputs['Roughness'],rough)
         g.set(paint.inputs['Normal'],g.bump(stipple,.24,.00013,-425,-132))
@@ -306,7 +311,7 @@ def _laminates(b):
     b.define('room_reveal','#745541',.505)
     b.define('room_ink','#444f74',.513)
     b.define('room_red','#903831',.418)
-    for i,colour in enumerate(('#e2ad70','#e9b979','#e6b573','#e2af6d')):
+    for i,colour in enumerate(('#dca66b','#e9bc80','#e6b573','#dda96a')):
         m = b.define('room_ash'+str(i),colour,.37)
         if not getattr(m,'node_tree',None):
             continue
@@ -315,69 +320,110 @@ def _laminates(b):
             continue
         from lookdev import Graph
         g = Graph(m.node_tree)
-        uv = g.node('TexCoord',-1810,240,'米制坐标').outputs['UV']
-        # The writing surface is long along local Y. Rotate the stock a few
-        # degrees per cut and offset it in the grain, even for adjacent leaves.
-        rotate = g.node('VectorRotate',-1580,240,'面板木纹方向')
-        rotate.rotation_type = 'Z_AXIS'
-        g.set(rotate.inputs['Vector'],uv)
-        g.set(rotate.inputs['Angle'],(.026,-.041,.073,-.015)[i])
-        coord = g.vec('ADD',rotate.outputs[0],(3.782*i,.56*i,0.),-1340,330)
-        # White oak is a grain reference only. Preserve the school photo's
-        # pale honey hue. The scan is 500 mm across and the lacquer is smooth.
-        tex_uv = g.vec('SCALE',coord,2.,-1190,240)
+        coords = g.node('TexCoord',-2030,240,'板材裁切坐标').outputs
+        coord = coords['UV']
+        # Each cut has a different origin in whole metres. The scan period
+        # differs from the metre grid so a new cut samples different fibres.
+        tex_uv = g.vec('MULTIPLY',coord,(1.613,1.227,1.),-1340,240)
         pattern = _scan(g,'white_oak_veneer_diff_1k.jpg',tex_uv,438)
         wear = _scan(g,'white_oak_veneer_rough_1k.jpg',tex_uv,14,rough=True)
         if pattern is not None and wear is not None:
-            variance = g.remap(pattern,.104,.398,.614,1.358,-665,391)
-            gloss = g.remap(wear,.667,.824,.258+i*.018,.411+i*.013,-654,33)
+            variance = g.remap(pattern,.127,.302,.526,1.357,-665,391)
+            gloss = g.remap(wear,.669,.802,.26+i*.044,.424+i*.039,-654,33)
         else:
             grain = g.vec('MULTIPLY',coord,(24.,1.,1.),-1080,223)
             pattern = g.noise(grain,7.2,2.,-933,300,'细纹')
             variance = g.remap(pattern,.18,.79,.94,1.08,-675,382)
             gloss = g.remap(pattern,.18,.79,.267,.409,-653,40)
-        g.set(p.inputs['Base Color'],g.mix(m.diffuse_color,variance,.854,-330,390,'MULTIPLY'))
-        g.set(p.inputs['Roughness'],gloss)
+        # A shallow oval at the writing edge follows the forearm. It changes
+        # the sheen of the lacquer without printing a stain in the wood.
+        cell = g.vec('FRACTION',coord,(0.,0.,0.),-1780,-214)
+        delta = g.vec('SUBTRACT',cell,(.5,.5,0.),-1550,-214)
+        grip = g.vec('MULTIPLY',delta,(5.9,3.8,0.),-1330,-300)
+        radius = g.vec('DOT_PRODUCT',grip,grip,-1110,-377)
+        polish = g.remap(radius,.018,1.,(.089,.042,.128,.077)[i],0.,-858,-375,'前沿抛光')
+        # The edge tape and the upright backs have a softer print than
+        # the face veneer. Follow the rolled profile into the edge finish.
+        up = g.vec('DOT_PRODUCT',coords['Normal'],(0.,0.,1.),-1400,720)
+        contrast = g.remap(up,.2,.97,.657,.9,-770,712,'椅背与封边')
+        g.set(p.inputs['Base Color'],g.mix(m.diffuse_color,variance,contrast,-330,390,'MULTIPLY'))
+        g.set(p.inputs['Roughness'],g.op('SUBTRACT',gloss,polish,-402,78))
         g.set(p.inputs['Normal'],g.bump(pattern,.16,.00012,-388,-144))
         g.set(p.inputs['Coat Weight'],.14-i*.014)
-        g.set(p.inputs['Coat Roughness'],.24+i*.024)
+        g.set(p.inputs['Coat Roughness'],g.op('SUBTRACT',.237+i*.05,polish,-401,-379))
+
+
+def _veneer_cut(rng):
+    """Metric cross/grain coordinates for one cut, with a reversible feed."""
+    u,v = rng.randrange(37)+.5,rng.randrange(37)+.5
+    a = rng.uniform(-.055,.055)
+    cross = rng.uniform(.91,1.09)
+    along = rng.choice((-1,1))*rng.uniform(.93,1.06)
+    def uv(across,length):
+        return (u+across*cross*cos(a)-length*along*sin(a),
+                v+across*cross*sin(a)+length*along*cos(a))
+    return uv
+
+
+def _edge_profile(thick,lip):
+    """Height, inset and signed distance along the band from the top."""
+    flat = thick-lip+lip*pi/2
+    yield 0.,.004,-flat-.004*(2**.5-1.)
+    yield .004,0.,.004-flat
+    for k in range(5):
+        t = k*pi/8
+        yield thick-lip*(1-sin(t)),lip*(1-cos(t)),lip*(t-pi/2)
 
 
 def _desk_leaf(f,x,y,z,w,d,thick,r,mat):
-    """Roll the 5 mm lip around the corners and wrap the narrow edge strip."""
+    """Roll the lip around the corners and wrap the narrow edge strip."""
     # Keep the chord error below 0.2 mm on the large seat radius as well
     # as the tighter writing surface corners.
     steps = max(5,round(9*(r/.04)**.5))
     n = 4*(steps+1)
-    profile = [(0.,.004),(.004,0.)]
-    for k in range(5):
-        a = k*pi/8
-        profile.append((thick-.005+.005*sin(a),.005*(1-cos(a))))
-    loops = []
-    for dz,cut in profile:
-        for i in range(4):
+    stock = Random(f'leaf/{x:.4f}/{y:.4f}/{z:.4f}')
+    ash = mat.startswith('room_ash')
+    # Small differences in routing and wear at each end of the run let the
+    # highlight taper. Keep the writing plane and the flat band at full size.
+    corners = [tuple(_edge_profile(thick,stock.uniform(.0028,.0064) if ash else .005))
+               for _ in range(4)]
+    rings = len(corners[0])
+    face,band = _veneer_cut(stock),_veneer_cut(stock)
+    rest = stock.uniform(-.128,.128)
+    loops,flat,strip = [],[],[]
+    for k in range(rings):
+        for i,corner in enumerate(corners):
+            dz,cut,arc = corner[k]
             a = i*pi/2
-            u = x+(w*.5-r)*(1 if i in (0,3) else -1)
-            v = y+(d*.5-r)*(1 if i<2 else -1)
+            u = (w*.5-r)*(1 if i in (0,3) else -1)
+            v = (d*.5-r)*(1 if i<2 else -1)
             for j in range(steps+1):
                 angle = a+pi*j/(2*steps)
-                loops.append(f.pt(u+(r-cut)*cos(angle),v+(r-cut)*sin(angle),z+dz))
+                dx,dy = u+(r-cut)*cos(angle),v+(r-cut)*sin(angle)
+                loops.append(f.pt(x+dx,y+dy,z+dz))
+                if k in (0,rings-1):
+                    flat.append(face(d*.5-dy,dx-rest))
+                strip.append(arc)
     # f.pt maps outward to -Y. Clockwise winding on the top faces upwards.
     faces = [list(range(n)), list(reversed(range(len(loops)-n,len(loops))))]
     # Unroll the veneer along the perimeter. Planar UV projection otherwise
     # turns the grain across the strip and switches axes halfway round a bend.
-    along = [x]
+    mapped = ash and hasattr(f.b,'print_uv')
+    if mapped:
+        f.b.print_uv[len(f.b.f)] = flat[:n]
+        f.b.print_uv[len(f.b.f)+1] = flat[n:][::-1]
+    along = [w*.5-r-pi*r*.5-rest]
     for i in range(n):
         step = pi*r/(2*steps) if i%(steps+1)<steps else ((w,d)[i//(steps+1)%2]-2*r)
-        along.append(along[-1]+step)
-    for ring in range(len(profile)-1):
+        along.append(along[-1]-step)
+    for ring in range(rings-1):
         base = ring*n
-        low,high = y+profile[ring][0],y+profile[ring+1][0]
         for i in range(n):
             a,b = base+i,base+(i+1)%n
-            if hasattr(f.b,'print_uv') and mat.startswith('room_ash'):
+            if mapped:
                 f.b.print_uv[len(f.b.f)+len(faces)] = [
-                    (low,along[i]),(high,along[i]),(high,along[i+1]),(low,along[i+1])]
+                    band(strip[a],along[i]),band(strip[a+n],along[i]),
+                    band(strip[b+n],along[i+1]),band(strip[b],along[i+1])]
             faces.append((a,a+n,b+n,b))
     f.b.mesh(loops,faces,mat)
 
@@ -699,6 +745,21 @@ def _desk_tube(f,start,end,r,n=18,plug=False):
     v = axis.cross(u)
     ring = [r*(u*cos(2*pi*i/n)+v*sin(2*pi*i/n)) for i in range(n)]
     quads = [(i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n)]
+    if plug and hasattr(f.b,'print_uv'):
+        # One favoured handhold per back. Round the wear over the top and
+        # down the side facing the next row. The other tubes retain their
+        # metric UVs, far outside this unit-radius patch.
+        use = Random(f'grip/{p.x:.4f}/{p.y:.4f}/{p.z:.4f}')
+        length = (q-p).length
+        grip = use.choice((.25,.75))*length+use.uniform(-.113,.113)
+        span = use.uniform(.092,.213)
+        turn = use.uniform(.12,.92)
+        shoulder = Vector((f.y*sin(turn),-f.x*sin(turn),cos(turn)))
+        age = use.uniform(.06,.76)
+        uv = [((s-grip)/span,age+1.24*(1.-d.dot(shoulder)/r))
+              for s in (0.,length) for d in ring]
+        for i,face in enumerate(quads):
+            f.b.print_uv[len(f.b.f)+i] = [uv[j] for j in face]
     f.b.mesh([c+d for c in (p,q) for d in ring],quads,'room_desk_tube')
     # Keep the cap vertices apart from the barrel. Sharing them with a
     # smooth polygon would bend the highlights along the entire length.
@@ -760,6 +821,14 @@ def _reading_desk(f,x,y,z,w,rng,row,col):
     f.box(x,y+.007,z+.662,.014,.33,.123,'room_steel')
     f.box(x,y-.164,z+.48,w-.099,.041,.039,'room_steel')
     _desk_leaf(f,x,y+.412,z+.421,w-.09,.343,.033,.042,'room_edge')
+    if hasattr(f.b,'print_uv'):
+        # Upright grain follows the inclined back. A world projection would
+        # give every row in a bank the same section of the same log.
+        back = _veneer_cut(Random(f'back/{x:.4f}/{y:.4f}/{z:.4f}'))
+        side = (w-.095)*.5
+        rise = (.359**2+.067**2)**.5
+        f.b.print_uv[len(f.b.f)] = [back(u,v-.24) for u,v in
+                                    ((-side,0.),(side,0.),(side,rise),(-side,rise))]
     f.sheet(x,y+.642,z+.624,w-.095,.359,'room_ash'+str(cuts[0]),-.067)
     half = w*.5-.018
     _desk_tube(f,(x-half,y+.638,z+.807),(x+half,y+.638,z+.807),.021,32,plug=True)

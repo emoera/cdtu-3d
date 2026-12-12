@@ -36,6 +36,34 @@ import photography
 import yibin_facades
 
 
+def check_roof_light(scene, obj, item):
+    """Test the *assembled* roof, including the separate waterproofing mesh.
+
+    Replacing the shell inside an old campus leaves its roof finish intact.
+    A ray against obj alone would pass even if that finish covered the dome.
+    These points clear the metal rafters on all detailed library meshes.
+    """
+    if item['kind'] != 'library':
+        return
+    bpy.context.view_layer.update()
+    deps = bpy.context.evaluated_depsgraph_get()
+    height = item['size'][2]
+    for x, y in ((-2.039, -2.13), (2.039, -2.13), (3.6, -1.022)):
+        origin = obj.matrix_world @ Vector((x, y, 1.81))
+        hit, point, _, face, surface, _ = scene.ray_cast(
+            deps, origin, (0., 0., 1.), distance=height+4.)
+        if not hit:
+            raise ValueError(f'No library roof over {(x, y)}')
+        material = surface.data.materials[surface.data.polygons[face].material_index]
+        local_z = (obj.matrix_world.inverted() @ point).z
+        if (surface != obj or local_z < height-.2 or
+                not material.get('inside_source', material.name).startswith('yb_glasscap')):
+            raise ValueError(f'Library lantern blocked at {(x, y)} by {surface.name} '
+                             f'({material.name}, z={local_z:.3f}). Rebuild the entire campus '
+                             'including its independent roof finishes.')
+    print('Library lantern clear at three assembled-scene probes', flush=True)
+
+
 def check_interior(obj, item, lod, level):
     """Regress actual visible surfaces and clearances, in local metres."""
     w, d, h = item['size']
@@ -373,6 +401,7 @@ def main(args):
         elif item['kind'] not in ((args.view,) if args.view else ('tongbo','activity')):
             continue
         with wing(args,item,100+i) as (obj,lod):
+            check_roof_light(bpy.context.scene, obj, item)
             configure(bpy.context.scene,args)
             for window in ((False,True) if args.angle=='both' else (args.angle=='window',)):
                 review(args,item,obj,lod,window)
