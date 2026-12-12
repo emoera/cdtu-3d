@@ -107,3 +107,44 @@ def install(plan):
             tone=(.34,.31,.24,1.) if name=='asphalt' else (.38,.427,.33,1.)
             result=g.mix(base,tone,grime,630,1280,'MULTIPLY','雨水携尘')
         g.set(socket,result)
+
+
+def sport_finishes():
+    """Metric granules, areas of accumulated dirt and sun bleaching.
+
+    Durable markings and equipment retain their original geometry, dimensions
+    and cast shadows. Only the exposed playing surface is modified.
+    """
+    import bpy
+    from lookdev import Graph
+    for surface in ('sprint','sprintborder','apron','west','east','netball',
+                    'key','turf1','turf2','surround','membrane','roof'):
+        m=bpy.data.materials.get('ys_'+surface)
+        if not m or not m.node_tree:continue
+        g=Graph(m.node_tree)
+        p=next(n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+        pos=g.node('NewGeometry',-1720,860,'宜宾 · 室外运动面层').outputs['Position']
+        grass=surface in ('turf1','turf2')
+        canopy=surface in ('membrane','roof')
+        tint=p.inputs['Base Color'].default_value[:]
+        if grass:
+            tint=tuple(c*k for c,k in zip(tint,(.635,.82,.954,1.)))
+        elif surface=='east':
+            tint=tuple(c*k for c,k in zip(tint,(.72,.78,.89,1.)))
+        fade=g.noise(pos,.09,4.6,-1460,740,'曝晒和局部磨损')
+        dirt=g.noise(pos,.38,3.8,-1460,415,'积尘与水垢')
+        opacity=g.remap(fade,.34,.64,.015,.36 if not canopy else .185,-1200,790)
+        weathered=g.mix(tint,(.32,.275,.185,1.) if grass else (.39,.387,.371,1.),
+                        opacity,-934,736,label='面层褪色')
+        factor=g.remap(dirt,.28,.64,.53,.995,-1000,420)
+        mix=g.mix(weathered,factor,.8,-683,677,'MULTIPLY','风蚀')
+        ao=g.node('AmbientOcclusion',-929,75,'围网及器械周边积尘')
+        ao.samples=4
+        ao.inputs['Distance'].default_value=1.1
+        mix=g.mix(mix,ao.outputs['AO'],.74,-375,697,'MULTIPLY')
+        g.set(p.inputs['Base Color'],mix)
+        if not canopy:
+            granules=g.noise(pos,28. if grass else 112.,2.8,-1200,-344,'颗粒肌理')
+            rough=g.remap(granules,.24,.74,.57,.93,-712,-245)
+            g.set(p.inputs['Roughness'],rough)
+            g.set(p.inputs['Normal'],g.bump(granules,.56,.015 if grass else .0028,-445,-462))

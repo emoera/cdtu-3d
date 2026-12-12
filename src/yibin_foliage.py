@@ -1,4 +1,4 @@
-"""Individual leaves and woody branching for the principal avenue at Yibin.
+"""Individual leaves and woody branching for the Yibin campus.
 
 Call apply(scene) on the assembled Blender scene. The meshes are linked by
 growth habit, not view direction. The tree positions and stakes belong to the
@@ -383,7 +383,9 @@ class _Tree:
 
 
 def apply(scene):
-    """Substitute only avenue specimens, keeping object identity and all transforms."""
+    """Keep avenue specimens separate from the surrounding linked tree library."""
+    from yibin_grove import apply as groves
+
     stock = {}
     counts = {}
     c, s = cos(radians(69.4)), sin(radians(69.4))
@@ -418,6 +420,7 @@ def apply(scene):
         o.data = stock[key]
         counts[habit] = index + 1
     return {
+        "grove": groves(scene),
         "instances": counts,
         "unique_meshes": len(stock),
         "triangles": sum(len(m.polygons) for m in stock.values()),

@@ -335,7 +335,7 @@ def _study_finishes(b):
     for name,colour in {
         'paper':'#f6f1dc','page':'#d8cbb4','rule':'#93a5ae','pencil':'#716a65',
         'marker':'#78817e','trace':'#bac0bb','canvas':'#243345','strap':'#162338',
-        'clay':'#ac6b48','trim':'#704133','zip':'#101921','patch':'#b3936b',
+        'clay':'#ac6b48','trim':'#704133','zip':'#101921','badge':'#b3936b',
         'mint':'#88b6ad','blue':'#2777b9','cap':'#c03937','bottle':'#abc5cf',
         'enameled':'#426d70','lid':'#28383d','tea':'#ddd3b8','tape':'#e5cc71',
         'graphite':'#575656','textbook':'#31587b','rust':'#ac5536','jade':'#398675',
@@ -384,6 +384,20 @@ class _PersonalItems:
 
     def skin(self,profile,mat,n=24,power=1.,crease=0.):
         """Loft elliptical sections with optional soft seams and pinches."""
+        if crease:
+            # Interpolate intermediate sections on the yielding fabric. Keep
+            # the contact patch and crown on their original measured levels.
+            smooth = []
+            for k in range(len(profile)-1):
+                a,b = profile[max(k-1,0)],profile[k]
+                c,d = profile[k+1],profile[min(k+2,len(profile)-1)]
+                smooth.append(b)
+                if k in (0,len(profile)-2):
+                    continue
+                mid = [(9*(u+v)-i-j)/16 for i,u,v,j in zip(a,b,c,d)]
+                mid[2] = (b[2]+c[2])*.5
+                smooth.append(mid)
+            profile = smooth+[profile[-1]]
         points = []
         for k,(u,v,z,w,d) in enumerate(profile):
             for i in range(n):
@@ -435,16 +449,32 @@ class _PersonalItems:
                    (0,.006,.166,.157,.09),(.006,0,.24,.147,.096),
                    (.011,-.007,.29,.151,.081),(lean,-.016,.344,.14,.075),
                    (lean,-.021,.381,.122,.064),(lean,-.025,.409,.073,.043),
-                   (lean,-.027,.413,.033,.029)],cloth,30,.67,.051)
+                   (lean,-.027,.413,.033,.029)],cloth,54,.73,.024)
         self.skin([(0,.067,.032,.096,.023),(.002,.076,.045,.132,.039),
                    (-.002,.085,.092,.138,.044),(-.004,.085,.164,.13,.038),
                    (.005,.079,.187,.119,.032),(.005,.074,.2,.086,.018)],
-                  trim,24,.54,.043)
+                  trim,46,.62,.022)
         self.stroke([(-.121,.11,.165),(-.08,.119,.17),(.012,.125,.166),
                      (.097,.116,.161),(.127,.096,.145)],.004,'zip')
         self.block(-.069,.126,.148,.012,.007,.042,'latch')
-        self.block(.045,.126,.103,.047,.009,.022,'patch')
+        self.block(.045,.126,.103,.047,.009,.022,'badge')
         self.block(.045,.131,.105,.034,.002,.004,trim)
+        self.stroke([(-.119,.105,.158),(-.129,.107,.089),(-.118,.113,.061),
+                     (-.078,.119,.053),(.074,.117,.055),(.112,.109,.062),
+                     (.122,.107,.093),(.117,.106,.16)],.0025,cloth)
+        self.stroke([(-.092,.039,.35),(lean-.063,.042,.379),
+                     (lean,.045,.389),(lean+.078,.047,.369),(.104,.047,.334)],
+                    .0038,trim)
+        if leather:
+            self.block(.007,.099,.277,.036,.006,.092,'trim')
+            self.block(.007,.105,.292,.043,.008,.024,'latch')
+            self.block(.007,.109,.292,.033,.004,.015,'trim')
+        else:
+            self.block(-.021,.099,.258,.094,.009,.048,'badge')
+            for j in (-1,0,1):
+                self.block(-.022,.104,.258+.01*j,.052,.002,.003,'canvas')
+            self.stroke([(-.122,.084,.156),(-.144,.089,.138),
+                         (-.139,.109,.066),(-.123,.101,.111)],.004,'zip')
         for s in (-1,1):
             self.stroke([(s*.159,.012,.083),(s*.147,.036,.21),(s*.145,.015,.29),
                          (s*.13+lean,.004,.36),(s*.092+lean,-.001,.394),
@@ -452,6 +482,8 @@ class _PersonalItems:
             self.stroke([(s*.118,-.028,.058),(s*.163,-.104,.045),
                          (s*.154,-.141,.145),(s*.094,-.14,.296),
                          (s*.074,-.085,.371)],.014,trim)
+            self.block(s*.154,-.141,.133,.038,.019,.041,'zip')
+            self.block(s*.154,-.153,.134,.026,.009,.017,trim)
             self.block(s*.152,-.001,.111,.019,.109,.086,trim)
             self.block(s*.147,.005,.155,.021,.101,.012,'zip')
             self.stroke([(s*.109,-.027,.372),(s*.139,-.017,.349),
@@ -467,11 +499,21 @@ class _PersonalItems:
         self.block(.002,0,thick*.5,w-.007,d-.006,thick-.004,'page')
         self.block(-w*.5+.002,0,thick*.5,.005,d,thick,alt)
         self.block(.027,.129,thick*.59,.068,.022,.0008,'tab')
-        self.block(.018,-.066,thick+.00045,.121,.023,.0009,'paper')
-        self.block(.034,-.043,thick+.00052,.097,.004,.001,'paper')
-        for i in range(4):
-            self.block(-.019,.042+.01*i,thick+.00045,.124,.003,.0009,'mint')
+        if alt in ('ink','jade'):
+            self.block(-.058,0,thick+.00055,.043,.259,.0011,'paper')
+            for i in range(4):
+                self.block(-.059,-.09+i*.027,thick+.0013,.021,.017,.0007,alt)
+            self.block(.025,.074,thick+.00043,.096,.038,.00086,'mint')
+        else:
+            self.block(.018,-.066,thick+.00045,.121,.023,.0009,'paper')
+            self.block(.034,-.043,thick+.00052,.097,.004,.001,'paper')
+            for i in range(4):
+                self.block(-.019,.042+.01*i,thick+.00045,.124,.003,.0009,'mint')
         self.block(-.088,0,thick+.0004,.001,d-.004,.0008,'graphite')
+        for j in (1,2,3):
+            self.block(-.006,.1286,j*thick/4,.168,.0012,.0005,'rule')
+        self.f.b.face([self.p(*p) for p in ((.098,.131,thick+.0008),
+                      (.084,.131,thick+.0008),(.098,.113,thick+.0008))],'room_page')
 
     def notebook(self,rng):
         """Opened exercise book with curved pages, ruled lines and pencil notes."""
@@ -518,10 +560,11 @@ def _in_use(f,x,y,z,row,col):
         if place==(3,1):
             u = .325
         height = 0.
+        covers = rng.sample(('textbook','rust','jade','ink'),3)
         for j in range(rng.randint(2,3)):
             thick = rng.uniform(.011,.034)
             at(u+rng.uniform(-.023,.023),rng.uniform(-.032,.02),
-               rng.uniform(-.22,.23),height).volume(rng.choice(('textbook','rust','jade','ink')),thick)
+               rng.uniform(-.22,.23),height).volume(covers[j],thick)
             height += thick+.001
     if place in ((3,1),(4,1),(2,0),(1,2)):
         at(-.292 if col==1 else .264,.017,rng.uniform(-.189,.185)).notebook(rng)

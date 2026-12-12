@@ -158,6 +158,7 @@ if not web:
         cloud_light.install(sc)
         import yibin_soils
         yibin_soils.install(plan)
+        yibin_soils.sport_finishes()
         if args.quality=='movie':
             import yibin_traffic
             yibin_traffic.animate(sc,plan)
