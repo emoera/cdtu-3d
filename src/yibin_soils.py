@@ -93,12 +93,26 @@ def install(plan):
             # Grass is a mosaic of recovering shade lawns, worn and
             # water-limited patches. Texture scans alone average to a nearly
             # uniform colour in a drone footprint of 10 to 40 cm per pixel.
+            # Spring mowing leaves faint bands where a reel has bent
+            # the blades in opposite directions. Wet root zones and
+            # rough margins disrupt those bands, as do overlapping passes.
+            run=g.vec('DOT_PRODUCT',pos,(.936,-.352,0.),-2105,-4660)
+            steer=g.noise(pos,.089,2.5,-2080,-4860,'修剪方向')
+            drift=g.op('MULTIPLY',steer,.74,-1870,-4830)
+            path=g.op('ADD',run,drift,-1660,-4740)
+            phase=g.op('MULTIPLY',path,2.56,-1450,-4880)
+            tilt=g.op('SINE',phase,0.,-1245,-4850)
+            margin=g.op('MAXIMUM',root,edge,-1377,-5040)
+            damp=g.remap(margin,.02,.92,.083,.004,-1130,-5070)
+            tone=g.op('MULTIPLY',tilt,damp,-900,-4900)
+            level=g.op('ADD',tone,1.,-672,-4900)
+            base=g.mix(base,level,.88,380,1580,mode='MULTIPLY')
             medium=g.noise(pos,.108,4.7,-1480,-4190,'草皮更新')
             short=g.noise(pos,1.52,3.15,-1480,-4570,'新旧叶层')
             drying=g.op('MULTIPLY',medium,short,-1240,-4410)
             patch=g.remap(drying,.135,.375,.77,1.16,-1010,-4490)
-            dry=g.remap(medium,.448,.659,0.,1.,-1200,-4190)
-            growth=g.mix((.611,.764,.87,1.),(1.21,.93,.93,1.),dry,-965,-4170)
+            dry=g.remap(medium,.446,.704,0.,1.,-1200,-4190)
+            growth=g.mix((.456,.779,.74,1.),(1.13,.928,.854,1.),dry,-965,-4170)
             varied=g.mix(growth,patch,.94,-724,-4287,mode='MULTIPLY')
             base=g.mix(base,varied,.93,472,1360,mode='MULTIPLY')
             shade=g.mix((1.,1.,1.,1.),(.31,.46,.38,1.),root,-770,-3720)
@@ -117,6 +131,23 @@ def install(plan):
             value=g.remap(age,.312,.66,.66,1.12,-1071,-4320)
             base=g.mix(base,value,.683,352,1060,mode='MULTIPLY')
             tone=(.34,.31,.24,1.) if name=='asphalt' else (.38,.427,.33,1.)
+            # Fine runoff from the verge and local staining on the
+            # pedestrian slabs. The mask follows real slab edges and
+            # planting pits, and breaks up at the scale of the aggregate.
+            stain=g.noise(pos,.297,4.32,-1450,-4850,'表层晾干')
+            wet=g.remap(stain,.534,.656,0.,1.,-1210,-4860)
+            streak=g.op('MULTIPLY',wet,grime,-945,-4820)
+            weather=g.remap(streak,0.,.62,1.,.53,-697,-4790)
+            value=g.op('MULTIPLY',weather,value,-440,-4730)
+            if name=='paving':
+                # A change in slab batch is legible over several metres.
+                # Piece-by-piece variation is already in the scan and
+                # the mortar generator, with the same 0.68 m bond.
+                t=g.vec('MULTIPLY',pos,(.95,.341,0),-1870,-5200)
+                weather=g.noise(t,.487,1.17,-1590,-5230,'铺装批次')
+                group=g.remap(weather,.435,.617,.852,1.049,-1350,-5220)
+                value=g.op('MULTIPLY',group,value,-890,-5210)
+            base=g.mix(base,value,.762,490,1510,mode='MULTIPLY')
             result=g.mix(base,tone,grime,630,1280,'MULTIPLY','雨水携尘')
         g.set(socket,result)
 

@@ -11,14 +11,14 @@ from mathutils import Vector
 def _materials(b, warm):
     from lookdev import Graph
     palette = {
-        'shell': ('#a26544', '#273344'),
-        'base': ('#66392a', '#17212f'),
-        'edge': ('#734737', '#101824'),
-        'strap': ('#814f38', '#202634'),
-        'stitch': ('#d09861', '#75889c'),
+        'shell': ('#ad7250', '#40556e'),
+        'base': ('#703e2d', '#243346'),
+        'edge': ('#794735', '#182335'),
+        'strap': ('#925838', '#35445a'),
+        'stitch': ('#d8af7a', '#8997ae'),
         'coil': ('#443129', '#18191e'),
         'zip': ('#a4815e', '#93999f'),
-        'mesh': ('#624337', '#202730'),
+        'mesh': ('#714939', '#2d3a4b'),
         'tab': ('#5f3829', '#85624b'),
     }
     names = {}
@@ -29,30 +29,56 @@ def _materials(b, warm):
         mat=b.define(name,colours[0 if warm else 1],.36 if alloy else .76,.87 if alloy else 0.)
         if not getattr(mat,'node_tree',None) or mat.get('soft_fabric'):continue
         mat['soft_fabric']=True
-        if alloy:continue
+        if alloy or key=='stitch':continue
         g=Graph(mat.node_tree)
         p=next(n for n in mat.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
-        # Two alternating woven fibres at physical scale, across the warp.
-        xyz=g.node('TexCoord',-1780,0,'包面米制坐标').outputs['Object']
+        # The cloth is cut panel by panel. Anchor the yarns in the unbent
+        # pattern, but vary surface wear spatially across the sewn seams.
+        coords=g.node('TexCoord',-1780,0,'包面米制坐标')
+        xyz=coords.outputs['Object']
+        uv=coords.outputs['UV']
         texture=g.noise(xyz,31.,4.,-1490,590,'布面磨毛与积灰')
         lint=g.noise(xyz,228.,2.8,-1490,280,'局部色纱')
-        wear=g.remap(texture,.24,.78,.43,1.54,-1190,640)
+        wear=g.remap(texture,.24,.78,.61,1.39,-1190,640)
         dye=g.mix(mat.diffuse_color,wear,.76,-845,625,'MULTIPLY')
-        rough=g.remap(lint,.22,.78,.42,.848,-850,200)
-        scale=2550. if key=='mesh' else 6320.
-        warp=g.vec('DOT_PRODUCT',xyz,(.842*scale,-.57*scale,.131*scale),-1450,-160)
-        weft=g.vec('DOT_PRODUCT',xyz,(-.24*scale,.41*scale,.913*scale),-1450,-404)
+        rough=g.remap(lint,.22,.78,.68,.94,-850,200)
+        scale=tau/(.0028 if key=='mesh' else .00155)
+        warp=g.vec('DOT_PRODUCT',uv,(scale,0.,0.),-1450,-160)
+        weft=g.vec('DOT_PRODUCT',uv,(0.,scale*1.13,0.),-1450,-404)
         a=g.op('SINE',warp,0,-1150,-160)
         c=g.op('SINE',weft,0,-1150,-404)
         weave=g.op('MULTIPLY',a,c,-915,-319)
-        relief=g.mix(lint,weave,.34,-676,-135)
-        fleck=g.remap(lint,.26,.77,.6,1.3,-705,400)
-        colour=g.mix(dye,fleck,.73,-395,550,'MULTIPLY')
+        relief=g.mix(lint,weave,.37,-676,-135)
+        fleck=g.remap(lint,.26,.77,.53,1.47,-705,400)
+        colour=g.mix(dye,fleck,.88,-470,550,'MULTIPLY')
+        if key in ('shell','mesh','strap'):
+            # Doubled reinforcement yarns on the nylon, a diagonal twill
+            # on the canvas and a much coarser open knit on each sleeve.
+            if key=='shell' and not warm:
+                ribs=[]
+                for i,angle in enumerate((warp,weft)):
+                    phase=g.op('MULTIPLY',angle,.25,-1220,-655-174*i)
+                    ribs.append(g.op('COSINE',phase,0,-1000,-655-174*i))
+                rib=g.op('MAXIMUM',*ribs,-770,-660)
+                thread=g.remap(rib,.74,1.,0.,1.,-550,-654,'防撕格纹')
+            elif key=='mesh':
+                thread=g.remap(weave,-.73,.14,-1.,.34,-530,-637,'网眼')
+            else:
+                angle=g.op('ADD',warp,weft,-1104,-670) if key=='shell' else weft
+                phase=g.op('MULTIPLY',angle,.59 if key=='shell' else .47,-891,-668)
+                thread=g.op('COSINE',phase,0,-660,-675)
+            accent=.74 if key=='mesh' else (.23 if warm else .31)
+            shade=g.op('MULTIPLY',thread,accent,-290,-645)
+            multiplier=g.op('ADD',shade,1.,-78,-642)
+            colour=g.mix(colour,multiplier,1.,-156,560,'MULTIPLY')
+            relief=g.mix(relief,thread,.32,-317,-204)
         g.set(p.inputs['Base Color'],colour)
         g.set(p.inputs['Roughness'],rough)
-        g.set(p.inputs['Normal'],g.bump(relief,.65,.00058,-298,-150))
-        g.set(p.inputs['Sheen Weight'],.125 if key!='tab' else .08)
-        g.set(p.inputs['Specular IOR Level'],.29)
+        g.set(p.inputs['Normal'],g.bump(relief,.63,.00067,-91,-170))
+        g.set(p.inputs['Sheen Weight'],.16 if key!='tab' else .05)
+        g.set(p.inputs['Sheen Roughness'],.78)
+        g.set(p.inputs['Sheen Tint'],tuple(c**.45 for c in mat.diffuse_color))
+        g.set(p.inputs['Specular IOR Level'],.17)
     return names
 
 
@@ -88,24 +114,39 @@ class _Pack:
         self.lean=-.025 if warm else .019
         self.phase=1.71 if warm else .25
 
-    def add(self, points, faces, mat):
+    def add(self, points, faces, mat, uv=None):
         # The enclosing wall basis is left-handed, so reverse the winding.
+        if uv is not None and hasattr(self.b,'print_uv'):
+            start=len(self.b.f)
+            for i,coords in enumerate(uv):
+                self.b.print_uv[start+i]=coords[::-1]
         self.b.mesh([self.item.p(*q) for q in points],
                     [tuple(reversed(face)) for face in faces],self.mat[mat])
 
-    def sweep(self, points, mat, r, flat=None, axis=(1.,0.,0.), twist=0., sides=7):
+    def sweep(self, points, mat, r, flat=None, axis=(1.,0.,0.), twist=0., sides=7,
+              topstitch=False):
         """Parallel-transport a cord or rounded cloth tape along a centreline."""
         path=[Vector(p) for p in points]
         verts=[]
         quads=[]
         w=Vector(axis)
+        selvedges=([],[])
+        uv=[] if mat=='strap' and flat else None
+        distance=0.
         for i,p in enumerate(path):
             t=(path[min(i+1,len(path)-1)]-path[max(0,i-1)]).normalized()
+            if mat=='coil':w=Vector(axis)
             u=w-t*t.dot(w)
             if u.length_squared<1e-10:u=t.orthogonal()
             w=u.normalized()
             v=t.cross(w)
             a=twist*(.5-i/(len(path)-1))
+            across=w*cos(a)+v*sin(a)
+            normal=v*cos(a)-w*sin(a)
+            if topstitch:
+                for edge,sign in zip(selvedges,(-1,1)):
+                    edge.append(p+normal*(flat*.95)+across*((r-.0026)*sign))
+            step=(p-path[i-1]).length if i else 0.
             for j in range(sides):
                 theta=tau*j/sides
                 x,y=cos(theta),sin(theta)
@@ -115,13 +156,20 @@ class _Pack:
                     y=(1 if y>=0 else -1)*abs(y)**.48
                 x*=r
                 y*=flat or r
-                verts.append(p+w*(x*cos(a)-y*sin(a))+v*(y*cos(a)+x*sin(a)))
+                verts.append(p+across*x+normal*y)
                 if i:
                     k=(i-1)*sides
                     m=k+(j+1)%sides
                     quads.append((k+j,m,m+sides,k+j+sides))
+                    if uv is not None:
+                        u=j*(4*r+4*flat)/sides
+                        u1=(j+1)*(4*r+4*flat)/sides
+                        uv.append(((u,distance),(u1,distance),(u1,distance+step),(u,distance+step)))
+            distance+=step
         quads.extend([tuple(reversed(range(sides))),tuple(range(len(verts)-sides,len(verts)))])
-        self.add(verts,quads,mat)
+        self.add(verts,quads,mat,uv)
+        if topstitch:
+            for edge in selvedges:self.stitch(edge,.0048,.00041)
 
     def stitch(self, path, spacing=.0059, r=.00034):
         """Separate bar tacks following the curved panel, in metre spacing."""
@@ -139,19 +187,18 @@ class _Pack:
                 k=len(vertices)
                 for s in (skip,skip+.52*spacing):
                     p=a+s*t
-                    vertices.extend((p-u,p-v,p+u,p+v))
-                for j in range(4):
-                    m=(j+1)%4
-                    faces.append((k+j,k+m,k+m+4,k+j+4))
-                faces.extend([(k+3,k+2,k+1,k),(k+4,k+5,k+6,k+7)])
+                    vertices.extend((p+u,p-.5*u+.866*v,p-.5*u-.866*v))
+                for j in range(3):
+                    m=(j+1)%3
+                    faces.append((k+j,k+m,k+m+3,k+j+3))
+                faces.extend([(k+2,k+1,k),(k+3,k+4,k+5)])
                 skip+=spacing
             skip-=l
         if faces:self.add(vertices,faces,'stitch')
 
-    def teeth(self,path,normal,spacing=.00382):
-        # Interlocking coil links with their root embedded in the tape.
-        # Normal in the tape points across its width, rising out of the
-        # fabric along the cross product with the local tangent.
+    def teeth(self,path,axis,spacing=.00465):
+        # The two rows meet at the centre. Each head rises out of the
+        # opposite row, with the broader heel buried in the zipper tape.
         vertices=[]
         faces=[]
         carry=.001
@@ -160,18 +207,22 @@ class _Pack:
             length=(b-a).length
             if length<.00001:continue
             tangent=(b-a)/length
-            across=Vector(normal)
+            across=Vector(axis)
             across=(across-tangent*across.dot(tangent)).normalized()
             if across.length<.01:continue
-            outward=across.cross(tangent)
+            outward=tangent.cross(across)
             while carry<length:
                 k=len(vertices)
-                centre=a+carry*tangent+.00066*odd*across
-                for dz in (-.00075,.00077):
-                    for u,v in ((-.0008,-.00132),(.0008,-.00132),(.00069,.00134),(-.00069,.00134)):
-                        vertices.append(centre+tangent*u+across*v+outward*dz)
+                # Use the same centreline as the binding so the heel stays
+                # inside the tape even as the seam turns over a shoulder.
+                centre=a+carry*tangent+outward*.00157
+                for top in (False,True):
+                    for u,v in ((-.35,-.00076),(.35,-.00076),(.44,.00254),(-.44,.00254)):
+                        dz=(.00096 if v<0 else .00039) if top else -.00094
+                        along=odd*u*spacing*.5+(.00025 if v<0 else 0.)
+                        vertices.append(centre+tangent*along+across*(odd*v)+outward*dz)
                 faces.extend(tuple(k+r for r in q) for q in (
-                    (0,1,2,3),(7,6,5,4),(4,5,1,0),(5,6,2,1),(6,7,3,2),(7,4,0,3)))
+                    (3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)))
                 carry+=spacing*.5
                 odd=-odd
             carry-=length
@@ -231,11 +282,18 @@ class _Pack:
         z+=.0034*x*y*h*lower+.0031*sin(8*y+phase+5*x)*h**5
         return Vector((x*radius+sway,y*depth+sag,max(0.,z)))
 
+    def size(self,part):
+        if part=='main':
+            return 2*self.width,.166 if self.warm else .184,self.height
+        return (.228,.072,.146) if self.warm else (.258,.09,.164)
+
     def shell(self, part, nx, ny, nz):
         """A single closed, shared-vertex surface with a reinforced base."""
         ids={}
         points=[]
         faces={k:[] for k in ('shell','base')}
+        uv={k:[] for k in faces}
+        size=self.size(part)
         n=(nx,ny,nz)
         def vertex(q):
             q=tuple(q)
@@ -249,6 +307,7 @@ class _Pack:
                 for i in range(n[u]):
                     for j in range(n[v]):
                         order=[]
+                        coords=[]
                         base=0
                         for x,z in ((0,0),(1,0),(1,1),(0,1)):
                             q=[0,0,0]
@@ -256,28 +315,54 @@ class _Pack:
                             q[u],q[v]=i+x,j+z
                             base+=q[2]
                             order.append(vertex(q))
+                            coords.append(tuple(size[d]*q[d]/n[d] for d in sorted((u,v))))
                         key='base' if base/(4*nz)<(.164 if part=='main' else .091) else 'shell'
                         faces[key].append(order if side else order[::-1])
+                        uv[key].append(coords if side else coords[::-1])
         # Reindex to avoid leaving any unused vertices in either material.
         for key,patch in faces.items():
             used=dict.fromkeys(i for face in patch for i in face)
             idx={i:j for j,i in enumerate(used)}
-            self.add([points[i] for i in idx],[tuple(idx[i] for i in f) for f in patch],key)
+            self.add([points[i] for i in idx],[tuple(idx[i] for i in f) for f in patch],key,uv[key])
 
-    def pull(self, p, length, side=1):
+    def pull(self, part, u, v, w, length, side=1, gusset=0):
         """Metal slider with folded cord pull resting on the fabric."""
-        x,y,z=p
-        self.sweep([(x,y+.001,z+.005),(x,y+.003,z-.008)],'zip',.006,.003,sides=8)
-        loop=[(x,y+.005,z),(x-.003,y+.009,z-.009),(x+.001,y+.009,z-.013),
-              (x+.004,y+.008,z-.008),(x+.001,y+.006,z)]
-        self.sweep(_interpolate(loop,3),'zip',.00125,sides=5)
-        end=x+side*.013
-        path=[(x-.001,y+.009,z-.011),(x+side*.002,y+.011,z-.02),
-              (end-.002,y+.008,z-length),(end+.004,y+.007,z-length-.003),
-              (end+.004,y+.008,z-length+.004),(x+side*.006,y+.01,z-.019),(x+.002,y+.009,z-.011)]
-        self.sweep(_interpolate(path,3),'edge',.00167,sides=6)
-        self.sweep([(end-.004,y+.009,z-length+.007),(end+.002,y+.008,z-length-.005)],
-                   'base',.004,.002,sides=8)
+        p=self.shape(u,v,w,part)
+        size=self.size(part)
+        up=Vector((0.,0.,1.))
+        out=Vector((gusset,0.,0.)) if gusset else Vector((0.,1.,0.))
+        across=out.cross(up)
+        def fit(x,y,z):
+            pos=p+x*across+z*up
+            if z>=-.01:return pos+y*out
+            # Trace the bulge under the cord back to its pattern coordinates.
+            # Only the tip lies flush. Leave room for the bend at the eyelet.
+            coords=[u,v,w]
+            q=p
+            for _ in range(3):
+                delta=across*(pos-q).dot(across)+up*(pos.z-q.z)
+                for i in range(3):
+                    coords[i]+=2*delta[i]/size[i]
+                q=self.shape(*coords,part)
+            surface=(q-p).dot(out)
+            t=min(1.,(-z-.01)/(length-.014))
+            return pos+out*max(surface+.0022,y+t*(surface-.0059))
+        def local(points):
+            return [fit(*pt) for pt in points]
+        run=up if gusset else across
+        width=across if gusset else up
+        self.sweep([p+.003*out+t*run for t in (-.007,.004,.007)],'zip',
+                   .0054,.0026,width,sides=8)
+        loop=local([(-.003,.004,0),(-.003,.009,-.006),(0,.009,-.009),
+                    (.003,.008,-.006),(.003,.004,0)])
+        self.sweep(_interpolate(loop,3),'zip',.00127,sides=5)
+        end=side*.012
+        path=local([(-.001,.009,-.007),(side*.002-.003,.011,-.017),
+                    (end-.003,.008,-length),(end+.003,.007,-length-.003),
+                    (end+.004,.008,-length+.004),(side*.002+.003,.01,-.017),(.001,.009,-.007)])
+        self.sweep(_interpolate(path,3),'edge',.0017,sides=6)
+        self.sweep(local([(end,.009,-length+.008),(end,.008,-length-.005)]),
+                   'tab',.0049,.0022,across,sides=8)
 
     def seams(self):
         # The opening is a continuous double welt up both gussets and
@@ -291,12 +376,17 @@ class _Pack:
             def line(v,r):
                 return [self.shape(u,v,w,part)+Vector((r*u,0,r*w)) for u,w in uv]
             scale=1 if part=='main' else .84
-            self.sweep(line(depth,.001),'coil',.0048*scale,.0016,(0,1,0),sides=8)
+            tape=line(depth,.001)
+            self.sweep(tape,'coil',.0054*scale,.0016,(0,1,0),sides=8)
             for s in (-1,1):
                 shift=.058 if part=='main' else .121
-                self.sweep(line(depth+s*shift,.001),'edge',.0021*scale)
-                self.stitch(line(depth+s*shift*1.62,.00054),.0051,.00035)
-            self.teeth(line(depth,.00263),(0,1,0))
+                self.sweep(line(depth+s*shift,.001),'edge',.0021*scale,sides=5)
+                self.stitch(line(depth+s*shift*1.62,.00014),.0051,.00035)
+            self.teeth(tape,(0,1,0))
+            side=1 if self.warm else -1
+            if part=='pouch':side=-side
+            u,w=uv[-1-n*2//3 if side>0 else n*2//3]
+            self.pull(part,u,depth,w,.048 if part=='main' else .032,-1,side)
         # Bind the front gusset to the body just inside its seam allowance.
         for side in (-1,1):
             seam=[]
@@ -306,31 +396,36 @@ class _Pack:
                 u=side*(.853-.188*((h+.773)/1.72)**2)
                 outward=Vector((.0012*side,.00088,.0003))
                 seam.append(self.shape(u,1,h)+outward)
-                stitches.append(self.shape(u-side*.038,1,h)+outward)
+                stitches.append(self.shape(u-side*.038,1,h)+outward*.19)
             # Roll the seam over the shoulder, terminating beneath the
             # outer lip of the main zipper instead of on the front face.
             for j in range(18):
                 h=min(1.,.956+.023*j)
                 depth=1.-.052*max(0,j-2)
-                u=side*(.661-.003*j)
+                u=side*(.661-.009*j)
                 outward=Vector((.00055*side,.0008*depth,.00114))
                 seam.append(self.shape(u,depth,h)+outward)
-                stitches.append(self.shape(u-side*.038,depth,h)+outward)
+                stitches.append(self.shape(u-side*.038,depth,h)+outward*.19)
             self.sweep(seam,'strap',.00178,sides=6)
             self.stitch(stitches,.0051,.00043)
         # Front zipper cut into the pouch follows its displacement.
-        edge=[]
+        pattern=[]
         for i in range(47):
             t=i/46
             u=1.704*t-.852
             w=(.293 if self.warm else .366)+.054*sin(3*t+self.phase)+.061*u
-            edge.append(self.shape(u,1,w,'pouch'))
+            pattern.append((u,w))
+        def pocket_line(dz,dy):
+            step=dz/(.073 if self.warm else .082)
+            return [self.shape(u,1,w+step,'pouch')+Vector((0.,dy,0.)) for u,w in pattern]
+        edge=pocket_line(0.,.00026)
         self.sweep(edge,'coil',.0042,.0015,(0,0,1),sides=10)
-        self.teeth([p+Vector((0,.00198,0)) for p in edge],(0,0,1),.0034)
-        self.sweep([p+Vector((0,.001,.0053)) for p in edge],'edge',.00165)
-        self.stitch([p+Vector((0,.00092,.0092)) for p in edge],.0057,.00046)
-        self.stitch([p+Vector((0,.001,-.0068)) for p in edge],.0052,.00041)
-        self.pull(edge[38 if self.warm else 5],.043,-1 if self.warm else 1)
+        self.teeth(edge,(0,0,-1),.0043)
+        self.sweep(pocket_line(.0053,.0008),'edge',.00165)
+        self.stitch(pocket_line(.0092,.00019),.0057,.00046)
+        self.stitch(pocket_line(-.0068,.00019),.0052,.00041)
+        u,w=pattern[38 if self.warm else 5]
+        self.pull('pouch',u,1,w,.043,-1 if self.warm else 1)
         if not self.warm:
             # A short binding tape stitched across the lower pocket.
             tag=[]
@@ -338,13 +433,16 @@ class _Pack:
                 p=self.shape(-.456+i*.032,1,-.374,'pouch')
                 tag.append(p+Vector((0,.0016,0)))
             self.sweep(tag,'tab',.0085,.0015,(0,0,1),sides=10)
-            self.stitch([p+Vector((0,.0017,.0058)) for p in tag],.0044)
-            self.stitch([p+Vector((0,.0017,-.0058)) for p in tag],.0044)
+            for z in (-.0058,.0058):
+                self.stitch([p+Vector((0,.00137,z)) for p in tag],.0044)
             # A second diagonal accessory zipper on the dark pack.
-            seam=[self.shape(-.73+i*.037,1,.281+.091*sin(i*.045)) for i in range(41)]
-            self.sweep(seam,'edge',.0043,.00154,(0,0,1),sides=8)
-            self.stitch([p+Vector((0,.0009,.0066)) for p in seam])
-            self.pull(seam[29],.052)
+            opening=[(-.73+i*.037,.281+.091*sin(i*.045)) for i in range(41)]
+            seam=[self.shape(u,1,w) for u,w in opening]
+            self.sweep(seam,'coil',.0043,.00154,(0,0,1),sides=8)
+            self.teeth(seam,(0,0,-1),.0043)
+            self.stitch([self.shape(u,1,w+.033)+Vector((0,.00016,0)) for u,w in opening])
+            u,w=opening[29]
+            self.pull('main',u,1,w,.052)
         else:
             # A short loop of leather below a reinforced D-ring.
             anchor=self.shape(-.09,1,.38)
@@ -369,7 +467,10 @@ class _Pack:
                     u=-.823+t*(.837 if self.warm else .767)+.023*t*cos(6*f+self.phase)
                     p=self.shape(side,v,u)
                     elastic=.0018*sin(38*f+.45*sin(7*t))*(.36+t*.64)
-                    p.x+=side*((.003+.019*sin(pi*f)**.61)*(.65+.35*t)+elastic)
+                    # Ease the sleeve into three sewn edges. The elastic
+                    # rim stays free to gather above the closed bottom.
+                    fullness=sin(pi*f)**.61*min(1.,4*t)**.64
+                    p.x+=side*(.00043+fullness*(.014+.008*t+elastic))
                     p.z+=.0019*sin(37*f)*t-.006*sin(pi*f)*t
                     strip.append(p)
                 rows_xyz.append(strip)
@@ -380,11 +481,13 @@ class _Pack:
                     k=i+j*(cols+1)
                     q=(k,k+1,k+cols+2,k+cols+1)
                     faces.append(q if side==1 else q[::-1])
-            self.add(points,faces,'mesh')
+            tex=[(.132*i/cols,.156*j/rows) for j in range(rows+1) for i in range(cols+1)]
+            self.add(points,faces,'mesh',[tuple(tex[i] for i in face) for face in faces])
             self.sweep(rows_xyz[-1],'edge',.006,.0024,(0,0,1),sides=8)
             self.stitch([p+Vector((.001*side,0,-.009)) for p in rows_xyz[-1]])
             for col in (0,-1):
                 self.sweep([row[col] for row in rows_xyz],'base',.0022)
+            self.sweep(rows_xyz[0],'base',.0023,sides=5)
             # Padded shoulder straps droop away from the back panel.
             h=self.height
             lean=self.lean
@@ -392,19 +495,30 @@ class _Pack:
                       (.114*side,-.141,h-.156),(.123*side,-.149,.167),
                       (.127*side,-.137,.106),(.144*side,-.112,.084)]
             path=_interpolate(shoulder,8)
-            self.sweep(path,'strap',.027,.0073,twist=.44*side,sides=12)
+            self.sweep(path,'strap',.027,.0073,twist=.44*side,sides=10)
             self.sweep(_interpolate([shoulder[-2],shoulder[-1],(.153*side,-.082,.046),
                   (.14*side,-.051,.025),(.104*side,-.023,.022)],5),
                   'base',.013,.0019,twist=-.63*side,sides=10)
             self.sweep([(.126*side,-.139,.111),(.128*side,-.141,.089)],
                        'coil',.022,.009,sides=10)
-        # Slightly twisted loop handle, pulled to one side by its own weight.
-        x=self.lean
-        z=self.height-.012
-        path=_interpolate([(x-.047,-.039,z-.017),(x-.044,-.047,z+.014),
-                 (x-.025,-.053,z+.032),(x+.012,-.049,z+.039),
-                 (x+.035,-.042,z+.032),(x+.047,-.035,z+.008),(x+.042,-.026,z-.02)],6)
-        self.sweep(path,'strap',.011,.0027,(0,1,0),.72,10)
+        # Reinforced ends sit directly on the puckered crown. Carry each
+        # end of the loop through its crosswise row of fastening stitches.
+        feet=[]
+        for side in (-1,1):
+            patch=[self.shape(side*u,-.36,1)+Vector((0.,0.,.0012))
+                   for u in (.242,.285,.337,.398,.458,.515)]
+            self.sweep(patch,'base',.015,.002,(0,1,0),sides=8)
+            feet.append(patch[3])
+            for index in (1,4):
+                pt=patch[index]+Vector((0.,0.,.0021))
+                self.stitch([pt+Vector((0.,d,0.)) for d in (-.012,.012)],.00345,.00046)
+        a,b=feet
+        mid=(a+b)*.5
+        path=_interpolate([a-Vector((0.,0.,.003)),a+Vector((.002,-.002,.01)),
+                 a+Vector((.009,-.008,.024)),mid+Vector((-.019,-.011,.035)),
+                 mid+Vector((.012,-.008,.038)),b+Vector((-.018,.001,.03)),
+                 b+Vector((-.003,.003,.013)),b-Vector((0.,0.,.003))],5)
+        self.sweep(path,'strap',.012,.003,(0,1,0),.52,10,topstitch=True)
 
 
 def bag(item,leather=False):

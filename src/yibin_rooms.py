@@ -392,6 +392,7 @@ def _study_finishes(b):
         'mint':'#88b6ad','blue':'#2777b9','cap':'#c03937','bottle':'#abc5cf',
         'enameled':'#426d70','lid':'#28383d','tea':'#ddd3b8','tape':'#e5cc71',
         'graphite':'#575656','textbook':'#31587b','rust':'#ac5536','jade':'#398675',
+        'cutcream':'#ede2ce','cutgrey':'#c1b7a6','cutwarm':'#dbcbb0',
         'tab':'#e79676','margins':'#bd827c','scuff':'#946136','edgewear':'#efd1a2'
     }.items():
         metal = name in ('enameled','tea')
@@ -525,9 +526,23 @@ class _PersonalItems:
         w,d = .197,.263
         for h in (.001,thick-.001):
             self.block(0,0,h,w,d,.002,alt)
-        self.block(.002,0,thick*.5,w-.007,d-.006,thick-.004,'page')
+        # Printed signatures. A trimmed paper edge has small changes in
+        # registration and ink coverage, not even stripes on one face.
+        rng=Random(round(57033*self.x+1492*self.y+10941*thick))
+        stack=thick-.004
+        z=.002
+        while stack>1e-7:
+            height=stack if stack<.0027 else rng.uniform(.00095,.00235)
+            width=w-.007+rng.uniform(-.00043,.00027)
+            self.block(-.093+width/2,rng.uniform(-.00026,.00031),z+height*.5,
+                       width,d-.006+rng.uniform(-.00042,.00054),height,
+                       rng.choice(('page','page','cutcream','cutgrey','cutwarm')))
+            z+=height
+            stack-=height
         self.block(-w*.5+.002,0,thick*.5,.005,d,thick,alt)
-        self.block(.027,.129,thick*.59,.068,.022,.0008,'tab')
+        if alt in ('ink','rust'):
+            self.block(rng.uniform(-.031,.072),.128,thick*rng.uniform(.37,.72),
+                       .037,.019,.00031,'tab')
         kit=self.f.b
         if hasattr(kit,'print_uv'):
             import bpy
@@ -565,10 +580,10 @@ class _PersonalItems:
                     faces.append(q)
             kit.mesh(pts,faces,key)
         self.block(-.088,0,thick+.0004,.001,d-.004,.0008,'graphite')
-        for j in (1,2,3):
-            self.block(-.006,.1286,j*thick/4,.168,.0012,.0005,'rule')
-        self.f.b.face([self.p(*p) for p in ((.098,.131,thick+.0008),
-                      (.084,.131,thick+.0008),(.098,.113,thick+.0008))],'room_page')
+        if alt=='rust':
+            # A turned corner on a single cover, with a darkened crease.
+            self.f.b.face([self.p(*p) for p in ((.098,.131,thick+.0022),
+                          (.084,.131,thick+.0012),(.098,.113,thick+.0011))],'room_page')
 
     def pen(self,body='ink'):
         """A retractable gel pen lying along the local X axis, clip facing up."""

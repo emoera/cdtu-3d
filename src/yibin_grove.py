@@ -16,11 +16,11 @@ from yibin_foliage import UP, _dir, _material, _Tree
 # Height, first branch, stem radius, branch reach, scaffolds, laterals,
 # shoots, blades per shoot, distinct parent meshes. Lengths are in metres.
 SHAPE = {
-    "camphor": (8.8, 2.25, 0.165, 2.86, 22, 6, 6, 22, 4),
-    "ginkgo": (10.6, 2.68, 0.127, 1.87, 23, 6, 4, 21, 2),
-    "plum": (4.25, 1.08, 0.096, 1.79, 16, 5, 5, 15, 2),
-    "shore_tree": (5.87, 1.7, 0.089, 1.46, 14, 5, 4, 13, 2),
-    "sapling": (5.88, 1.93, 0.076, 1.19, 15, 5, 4, 16, 3),
+    "camphor": (8.8, 2.25, 0.165, 2.86, 22, 6, 6, 22, 7),
+    "ginkgo": (10.6, 2.68, 0.127, 1.87, 23, 6, 4, 21, 5),
+    "plum": (4.25, 1.08, 0.096, 1.79, 16, 5, 5, 15, 4),
+    "shore_tree": (5.87, 1.7, 0.089, 1.46, 14, 5, 4, 13, 6),
+    "sapling": (5.88, 1.93, 0.076, 1.19, 15, 5, 4, 16, 6),
 }
 
 # Spring colour families in display sRGB, converted before shading.
@@ -76,7 +76,14 @@ class Grove(_Tree):
         height, clear, radius, reach, arms, joints, shoots, _, _ = SHAPE[kind]
         u = self.r.uniform
         broad = kind in ("camphor", "plum")
-        h = height * u(0.932, 1.031)
+        # Growth spans are local to campus trees. The foothill coppice
+        # subclass retains its own density and established clearances.
+        mature = type(self) is Grove
+        h = height * (u(.882,1.058) if mature else u(.932,1.031))
+        if mature:
+            age = sin(self.seed*2.58)
+            reach *= .899+.146*age
+            clear *= .987-.118*age
         phase = u(0, tau)
         drift = _dir(phase) * h * u(0.017, 0.067)
         eccentricity = u(0.067, 0.226)
@@ -260,7 +267,9 @@ def apply(scene):
         x, y = tree.location.x - 111, tree.location.y - 1.7
         if abs(c * x + s * y) < 34.01 and -236.01 < c * y - s * x < -142.99:
             continue
-        index = int(number) % SHAPE[kind][-1]
+        # Sequential placement IDs include repeated runs (tree, shrub,
+        # hedge). Mix the integer before indexing the shared prototypes.
+        index = (((int(number)+3)*2654435761)&0xffffffff) * SHAPE[kind][-1] >> 32
         key = kind, index
         if key not in stock:
             label = f"宜宾 · 树丛 · {kind} · {index + 1}"

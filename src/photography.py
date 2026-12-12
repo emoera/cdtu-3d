@@ -79,10 +79,30 @@ def glass(m):
         g.set(gloss.inputs['Color'],((.407,.587,.646,1.),(.465,.62,.698,1.),(.528,.681,.778,1.))[pane-2])
         g.set(gloss.inputs['Roughness'],(.046,.034,.028)[pane-2])
         diffuse.inputs[0].default_value=(.32,.55,.586,1.)
+    # Rain films interrupt the reflected skyline over many panes. Long,
+    # draining streaks vary independently of the low-frequency bow. The
+    # colour of a transmitted ray stays tied to the body tint of this pane.
+    runoff=g.vec('MULTIPLY',coords,(1.,1.,.091),-1720,-890)
+    stream=g.noise(runoff,2.68,3.3,-1480,-886,'雨痕')
+    dust=g.noise(coords,.225,3.42,-1480,-1150,'清洗后残留')
+    trail=g.op('MULTIPLY',stream,dust,-1245,-885)
+    dirt=g.remap(trail,.253,.477,0.,1.,-1012,-880)
+    dirt.node.interpolation_type='SMOOTHERSTEP'
+    rough=gloss.inputs['Roughness'].default_value
+    g.set(gloss.inputs['Roughness'],g.remap(dirt,0.,1.,rough*.71,rough+.112,-774,-904))
+    coat=tuple(gloss.inputs['Color'].default_value)
+    g.set(gloss.inputs['Color'],g.mix(coat,(.72,.77,.79,1.),dirt,-735,-1150,'MULTIPLY'))
+    # Dust adds a diffuse lobe, visible even across unlit classrooms.
+    veil=g.node('BsdfDiffuse',-288,-725,'玻璃落尘')
+    g.set(veil.inputs[0],(.166,.151,.116,1.))
+    frac=g.remap(dirt,0.,1.,.002,.051,-521,-934)
+    layer=g.node('MixShader',-65,-306,'污染覆盖率')
+    g.set(layer.inputs[0],frac)
+    g.set(layer.inputs[1],gloss.outputs[0]);g.set(layer.inputs[2],veil.outputs[0])
     g.set(gloss.inputs['Normal'],normal)
     mix=g.node('MixShader',-96,40,'中空玻璃')
     g.set(mix.inputs[0],fact)
-    g.set(mix.inputs[1],diffuse.outputs[0]);g.set(mix.inputs[2],gloss.outputs[0])
+    g.set(mix.inputs[1],diffuse.outputs[0]);g.set(mix.inputs[2],layer.outputs[0])
     out=g.node('OutputMaterial',180,40)
     g.set(out.inputs[0],mix.outputs[0])
     if hasattr(m,'surface_render_method'):m.surface_render_method='DITHERED'
