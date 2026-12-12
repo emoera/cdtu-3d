@@ -276,10 +276,11 @@ def _group_planting(plan, *, detailed=False, offsets=None):
 
 
 def surfaces(plan,col,level):
-    import yibin_turning
+    import yibin_parking, yibin_turning
     yibin_turning.mend_walk(plan)
     plan["planting_gaps"] = {}
     plan["props"] = _group_planting(plan, detailed=level<2, offsets=plan["planting_gaps"])
+    yibin_parking.apply(plan)
     for k,c in [('kerb','#bbb6ac'),('mountain','#425d39'),('sandstone','#a69b80'),('slate','#787d7e'),('roadpaint','#e1ded4'),('yellowline','#ebbb57')]:
         material(k,c,.86,0)
     for item in plan['surfaces']:
@@ -288,6 +289,7 @@ def surfaces(plan,col,level):
             item=yibin_turning.stones(plan,item,b)
         z=item['z'];d=item['bottom']
         v=[(x,y,z) for x,y in item['v']]
+        for i,height in item.get('levels',{}).items():v[i]=(*item['v'][i],height)
         b.mesh(v,item['f'],item['mat'])
         for ring in item['rings']:
             for i,j in zip(ring,ring[1:]):

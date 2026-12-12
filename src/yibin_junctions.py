@@ -62,28 +62,33 @@ def apply(plan):
         if not edit:
             continue
         triangles = [[item['v'][i] for i in tri] for tri in item['f']]
-        vertices = {}
-        faces = []
-        # Internal edges occur in opposite directions and have no side wall.
-        edges = {}
-        for tri in _amend(triangles, edit):
-            face = [vertices.setdefault(tuple(p), len(vertices)) for p in tri]
-            faces.append(face)
-            for i, j in zip(face, face[1:] + face[:1]):
-                if (j, i) in edges:
-                    del edges[j, i]
-                else:
-                    edges[i, j] = None
-        # The surface format uses closed, clockwise exterior rings. Retain
-        # that convention for both the wall builder and plan exporters.
-        following = {j: i for i, j in edges}
-        assert len(following) == len(edges)
-        rings = []
-        while following:
-            ring = list(following.popitem())
-            while ring[-1] != ring[0]:
-                ring.append(following.pop(ring[-1]))
-            rings.append(ring)
-        item.update(v=list(vertices), f=faces, rings=rings)
+        rebuild(item, _amend(triangles, edit))
     plan['markings'] = _amend(plan['markings'], _patch()['markings'])
     plan['_junctions'] = True
+
+
+def rebuild(item, triangles):
+    """Re-index a triangle layer and reconstruct the closed side walls."""
+    vertices = {}
+    faces = []
+    # Internal edges occur in opposite directions and have no side wall.
+    edges = {}
+    for tri in triangles:
+        face = [vertices.setdefault(tuple(p), len(vertices)) for p in tri]
+        faces.append(face)
+        for i, j in zip(face, face[1:] + face[:1]):
+            if (j, i) in edges:
+                del edges[j, i]
+            else:
+                edges[i, j] = None
+    # The surface format uses closed, clockwise exterior rings. Retain
+    # that convention for both the wall builder and plan exporters.
+    following = {j: i for i, j in edges}
+    assert len(following) == len(edges)
+    rings = []
+    while following:
+        ring = list(following.popitem())
+        while ring[-1] != ring[0]:
+            ring.append(following.pop(ring[-1]))
+        rings.append(ring)
+    item.update(v=list(vertices), f=faces, rings=rings)

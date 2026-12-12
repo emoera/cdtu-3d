@@ -94,3 +94,7 @@ blender -b --factory-startup -t 1 --python-exit-code 1 -P tools/compare_yibin_tr
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P tools/compare_yibin_training.py -- --assembled build/CDTU-Yibin.blend --width 3840 --samples 24 --threads 2 build/y48-in-campus.png
 ```
+
+## 横翼前的绿地与车间旁的停车带
+
+按[同一幅正射影像](../../data/yibin/survey/training-fit.json)西南侧三个道路控制点的平均平移量（影像到模型向东 6.15 米、向北 2.56 米，残差均方根 2.67 米）回查，原四辆车中心从像素 (386, 1035) 排到 (414, 1008)，落在林地，最近一辆距模型车道边约 20.9 米。S08 车间东南侧，沿 1240078039 外缘约 (399, 1249) 至 (371, 1279) 处可辨一列车辆。[场地修正](../../src/yibin_parking.py)撤下原先推定的 12 个车位和 36 段标线，沿树带将 P04 接回人行道，把四辆车移到车间旁。模型保留原车道边线，路缘石在停车带开口，坡面用 1.1 米衔接 6 厘米高差，人行道从车位后方通过。图上看不清分格和树下完整铺装，9 个 2.76 × 5.6 米车位、车辆朝向、坡度、树位和步道曲线都是估计。原始布点清单留作随机布置的依据，校正作用于生成的 Blender 与网页模型。
