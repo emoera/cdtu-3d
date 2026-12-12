@@ -139,3 +139,13 @@ small, #stats { display: block; font-size: 12px; color: #52706b }
   [data-pages] .title strong { font-size:13px; letter-spacing:0 }
   [data-pages] .title { padding-inline:7px }
 }
+
+.title img { flex: none; margin-right: -6px }
+@media(max-width:720px) {
+  .title img { width: 23px; height: 23px; margin-right: 0 }
+  .title { gap: 6px }
+}
+@media(max-width:390px) {
+  .title span { display: none }
+  .title { padding-inline: 8px; gap: 5px }
+}
