@@ -12,6 +12,11 @@ camera.rotation.order = 'YXZ';
 const renderer = new THREE.WebGLRenderer({
   canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance',
 });
+const gl = renderer.getContext();
+const info = gl.getExtension('WEBGL_debug_renderer_info');
+const software = /SwiftShader|llvmpipe|softpipe|Microsoft Basic Render Driver/i.test(
+  gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)
+);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.04;
 renderer.shadowMap.enabled = !matchMedia('(pointer: coarse)').matches;
@@ -372,7 +377,7 @@ async function load(file) {
     if (pages) await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
     const gltf = await loader.parseAsync(bytes, '');
     if (token !== loading) { release(gltf.scene); return; }
-    enhanceTerrain(THREE, gltf.scene);
+    enhanceTerrain(THREE, gltf.scene, software);
     const { group, floor, primitives } = prepare(gltf.scene);
     // Keep free viewing available for older exports without named walk surfaces.
     let navigation = null;

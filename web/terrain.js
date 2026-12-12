@@ -47,12 +47,12 @@ function grainTexture(T) {
 // R contact darkness, G height above the lake in 50 m units, B shoreline.
 // Use the actual planting locations, base plinths and water triangle boundaries.
 // Only this low-resolution plan is rasterised on the CPU, once on import.
-function shadeTexture(T, root) {
+function shadeTexture(T, root, options) {
   const mobile = matchMedia('(pointer: coarse)').matches;
   const size = mobile ? 1024 : 2048;
   const sheet = document.createElement('canvas');
   sheet.width = sheet.height = size;
-  const c = sheet.getContext('2d', { alpha: false });
+  const c = sheet.getContext('2d', options);
   const scale = size / 1024;
   c.setTransform(scale, 0, 0, scale, size / 2, size / 2);
   c.globalCompositeOperation = 'lighten';
@@ -303,11 +303,11 @@ const mist = /* glsl */ `
 // repeating reading floors. Build footprints from the actual triangles before
 // prepare() batches them. The mip chain provides widening occlusion kernels.
 const levels = [.21, 5.1435, 11.6281, 16.6116, 21.5950, 27.5752, 33.2231, 40.];
-function atriumPlan(T, parts, inverse) {
+function atriumPlan(T, parts, inverse, options) {
   const size = matchMedia('(pointer: coarse)').matches ? 512 : 1024;
   const sheet = document.createElement('canvas');
   sheet.width = sheet.height = size;
-  const ctx = sheet.getContext('2d', { alpha: false });
+  const ctx = sheet.getContext('2d', options);
   ctx.setTransform(size/64,0,0,size/64,size/2,size/2);
   ctx.globalCompositeOperation = 'lighten';
   ctx.lineWidth = .052;
@@ -501,7 +501,7 @@ vec3 shadeLibrary(vec3 p, vec3 n, vec3 viewDir, vec3 base, vec3 specular) {
 }
 `;
 
-function enhanceAtrium(T, root, grain) {
+function enhanceAtrium(T, root, grain, options) {
   let floor;
   root.traverse(obj => {
     if (obj.isMesh && obj.material.name === 'lib_grey' && /图书馆/.test(obj.name + obj.parent?.name)) floor = obj;
@@ -511,7 +511,7 @@ function enhanceAtrium(T, root, grain) {
   const parts = floor.parent.children.filter(obj =>
     obj.isMesh && obj.material.isMeshStandardMaterial &&
     /^(lib_.*|yb_(marble|shadow|stacks|strata|rubber|screen|ivory|sand)|white|silver|steel)$/.test(obj.material.name));
-  const plan = atriumPlan(T,parts,inverse);
+  const plan = atriumPlan(T,parts,inverse,options);
   // The same transparent material covers the reading room and the dome.
   // Restrict the diffuse transmission and fine ribs to its inside face.
   const pane = floor.parent.children.find(o => o.material?.name === 'glass_room0_library');
@@ -573,7 +573,7 @@ const types = {
   water: 'LAKE', 'Botany.sprigs': 'LEAVES', 'Botany.bark': 'LEAVES',
 };
 
-export function enhanceTerrain(THREE, root) {
+export function enhanceTerrain(THREE, root, software = false) {
   // Unknown third-party GLBs keep their own materials.
   const materials = new Set();
   root.updateMatrixWorld(true);
@@ -585,8 +585,12 @@ export function enhanceTerrain(THREE, root) {
   const hill = [...materials].find(m => m.name === 'mountain');
   if (!hill || hill.campusGrain || hill.map || ![...materials].some(m => m.name === 'yb_sedge')) return;
   const grain = grainTexture(THREE);
-  enhanceAtrium(THREE, root, grain);
-  const plan = shadeTexture(THREE, root);
+  // Prefer CPU-backed canvases for these dense Path2D masks on software
+  // WebGL. SwiftShader can take longer to rasterize them than the scene.
+  const options = { alpha: false };
+  if (software) options.willReadFrequently = true;
+  enhanceAtrium(THREE, root, grain, options);
+  const plan = shadeTexture(THREE, root, options);
   const lakeShader = lake(matchMedia('(pointer: coarse)').matches ? 8 : 12);
   for (const m of materials) {
     const kind = types[m.name];
