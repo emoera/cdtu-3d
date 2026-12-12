@@ -3,6 +3,7 @@
 入口为 [emoera.github.io/cdtu-3d](https://emoera.github.io/cdtu-3d/)。点击缩略图、左右切换或键盘数字 1–8 选机位。选择「进入三维漫游」后才下载压缩模型。图集使用 Cycles 静帧，实时漫游在设备上用 WebGL 2 渲染，光照、植物和玻璃有区别。图集取镜头中段，漫游从相应镜头起点进入，可以自己调位置。
 
 - [校门题字](https://emoera.github.io/cdtu-3d/?view=3) · [校徽广场地面](https://emoera.github.io/cdtu-3d/web/?view=4) · [博翠湖拱桥](https://emoera.github.io/cdtu-3d/web/?view=9)
+- [图书馆中庭](https://emoera.github.io/cdtu-3d/web/?view=11)可由齿轮前方走上左侧弧梯。二层以上交通位置为推定，详见[空间依据](atrium.md)。图集、影片与 v0.1.0 附件保留首版。
 - [建筑图册](https://emoera.github.io/cdtu-3d/atlas.html)显示校园平面、分翼编号、参考链接及估计值。
 - 当视点与实景不一致，可以在「反馈偏差」中附实际楼名、拍摄时间、朝向和公开参考。此按钮只打开 GitHub 表单，不自动提交内容。公开问题中请勿附带个人信息。
 
