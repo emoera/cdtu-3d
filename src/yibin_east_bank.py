@@ -212,12 +212,14 @@ def _compound(b,grade,rng):
         for j in range(n):
             u=prev[0]+(x-prev[0])*(j+.5)/n
             v=prev[1]+(y-prev[1])*(j+.5)/n
-            if (x==prev[0]==-91 and -22<v<-9) or (y==prev[1]==78 and abs(u+75)<7):continue
+            if x==prev[0]==-91 and (-22<v<-9 or 46<v<54):continue
+            if y==prev[1]==78 and abs(u+75)<7:continue
             w=hypot(x-prev[0],y-prev[1])/n
             b.box(p(u,v,1.18),(w,.12,2.42),'fringe_awning' if j%5 else 'yo_alloy',a+BEARING)
             if b.lod!=2:b.box(p(u,v,2.43),(w,.16,.134),'yo_chalk',a+BEARING)
-    for u,v,w,d,h in ((-77.8,26,11.7,90,.064),(-87,-16,33.2,9.62,.092),
-                      (-31,-18.3,87,4.68,.066),(-4,19.3,136,4.26,.066)):
+    for u,v,w,d,h in ((-77.8,26,11.7,90,.064),(-87.5,-16,32.2,9.62,.092),
+                      (-31,-18.3,87,4.68,.066),(-4,19.3,136,4.26,.066),
+                      (-87.8,49.04,12.6,9.32,.077)):
         _platform(b,p,grade,u,v,w,d,h,'fringe_deck')
     # Two differently sized construction courts, intersecting pale rafts
     # around a green opening, plus three independent long strips.
@@ -237,19 +239,8 @@ def _compound(b,grade,rng):
     _platform(b,p,grade,-45,50.2,21.9,17.,.089,'fringe_lichen')
     _platform(b,p,grade,13.8,54.1,27.,37.2,.088,'fringe_paver')
     if b.lod!=2:
-        # Short stacks and bundles next to the sheds, based on visible gaps.
-        # Paint colours, loads, small props and heights remain estimates.
-        loads=Random(51602)
-        for u,v,n in ((-36.,2.,5),(-28.3,4.1,2),(26,13,6),(-45.,49.,3),(5.3,68.,4),(51.,62.,3)):
-            for i in range(n):
-                x=u+(i-(n-1)/2)*4.5 if u>16 and v<15 else u
-                y=v if u>16 and v<15 else v+(i-(n-1)/2)*3.46
-                h=loads.uniform(.42,1.95)
-                w,d=loads.uniform(2.86,4.09),loads.uniform(1.37,2.77)
-                a=BEARING+loads.uniform(-.072,.103)
-                z=.089 if u==-45. else .088 if u==5.3 else .028
-                b.box(p(x,y,z+h/2),(w,d,h),loads.choice(('fringe_stack','fringe_fill','fringe_slab')),a)
-                b.box(p(x,y,z+h+.062),(w+.09,d+.063,.124),loads.choice(('fringe_pale','fringe_awning','yo_sky')),a)
+        from yibin_workyard import stockyard
+        stockyard(b,p,BEARING)
     # Preserve the random sequence used to plant the off-site creek.
     for _ in range(20):rng.random()
 

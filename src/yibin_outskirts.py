@@ -8,6 +8,7 @@ from pathlib import Path
 from random import Random
 
 import yibin_east_bank as east_bank
+import yibin_junctions as junctions
 import yibin_lingang as lingang
 
 DATA = Path(__file__).resolve().parents[1] / 'data/yibin/survey/outskirts.json'
@@ -15,7 +16,7 @@ DATA = Path(__file__).resolve().parents[1] / 'data/yibin/survey/outskirts.json'
 
 @lru_cache(maxsize=1)
 def _model():
-    return json.loads(DATA.read_text(encoding='utf8'))
+    return junctions.district(json.loads(DATA.read_text(encoding='utf8')))
 
 
 def prepare(plan):
@@ -24,6 +25,7 @@ def prepare(plan):
     for i, j, h in _model()['grade']:
         z[i][j] = h
     east_bank.form_roadbed(z)
+    junctions.apply(plan)
     return plan
 
 
@@ -83,8 +85,10 @@ def _buildings(b, d, z):
         if kind in ('hamlet','shed'):
             top=rng.choice(('yo_slate','yo_sky','yo_tile'))
             if ident in (-13,-14,-15,-16,-21,-22,-23,-24):
-                top={-15:'yo_slate',-13:'fringe_awning',-21:'fringe_awning'}.get(ident,'yo_sky')
-                wall='yo_chalk'
+                from yibin_workyard import building
+                rng.random()  # Preserve _rural's pitch draw for the other settlements.
+                building(b,ident,ccw,base,bottom)
+                continue
             _rural(b,g,h,base,top,rng)
             for (x,y),(u,v) in zip(ccw,ccw[1:]+ccw[:1]):
                 b.face([(x,y,bottom),(u,v,bottom),(u,v,h),(x,y,h)],wall)
@@ -122,19 +126,12 @@ def _rural(b, g, h, base, top, rng):
 
 
 def _road_detail(b,d):
-    # Blend over the terminal kerbs of the five short pre-existing civil roads.
-    for x,y,tx,ty,width in d['transitions']:
-        def p(u,v,h):
-            return x+tx*u-ty*v,y+ty*u+tx*v,h
-        steps = ((-.75,.075),(2,.175),(width/2+3,.175),(width/2+8,.075))
-        for (s,z),(q,t) in zip(steps,steps[1:]):
-            w=width*.49
-            b.face([p(s,-w,z),p(q,-w,t),p(q,w,t),p(s,w,z)], 'asphalt')
     # Street paint and staggered lamps on University Road. Existing short
     # approach roads already have paint and vehicles from the campus plan.
     from campuskit import Kit
     parked = Kit('校外公路 · 静帧车流', b.collection, lod=b.lod)
     rng = Random(12407592405)
+    gaps = junctions.clearances(d['axes'])
     for ident,kind,width,line in d['axes']:
         if kind not in ('primary','secondary','tertiary'):
             continue
@@ -158,15 +155,14 @@ def _road_detail(b,d):
                     b.rod((l,r,8.54),q,.062,'yo_alloy',6)
                     b.box(q,(1.17,.39,.175),'yo_alloy',side)
                     b.box((q[0],q[1],q[2]-.09),(.91,.34,.038),'yo_paint',side)
-                if near or (ident in (1237724621,1237724622) and px<630) or width<10:
+                if width<10 or b.lod==2 or (east and py>-543):
                     continue
-                if py>-565 and east or b.lod==2:
-                    continue
+                if any(hypot(px-u,py-v)<r for u,v,r in gaps[ident]):continue
                 for off in (-2.05,2.05):
                     verts = [_tangent(px,py,a,ds,off+dt,0) for ds,dt in
                              ((-1.67,-.08),(1.67,-.08),(1.67,.08),(-1.67,.08))]
                     b.face([(X,Y,_grade(Y)+.084) for X,Y,H in verts],'yo_paint')
-                if index%8 == 1 and rng.random() < .54 and hypot(px,py)<1320:
+                if not (east and py>-565) and index%8 == 1 and rng.random() < .54 and hypot(px,py)<1320:
                     cx,cy,_=_tangent(px,py,a,0,-3.86,0)
                     h=_grade(cy)
                     color=rng.choice(('yo_cloud','yo_sky','yo_chalk','yo_slate','yo_window'))
