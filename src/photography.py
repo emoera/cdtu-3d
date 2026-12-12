@@ -1,10 +1,43 @@
 """Physical light rig, glass, optics and aerial perspective for CDTU, Blender 5.2+."""
 from pathlib import Path
-from math import atan2, radians, sin, cos
+from math import atan2, cos, hypot, radians, sin, tan
 import bpy
 from lookdev import Graph, _sun, SUN
 
 ASSETS=Path(__file__).resolve().parents[1]/'assets/realism'
+
+# Direction of the brightest texel in the 4096 x 2048 Kloofendal panorama.
+_SKY_AZIMUTH = radians(-34.2334)
+_SKY_ELEVATION = radians(47.8564)
+_AIR_START, _AIR_DEPTH = 5., 2350.
+_AIR_DECAY, _AIR_STRENGTH = 1.23, .27
+_AIR_COLOUR = (.405,.575,.87,1.)
+
+
+def _solar_stretch(direction):
+    """Change tan(elevation) in the sampling direction, leaving azimuth fixed."""
+    if direction.z <= 0:
+        return 0.
+    return tan(_SKY_ELEVATION)*hypot(direction.x,direction.y)/direction.z - 1.
+
+
+def _clear_sky(g, direction, sun):
+    # Move only the sunward part of the radiance map. A tilted sphere
+    # would move the horizon and bring the lower hemisphere into view.
+    xy=g.vec('MULTIPLY',direction,(1.,1.,0.),-2010,600)
+    bearing=g.vec('NORMALIZE',xy,(0.,0.,0.),-1810,600)
+    axis=(cos(_SKY_AZIMUTH),sin(_SKY_AZIMUTH),0.)
+    dot=g.vec('DOT_PRODUCT',bearing,axis,-1610,600)
+    weight=g.remap(dot,0.,cos(radians(12)),0.,1.,-1410,600,'向阳天空')
+    weight.node.interpolation_type='SMOOTHERSTEP'
+    z=g.vec('DOT_PRODUCT',direction,(0.,0.,1.),-2010,100)
+    rise=g.op('MAXIMUM',z,0.,-1800,100)
+    dz=g.op('MULTIPLY',rise,_solar_stretch(sun),-1590,100)
+    dz.node.name='YB solar elevation'
+    dz.node.label='晴空环日仰角'
+    offset=g.op('MULTIPLY',dz,weight,-1360,100)
+    shift=g.vec('SCALE',(0.,0.,1.),offset,-1160,100)
+    return g.vec('ADD',direction,shift,-910,240)
 
 
 def daylight(scene,hour=10.1):
@@ -12,16 +45,17 @@ def daylight(scene,hour=10.1):
     world=scene.world
     world.node_tree.nodes.clear()
     g=Graph(world.node_tree)
-    tc=g.node('TexCoord',-1160,280,'天球方向')
-    heading=g.node('VectorRotate',-910,240,'依本地日照方位旋转')
+    tc=g.node('TexCoord',-2480,280,'天球方向')
+    heading=g.node('VectorRotate',-2250,240,'依本地日照方位旋转')
+    heading.name='YB solar azimuth'
     heading.rotation_type='Z_AXIS'
     g.set(heading.inputs[0],tc.outputs['Generated'])
     direction=_sun(hour)
-    heading.inputs['Angle'].default_value=radians(-34.23)-atan2(direction.y,direction.x)
+    heading.inputs['Angle'].default_value=_SKY_AZIMUTH-atan2(direction.y,direction.x)
     sky=g.node('TexEnvironment',-670,240,'Kloofendal 48d Partly Cloudy Pure Sky · Poly Haven CC0')
     sky.image=bpy.data.images.load(str(ASSETS/'kloofendal_48d_partly_cloudy_puresky_4k.hdr'),check_existing=True)
     sky.interpolation='Linear'
-    g.set(sky.inputs['Vector'],heading.outputs[0])
+    g.set(sky.inputs['Vector'],_clear_sky(g,heading.outputs[0],direction))
     light=g.node('Background',100,240,'漫射与云隙光')
     # Remove the solar disc from the diffuse integral. The directional lamp
     # supplies its energy and sharp shadows without drawing a second sun.
@@ -222,8 +256,8 @@ def optics(scene):
     sc.view_layers[0].pass_alpha_threshold=.01
     mask=pane_mask(sc.view_layers[0])
     world=sc.world
-    world.mist_settings.start=5.
-    world.mist_settings.depth=2350.
+    world.mist_settings.start=_AIR_START
+    world.mist_settings.depth=_AIR_DEPTH
     world.mist_settings.falloff='LINEAR'
     tree=bpy.data.node_groups.new('宜宾 · 镜头与空气透视','CompositorNodeTree')
     sc.compositing_node_group=tree
@@ -251,8 +285,8 @@ def optics(scene):
     # air across the leaf silhouette. Limit correction to a 12 m optical
     # path, with the unfiltered, antialiased distance as the anchor.
     delta=calc('SUBTRACT',blur.outputs[0],render.outputs['Mist'],-1110,-458)
-    delta=calc('MAXIMUM',delta,-12./2350,-916,-464)
-    delta=calc('MINIMUM',delta,12./2350,-716,-461)
+    delta=calc('MAXIMUM',delta,-12./_AIR_DEPTH,-916,-464)
+    delta=calc('MINIMUM',delta,12./_AIR_DEPTH,-716,-461)
     held=calc('ADD',render.outputs['Mist'],delta,-1095,-703)
     # Transparent paths can end at any distance behind the pane. They
     # carry noisy coverage even after the beauty image is denoised.
@@ -262,16 +296,16 @@ def optics(scene):
     change=calc('SUBTRACT',blur.outputs[0],held,-652,-770)
     change=calc('MULTIPLY',change,amount,-474,-762)
     optical=calc('ADD',held,change,-277,-725)
-    neg=calc('MULTIPLY',optical,-1.23,-1050,-175)
+    neg=calc('MULTIPLY',optical,-_AIR_DECAY,-1050,-175)
     falloff=calc('POWER',2.7182818,neg,-868,-162)
     depth=calc('SUBTRACT',1.,falloff,-650,-130)
-    density=calc('MULTIPLY',depth,.27,-424,-96)
+    density=calc('MULTIPLY',depth,_AIR_STRENGTH,-424,-96)
     scatter=node('ShaderNodeMix','远处空气散射',-160,280)
     scatter.data_type='RGBA';scatter.clamp_factor=True
     def slot(s,key):return next(t for t in s if t.identifier==key)
     link(density,slot(scatter.inputs,'Factor_Float'))
     link(render.outputs['Image'],slot(scatter.inputs,'A_Color'))
-    link((.405,.575,.87,1.),slot(scatter.inputs,'B_Color'))
+    link(_AIR_COLOUR,slot(scatter.inputs,'B_Color'))
     sat=node('CompositorNodeHueSat','日光色彩',101,272)
     link(slot(scatter.outputs,'Result_Color'),sat.inputs['Image'])
     sat.inputs['Saturation'].default_value=1.02
@@ -452,7 +486,9 @@ def day_cycle(scene):
     # Step between measured sun directions only at editorial cuts. This prevents
     # twenty minutes of shadow travel in a seven-second take.
     sun=scene.objects[SUN]
-    heading=next(n for n in scene.world.node_tree.nodes if n.bl_idname=='ShaderNodeVectorRotate')
+    nodes=scene.world.node_tree.nodes
+    heading=nodes['YB solar azimuth']
+    stretch=nodes['YB solar elevation'].inputs[1]
     from yibin_hours import HOURS
     for i,hour in enumerate(HOURS):
         d=_sun(hour)
@@ -461,8 +497,10 @@ def day_cycle(scene):
             sun.keyframe_insert('rotation_euler',frame=frame)
             sun.data.color=(1.,.92-.075*abs(hour-13.02)/4,.87-.215*abs(hour-13.02)/4)
             sun.data.keyframe_insert('color',frame=frame)
-            heading.inputs['Angle'].default_value=radians(-34.23)-atan2(d.y,d.x)
+            heading.inputs['Angle'].default_value=_SKY_AZIMUTH-atan2(d.y,d.x)
             heading.inputs['Angle'].keyframe_insert('default_value',frame=frame)
+            stretch.default_value=_solar_stretch(d)
+            stretch.keyframe_insert('default_value',frame=frame)
 
 
 def reflected_air(m):
@@ -473,14 +511,17 @@ def reflected_air(m):
     if tree.nodes.get('YB reflected mountain air'):
         return
     g=Graph(tree)
-    ray=g.node('LightPath',-920,-1690,'反射光程')
-    distance=g.op('MULTIPLY',ray.outputs['Ray Length'],-1.23/2350,-675,-1580)
-    k=g.op('POWER',2.718282,distance,-465,-1580)
+    ray=g.node('LightPath',-1140,-1690,'反射光程')
+    path=g.remap(ray.outputs['Ray Length'],_AIR_START,_AIR_START+_AIR_DEPTH,
+                 0.,1.,-915,-1580,'反射段空气距离')
+    distance=g.op('MULTIPLY',path,-_AIR_DECAY,-675,-1580)
+    k=g.op('POWER',2.7182818,distance,-465,-1580)
     k=g.op('SUBTRACT',1.,k,-255,-1580)
-    k=g.op('MULTIPLY',k,.27,-45,-1580)
+    k=g.op('MULTIPLY',k,_AIR_STRENGTH,-45,-1580)
+    k.node.name='YB reflected air strength'
     k=g.op('MULTIPLY',k,ray.outputs['Is Glossy Ray'],182,-1580)
     emit=g.node('Emission',371,-810,'远山散射')
-    g.set(emit.inputs[0],(.405,.575,.87,1.))
+    g.set(emit.inputs[0],_AIR_COLOUR)
     out=next(n for n in tree.nodes if n.type=='OUTPUT_MATERIAL')
     mix=g.node('MixShader',680,132,'玻璃与湖面反射的山色')
     mix.name='YB reflected mountain air'

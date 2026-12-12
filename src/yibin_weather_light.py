@@ -87,11 +87,17 @@ def install(scene):
     if tree is None:return
     mix=next(n for n in tree.nodes if n.label=='远处空气散射')
     fac=next(s for s in mix.inputs if s.identifier=='Factor_Float')
-    strength=fac.links[0].from_node.inputs[1]
+    strengths=[fac.links[0].from_node.inputs[1]]
+    mountain=bpy.data.materials.get('mountain')
+    if mountain and mountain.node_tree:
+        reflected=mountain.node_tree.nodes.get('YB reflected air strength')
+        if reflected:
+            strengths.append(reflected.inputs[1])
     for shot,k in enumerate((.153,.123,.226,.235,.245,.194,.26,.159)):
         for f in (1+shot*180,180+shot*180):
-            strength.default_value=k
-            strength.keyframe_insert(data_path='default_value',frame=f)
+            for strength in strengths:
+                strength.default_value=k
+                strength.keyframe_insert(data_path='default_value',frame=f)
     sat=next(n for n in tree.nodes if n.label=='日光色彩')
     if scene.objects[SUN].animation_data:
         for i in range(8):
@@ -108,10 +114,10 @@ def soft_light(scene,bg):
     # sky and water reflections together. Changes take place at integer cuts.
     nt=scene.world.node_tree
     g=Graph(nt)
-    clear=next(n for n in nt.nodes if n.type=='TEX_ENVIRONMENT')
     overcast=g.node('TexEnvironment',-663,580,'Farm Field Pure Sky · Poly Haven CC0')
     overcast.image=bpy.data.images.load(str(ASSETS/'farm_field_puresky_4k.hdr'),check_existing=True)
-    g.set(overcast.inputs[0],clear.inputs[0].links[0].from_socket)
+    # The solar elevation correction belongs to the clear HDRI only.
+    g.set(overcast.inputs[0],nt.nodes['YB solar azimuth'].outputs[0])
     mix=g.node('MixRGB',-124,437,'晴空与层云')
     g.set(mix.inputs[1],bg.inputs[0].links[0].from_socket)
     g.set(mix.inputs[2],overcast.outputs[0])
