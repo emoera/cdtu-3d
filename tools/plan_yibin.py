@@ -604,6 +604,17 @@ for i in range(4700):
             prop(group if h==0 else 'shrub',u,v,rng.randrange(360),
                  rng.uniform(.68,1.42) if h==0 else rng.uniform(.59,1.09),-.005,1)
 print('Y22 groves',len(newtrees))
+# Roads meet at two short links. Their independent spacing schedules
+# otherwise put two luminaires on the same pad. Reconcile only after
+# generating all seeded placements, with the main street taking priority.
+lamp_bases=[]
+def unique_luminaire(item):
+    name,x,y,*rest=item
+    if name!='lamp':return True
+    if any(hypot(x-u,y-v)<5.5 for u,v in lamp_bases):return False
+    lamp_bases.append((x,y))
+    return True
+plan['props']=[p for p in plan['props'] if unique_luminaire(p)]
 (DATA/'site.json').write_text(json.dumps(plan,ensure_ascii=False,separators=(',',':'))+'\n')
 print(len(B),'architecture',len(plan['props']),'instances',Counter(o[0] for o in plan['props']))
 print('terrain',len(plan['surfaces']),'layers,',sum(len(s['f']) for s in plan['surfaces']),'surface triangles')

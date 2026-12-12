@@ -903,6 +903,8 @@ def _classroom(f,x,w,start,depth,floor,rng,detailed=False):
         # ends, holders and clips interrupt its contact shadow.
         f.sheet(center,front+.074,floor+1.996,depth-.03,3.94,'room_wash')
         _media_wall(f,center,front,floor,bw,depth)
+        from yibin_classroom import front as fit_media_wall
+        fit_media_wall(f,center,front,floor,depth)
         for sign in (-1,1):
             u = center+sign*(bw*.5-.064)
             for v in (1.134,2.314):
@@ -979,6 +981,8 @@ def room(f,x,w,start,depth,z0,pitch,rng,office=False,detailed=False):
         _study_finishes(f.b)
         _door_trim(f,door_x,rear,floor)
         _blind(f,floor,top)
+        from yibin_classroom import windows
+        windows(f,x,w,start,floor,top)
     else:
         f.box(door_x,rear+.053,floor+1.135,1.12,.137,2.27,'room_base')
         f.box(door_x,rear+.142,floor+1.127,.975,.063,2.16,'room_timber')
@@ -1298,7 +1302,7 @@ def _partition(f,x,y,z,bay,seed):
         grade = rng.choice((0,1,1,2))
         f.sheet(u,y+.081,z+1.48,pitch-.076,2.918,
                 rng.choice(('room_rail','room_gasket','room_lead')))
-        f.sheet(u,y+.144,z+1.487,pitch-.034,2.912,glass(grade),rng.uniform(-.008,.008))
+        f.sheet(u,y+.144,z+1.487,pitch-.034,2.912,'room_lobby_door'+str(grade),rng.uniform(-.008,.008))
         f.box(u,y+.166,z+.083,pitch-.039,.062,.112,'room_skirt')
         if not f.lod:
             f.sheet(u,y+.177,z+1.091,pitch-.072,.012,'room_flash')
@@ -1315,6 +1319,7 @@ def _partition(f,x,y,z,bay,seed):
 
 def _hall_lining(f,width,back,low,high,stair,fore):
     """Timber panels, shadow gaps, black framing and paired lights (Y03)."""
+    from yibin_lobby import downlight
     y = -back+.30
     height = high-low
     edge = width*.5
@@ -1350,7 +1355,7 @@ def _hall_lining(f,width,back,low,high,stair,fore):
                 continue
             for k in range(5):
                 for s in (-1,1):
-                    f.box(x,-back*(k+.5)/5+s*.079,high-.516,.086,.098,.022,'room_spot')
+                    downlight(f,x,-back*(k+.5)/5+s*.079,high)
     for a,c,k in ((*fore,.612),(*stair,.58)):
         f.box((a+c)/2,-back*(1+k)/2,high-.361,c-a,back*(1-k),.088,'room_veneer')
         f.box((a+c)/2,-back*k,high-.404,c-a,.142,.186,'room_rail')

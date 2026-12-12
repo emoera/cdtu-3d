@@ -769,7 +769,7 @@ def _activity_aperture(f,w,h):
         lining.append(f.pt(p,-.348 if thin else -2.51,q))
         rim.append(f.pt(cx+x*(r+.126)*stretch,.031,cz+y*(r+.126)))
     quads = [(k,(k+1)%n,n+(k+1)%n,n+k) for k in range(n)]
-    pane = 'glass_room2' if thin else 'glass'
+    pane = 'room_lobby_pane' if thin else 'glass'
     f.b.mesh(outside+inside,quads,pane)
     f.b.mesh(inside+lining,quads,'room_guide' if thin else 'cdtuf_soffit')
     f.b.mesh(rim+inside,quads,'frame')
