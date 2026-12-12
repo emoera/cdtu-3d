@@ -135,8 +135,12 @@ def _journeys(seconds):
             start = lane.length + s if turn is None and s < 0 else s
             trips.append((label, lane.trip(seconds, start, speed), model))
 
+    # Both sides of the entrance previously drew the same white saloon.
+    # Select by road and signed start station, keeping the original timetable.
+    finishes = {(1240078037, 678): "浅蓝两厢"}
+
     def existing(label, path, offset, speed, starts):
-        flow(label, path, offset, [(s, speed, None) for s in starts])
+        flow(label, path, offset, [(s, speed, finishes.get((label, s))) for s in starts])
 
     # The ring road is interrupted by the gate plaza. Split it on the two
     # sides of that plaza, and keep the footbridge free of motor traffic.
