@@ -121,7 +121,7 @@ function updateGuard() {
 }
 function land() {
   const p = camera.position;
-  const spot = protect ? paths.land(p.x,p.z) : paths?.sample(p.x,p.z,false);
+  const spot = protect ? paths.land(p.x,p.z,p.y) : paths?.sample(p.x,p.z,false,p.y);
   if (protect && !spot) { preset(3); return; }
   if (spot) {
     if (p.x !== spot.x || p.z !== spot.z) $('#status').textContent = '已移至附近地面';
@@ -161,7 +161,7 @@ function preset(index) {
   focalLength = lens;
   updateProjection();
   $('#view').value = String(index);
-  if (pages) $('#atlas').href = '../?view=' + (index === 8 ? 6 : Math.min(8, index + 1));
+  if (pages) $('#atlas').href = '../?view=' + (index === 8 ? 6 : index === 10 ? 5 : Math.min(8, index + 1));
   mode(Boolean(onFoot), true);
 }
 // URL fragments stay in the browser. Explicitly copying a view never posts it.
@@ -184,7 +184,7 @@ function setupSharing() {
         if (protect) {
           // The preset lenses are at different heights from a walking eye.
           // Keep the exact lens position unless it would put us in an obstacle.
-          const spot=paths.sample(x,z);
+          const spot=paths.sample(x,z,true,y);
           if (spot.blocked || (spot.y!==null && Math.abs(y-spot.y)>1)) land();
         }
       }
@@ -385,6 +385,8 @@ async function load(file) {
     views.splice(8);
     if (bridge) views.push(bridge);
     if (bridge) views.push(stadium); // Menu only. Views 1–8 mirror the gallery.
+    const hall = navigation?.libraryView();
+    if (hall) views.push(hall);
     $('#view').replaceChildren(...views.map(([name], i) => new Option(name, String(i))));
     paths = navigation;
     if (campus) { scene.remove(campus); release(campus); }
@@ -480,7 +482,7 @@ function move(forward, right, up) {
   const dx = right * cos - forward * sin, dz = -right * sin - forward * cos;
   const p = camera.position;
   if (walk && paths) {
-    const next = paths.move(p.x, p.z, dx, dz, protect);
+    const next = paths.move(p.x, p.z, dx, dz, protect, p.y);
     const status = next.blocked || (next.crossing ? '桥面' : '');
     if ($('#status').textContent !== status) $('#status').textContent = status;
     if (p.x === next.x && p.z === next.z) return;
