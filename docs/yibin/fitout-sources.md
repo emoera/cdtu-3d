@@ -214,3 +214,18 @@ blender -b --factory-startup --python-exit-code 1 -P tools/yibin_inside.py -- bu
 | Y52a 中标附件招标文件 PDF | `e976084d5b8c4c8a5d3a725770b775c430dfdfb45f9b18c879601d20222e6f20` |
 | Y52b 采购需求 PDF | `4a7348951b3487ae00330a44f9d80db3b46023a99781824d19d8a56add2b0001` |
 | Y52b 中标附件招标文件 RAR，2024101401 | `c89c5cd194c7110776a4657eb8b2fb010aa5480513a69f7e94a4872d26ededdc` |
+
+## Y38 宿舍样间与 Y55 同类照片
+
+[学生记录 Y38](https://www.bilibili.com/video/BV116Kq6wED6/) 在 00:22.5 画中画可见空房，00:30 附近能辨认抽屉踏步，01:30.5 字幕描述床宽 0.8 米、长 1.9 米。同期提到的 0.9 × 2.0 米为使用者自备床垫。模型采用前一组尺寸。两侧各两组上床下桌，中央净宽按 1.72 米试排，另有洗漱台、镜柜、吊扇和阳台隔门。
+
+[2024 年公开转图 Y55](https://mbd.baidu.com/newspage/data/dtlandingsuper?from=2001k&nid=dt_5524524439950959294) 展示四级抽屉梯、双龙头和长镜。梯面照片是上缘挖口，视频可见嵌入式金属拉手，样间按后者处理。没有把同帖门厅交给任一栋宿舍。Y46 公开采购仅支持教室家具，现有公寓床标书指向郫都。尚缺宜宾楼号、房号、隔墙图、验收和产品清单，房间开间、进深、木色和灯具位置均为推定。
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P tools/verify_yibin_dorm.py
+blender -b --factory-startup --python-exit-code 1 -P tools/yibin_dorm_study.py -- build/Y38 --render all --width 1000 --samples 20
+```
+
+独立样间中可切换过道、书桌与洗漱台三个机位。基础网格 38,664 个三角面，逐项检查了床与扶梯、桌面与立板、行走净空和镜头遮挡。固定 520 像素宽、每像素 4 个样本试拍后，根据视频调整木纹砖、吊扇和室内亮度。下图右侧是第二轮试拍。复拍后将柜体宽、深再增加 4 毫米，消除柜门背后的缝隙。未将样间复制到整栋楼。
+
+![宜宾宿舍独立推定样间，左为初版，右为二次试拍](realism/dorm-41.jpg)
