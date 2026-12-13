@@ -87,6 +87,44 @@ def _polished_stone(g, p, m, point, island):
     next(n for n in m.node_tree.nodes if n.type == 'OUTPUT_MATERIAL').location = (1760, 833)
 
 
+def _laminate(g, p, m, point, island):
+    """Amber finish on seats, rails and tables. Y05/4, Y44/5.
+
+    A single unbroken cut on each board. Sheet tone, slope of the fibres,
+    dispersion and clear-coat wear are estimates, not a species attribution.
+    Geometry > Random Per Island is stable under camera motion in Cycles.
+    """
+    # Fibre slope differs by up to 1.6 degrees. Vary the cross-cut scale
+    # separately, so adjacent seats do not read as pieces of one comb.
+    angle = g.remap(island, 0., 1., -.028, .028, -1600, 410, '顺纹偏角')
+    rotate = g.node('VectorRotate', -1360, 340, '每件独立下料')
+    rotate.rotation_type = 'Z_AXIS'
+    g.set(rotate.inputs['Vector'], point)
+    g.set(rotate.inputs['Angle'], angle)
+    offset = g.vec('SCALE', (6.8, 4.9, 3.1), island, -1320, 710)
+    cut = g.vec('ADD', rotate.outputs['Vector'], offset, -1080, 457)
+    frequency = g.remap(island, .03, .97, .71, 1.27, -1110, 828, '纹理间距')
+    cut = g.vec('SCALE', cut, frequency, -851, 501)
+    growth = g.vec('MULTIPLY', cut, (1.9, 23., 23.), -623, 648)
+    wave = g.noise(growth, 1.1, 2.4, -395, 722, '木纹弯曲')
+    slope = g.vec('SCALE', (0., .012, .007), wave, -135, 434)
+    face = g.vec('ADD', cut, slope, 81, 382)
+    strands = g.vec('MULTIPLY', face, (5.8, 279., 231.), 297, 428)
+    hair = g.noise(strands, 1., 2.2, 515, 406, '细纤维')
+    grain = g.mix(wave, hair, .35, 746, 723)
+    warmth = g.remap(island, 0., 1., .926, 1.074, 538, 1180, '板间色差')
+    body = g.remap(grain, .255, .775, .688, 1.104, 970, 824)
+    tone = g.op('MULTIPLY', warmth, body, 1198, 967)
+    g.set(p.inputs['Base Color'], g.mix(m.diffuse_color, tone, 1., 1422, 861, 'MULTIPLY'))
+    # Fine surface marks affect reflections without embossing the grain.
+    rub = g.noise(point, 10., 3.5, 533, -59, '罩面擦痕')
+    finish = g.mix(rub, hair, .29, 766, 85)
+    g.set(p.inputs['Roughness'], g.remap(finish, .25, .75, .255, .385, 1195, 501))
+    g.set(p.inputs['Normal'], g.bump(hair, .08, .000039, 1411, 78))
+    p.location = (1670, 844)
+    next(n for n in m.node_tree.nodes if n.type == 'OUTPUT_MATERIAL').location = (1985, 842)
+
+
 def _palette(b):
     from yibin_hatch import palette as hatch_palette
     from yibin_lobby import _brushed, _glazing
@@ -114,7 +152,7 @@ def _palette(b):
             p.inputs['Emission Strength'].default_value = power
     # Object coordinates maintain the grain across round backs and bent edges.
     for name, color, scale, rough in (
-            ('maple', '#efbd70', (1.7, 40., 39.), .221),
+            ('maple', '#efbd70', None, .221),
             ('slat', '#ac7150', (37., 1.5, 13.), .297),
             ('marble', '#c9c3bb', None, .21),
             ('quartz', '#e4e0d8', (293., 293., 293.), .244)):
@@ -127,6 +165,9 @@ def _palette(b):
         p = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
         point = g.node('TexCoord', -1880, 180, '表面米制坐标').outputs['Object']
         per_part = g.node('NewGeometry', -1860, 630).outputs['Random Per Island']
+        if name == 'maple':
+            _laminate(g, p, m, point, per_part)
+            continue
         if name == 'marble':
             _polished_stone(g, p, m, point, per_part)
             continue
@@ -141,7 +182,7 @@ def _palette(b):
             shade = g.remap(grain, .225, .77, .72, 1.101, -680, 330)
         g.set(p.inputs['Base Color'], g.mix(m.diffuse_color, shade, 1., -361, 432, 'MULTIPLY'))
         g.set(p.inputs['Roughness'], g.remap(grain, .28, .67, rough-.067, rough+.111, -391, 130))
-        g.set(p.inputs['Coat Weight'], .31 if name == 'maple' else .107)
+        g.set(p.inputs['Coat Weight'], .107)
         g.set(p.inputs['Normal'], g.bump(grain, .22, .00013, -337, -140))
 
 
@@ -286,28 +327,8 @@ def _table(r, x, y):
 def _plant(r, x, y, rng):
     r.rod((x, y, 0), (x, y, .409), .151, 'room_dine_porcelain', 10, .211)
     r.rod((x, y, .408), (x, y, .413), .195, 'soil', 10)
-    if r.lod:
-        r.b.sphere(r.pt(x, y, .667), (.266, .314, .34), 'room_dine_leaf', n=7, rings=4)
-        return
-    for i in range(30):
-        a = i*2.4
-        radius = rng.uniform(.198, .34)*(1-i*.016)
-        rise = .47+i*.018
-        length = rng.uniform(.135, .228)
-        u, v = cos(a), sin(a)
-        # A leaf of the last planter reached through the new tabletop.
-        # Turn the long fronds along the aisle, away from both hard sides.
-        clear = .267 if x*u < 0 else .41
-        if abs(u)*(radius+length) > clear:
-            u *= clear/(abs(u)*(radius+length))
-            v = (1 if v >= 0 else -1)*(1-u*u)**.5
-        p = x+radius*u, y+radius*v, rise
-        r.rod((x+.027*u, y+.027*v, .403), p, .004, 'room_dine_leaf', 4)
-        shape = ((0., 0., 0.), (.38, .06, .048), (.46, 0., .023), (.38, -.06, .056),
-                 (.8, .039, -.017), (.84, -.031, -.033), (1., 0., -.091))
-        pts = [(p[0]+length*u*t+w*v, p[1]+length*v*t-w*u, rise+z) for t, w, z in shape]
-        r.mesh(pts, [(0, 1, 2), (0, 2, 3), (1, 4, 2), (2, 5, 3), (4, 6, 5, 2)],
-               rng.choice(('room_dine_leaf', 'room_dine_herb')))
+    from yibin_planter import grow
+    grow(r, x, y, rng)
 
 
 def _columns(r):

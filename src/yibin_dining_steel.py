@@ -137,7 +137,7 @@ def board(r, x, y, z, w, d, radius):
         outline = [(a * w / 2, b * d / 2, a, b) for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1))]
         profile = ((0, -0.038), (0, 0), (0.002, 0))
     else:
-        steps = 5 if w > 1 else 2
+        steps = 5 if w > 1 else 4
         outline = []
         for k, (a, b) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
             for j in range(steps + 1):
