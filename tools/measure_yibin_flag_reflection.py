@@ -11,6 +11,9 @@ import sys
 import bpy
 from mathutils import Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import yibin_camera
+
 FLAG = "升旗台 · 旗面"
 CAMERA = "YB · 宜宾校园漫游"
 LIBRARY = "图书馆"
@@ -33,7 +36,9 @@ def pane(scene):
     """Ray from the sensor through a flat, unobstructed part of the glazing."""
     camera = scene.camera
     a, b, c, d = camera.data.view_frame(scene=scene)
-    u, v = 1975 / 3840, 1355 / 2160
+    old = yibin_camera.library_cuts(scene) is yibin_camera.FRONTAL_SHOTS
+    x, y = (1975, 1355) if old else (1913, 1351)
+    u, v = x / RES[0], y / RES[1]
     target = camera.matrix_world @ d.lerp(a, u).lerp(c.lerp(b, u), v)
     origin = camera.matrix_world.translation
     hit, loc, normal, i, obj, _ = scene.ray_cast(

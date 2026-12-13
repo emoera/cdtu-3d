@@ -8,7 +8,7 @@ from pathlib import Path
 import argparse,binascii,hashlib,json,struct,zipfile
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
-from yibin_camera import shots
+from yibin_camera import shots, SHOTS, FRONTAL_SHOTS
 def parts(b):
     assert b.startswith(b'\x89PNG\r\n\x1a\n')
     p=8
@@ -49,6 +49,8 @@ def main():
     parser.add_argument('source',type=Path)
     parser.add_argument('destination',type=Path)
     parser.add_argument('--partial',action='store_true')
+    parser.add_argument('--frontal-library',action='store_true',
+                        help='Label stills from the original 25 mm frontal camera')
     parser.add_argument('--street',action='store_true')
     parser.add_argument('--dusk',action='store_true',help='Convert a single source PNG to a standalone delivery PNG')
     args=parser.parse_args()
@@ -57,7 +59,8 @@ def main():
             parser.error('Choose a separate destination')
         args.destination.write_bytes(product(args.source))
         return
-    items=STREET if args.street else [(title,'%04d'%frame) for title,frame in shots()]
+    cuts=FRONTAL_SHOTS if args.frontal_library else SHOTS
+    items=STREET if args.street else [(title,'%04d'%frame) for title,frame in shots(cuts=cuts)]
     records=[]
     with zipfile.ZipFile(args.destination,'w',compression=zipfile.ZIP_STORED) as z:
         for title,suffix in items:

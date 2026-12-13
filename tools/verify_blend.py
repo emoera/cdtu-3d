@@ -14,7 +14,9 @@ campus=scene.get('campus','yibin')
 if campus=='pidu':
     from pidu_camera import SHOTS, pose, END
 else:
-    from yibin_camera import SHOTS, pose, END
+    from functools import partial
+    from yibin_camera import SHOTS, pose, END, library_cuts
+    pose=partial(pose,cuts=library_cuts(scene))
 assert scene.camera and scene.camera.animation_data
 assert (scene.frame_start, scene.frame_end, scene.render.fps, scene.render.fps_base)==(1,END,24,1.)
 assert len(scene.timeline_markers)==len(SHOTS)

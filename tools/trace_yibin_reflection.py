@@ -1,7 +1,7 @@
 """Shot 5 mirror diagnostic. Run in a fresh, background Blender process.
 
 blender -b --factory-startup --python-exit-code 1 -P tools/trace_yibin_reflection.py -- CDTU-Yibin-Walk.blend
-The three sight lines are measured on the R38 UHD take (pixel origin at top left).
+Each camera has three UHD probes (pixel origin at top left).
 Only the camera, library shell and flag are loaded. This isolates geometric
 reflection and intentionally ignores mullion trim on separate objects, pane
 roughness, pixel filtering, motion blur and grading.
@@ -19,7 +19,8 @@ import yibin_flag
 
 FLAG = "升旗台 · 旗面"
 LIBRARY = "图书馆"
-SIGHTS = {799: (1999, 1347), 811: (1995, 1350), 822: (1980, 1360)}
+FRONTAL_SIGHTS = {799: (1999, 1347), 811: (1995, 1350), 822: (1980, 1360)}
+SIGHTS = {799: (1913, 1351), 811: (1909, 1356), 822: (1892, 1348)}
 
 
 def project(camera, graph, xyz):
@@ -91,7 +92,9 @@ def main(path):
         scene.collection.objects.link(ob)
     scene.camera = scene.objects[yibin_camera.CAMERA]
     edge = corners(scene.objects[FLAG].data)
-    for frame, xy in SIGHTS.items():
+    cuts = yibin_camera.library_cuts(scene)
+    probes = FRONTAL_SIGHTS if cuts is yibin_camera.FRONTAL_SHOTS else SIGHTS
+    for frame, xy in probes.items():
         trace(scene, frame, *xy, edge)
 
 

@@ -29,7 +29,7 @@ class Move(NamedTuple):
 
 # The positions are physical places in one scene. Changing the lens alters
 # framing alone. No object visibility or scale is animated between shots.
-SHOTS = (
+FRONTAL_SHOTS = (
     Move("山谷全景", 29., (333, -839, 452), (282, -736, 334),
          (-165, -2, 0), (-138, -11, 0), (2, -3, 1.3)),
     Move("大学路正轴", 37, (2, -540, 84), (2, -450, 54),
@@ -47,12 +47,20 @@ SHOTS = (
     Move("湖区回望", 24, (-127, 222, 41.6), (-154, 257, 60),
          (-31., 140., 1.8), (-36.6, 143.2, -4.4), (-.6, -.7, -.1)),
 )
+# Keep the frontal shot for measurement of older films. The lateral move
+# crosses the paved strip to the left of the mast, looking into the recess
+# of the lower glazing. Neither the cloth nor its reflections are animated
+# separately for this view.
+SHOTS = FRONTAL_SHOTS[:4] + (
+    Move("图书馆前庭横移", 20.3, (-30.6, -73.35, 4.1), (-16.2, -73.1, 3.15),
+         (-4.6, -23, 20.9), (-3.7, -24.4, 20.4), (.04, -.09, .18)),
+) + FRONTAL_SHOTS[5:]
 END = len(SHOTS) * STRIDE
 
 
-def shots():
+def shots(*, cuts=SHOTS):
     """Return (human-readable shot name, representative frame) pairs."""
-    return [(s.name, 1 + i * STRIDE + STRIDE // 2) for i, s in enumerate(SHOTS)]
+    return [(s.name, 1 + i * STRIDE + STRIDE // 2) for i, s in enumerate(cuts)]
 
 
 def world(p):
@@ -61,11 +69,11 @@ def world(p):
     return (ORIGIN[0] + c*x - s*y, ORIGIN[1] + s*x + c*y, ORIGIN[2] + z)
 
 
-def pose(frame):
+def pose(frame, *, cuts=SHOTS):
     """Return world camera location, XYZ Euler rotation and focal length in mm."""
     if not (1 <= frame <= END):
         raise ValueError(f"Camera frame must lie in [1, {END}]")
-    shot = SHOTS[int((frame-1)//STRIDE)]
+    shot = cuts[int((frame-1)//STRIDE)]
     u = ((frame-1) % STRIDE) / (STRIDE-1)
     # Nonzero speed at both ends keeps the cuts in motion. The mild arc
     # is quadratic, so camera acceleration and turn rate remain bounded.
@@ -97,7 +105,27 @@ def pose(frame):
     return world(p), rot, shot.lens
 
 
-def install(scene):
+def library_cuts(scene):
+    """Identify a baked camera by its actual lens and location, not a file name.
+
+    Read only frame 799 and restore the caller's frame and subframe. Reject
+    unknown views rather than tracing rays measured on the wrong window.
+    """
+    camera = scene.camera
+    current, subframe = scene.frame_current, scene.frame_subframe
+    try:
+        scene.frame_set(799)
+        for cuts in (SHOTS, FRONTAL_SHOTS):
+            point, _, lens = pose(799, cuts=cuts)
+            if (abs(camera.data.lens-lens) < .0001 and
+                    max(abs(a-b) for a, b in zip(point, camera.location)) < .002):
+                return cuts
+    finally:
+        scene.frame_set(current, subframe=subframe)
+    raise ValueError("Unrecognised library camera at frame 799")
+
+
+def install(scene, *, cuts=SHOTS):
     """Create or rebake the managed camera and return the active object."""
     import bpy
 
@@ -128,13 +156,13 @@ def install(scene):
     # Bake every integer frame. Background Blender builds do not consistently
     # follow interactive interpolation preferences when inserting keyframes.
     # Full sampling keeps the cuts exact without touching global preferences.
-    for index, shot in enumerate(SHOTS):
+    for index, shot in enumerate(cuts):
         first = 1 + index*STRIDE
         last = first + STRIDE - 1
         scene.timeline_markers.new(
             f"{MARKER}{index+1:02d}  {shot.name}", frame=first)
         for frame in range(first, last+1):
-            obj.location, obj.rotation_euler, obj.data.lens = pose(frame)
+            obj.location, obj.rotation_euler, obj.data.lens = pose(frame, cuts=cuts)
             obj.keyframe_insert(data_path="location", frame=frame)
             obj.keyframe_insert(data_path="rotation_euler", frame=frame)
             if frame in (first, last):
