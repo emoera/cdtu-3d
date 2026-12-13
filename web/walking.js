@@ -81,6 +81,12 @@ export class WalkSurface {
           world: obj.matrixWorld.clone(), inverse: obj.matrixWorld.clone().invert(),
           half: g.boundingBox.max.x, side: g.boundingBox.max.z - .75,
         };
+      } else if (/折形栈道/.test(name)) {
+        // The continuous handrail follows every bend. Ignore the piles and
+        // exposed frame below the planks, even where they project over water.
+        if (material === 'walk_cap') type = 'rail';
+        else if (material === 'walk_plank' || material === 'paving') type = 'boardwalk';
+        else return;
       } else if (/博翠湖.*双池/.test(name) && material === 'water') {
         this.water = true;
         type = 'water';
@@ -151,8 +157,9 @@ export class WalkSurface {
     const cells = indoor ? interior.cells : this.cells;
     const size = indoor ? ROOM_CELL : CELL;
     const limit = cell(720,size);
-    // The skirt is inset 30 cm. Floor tiles can have 4 mm joints.
-    const margin = type === 'footing' || type === 'theatre' ? RADIUS + .30 : type === 'floor' ? .004 :
+    // The skirt is inset 30 cm. Cover narrow joints between tiles or planks.
+    const margin = type === 'footing' || type === 'theatre' ? RADIUS + .30 :
+      type === 'floor' || type === 'boardwalk' ? .004 :
       type === 'ground' || type === 'deck' ? 0 : RADIUS;
     for (let i = 0; i < count; i += 3) {
       const p = vertex(i), q = vertex(i+1), r = vertex(i+2);
@@ -176,7 +183,7 @@ export class WalkSurface {
         if (maxY < .44) continue;
         if (interior === this.library && minY>2.3 && (outside(position.getX(p),position.getX(q),position.getX(r)) ||
                          outside(position.getZ(p),position.getZ(q),position.getZ(r)))) continue;
-      } else if (type === 'wall') {
+      } else if (type === 'wall' || type === 'rail') {
         // Leave clear space under elevated corridors and between gate piers.
         if (minY > 1.85 || maxY < .44) continue;
       } else if (det > -1e-8) continue; // top faces only in right-handed, Y-up coordinates
@@ -228,7 +235,7 @@ export class WalkSurface {
         if (t.type === 'floor' && t.maxY>y && contact(t,x,z)) y = t.maxY;
       }
     } else if (room) y = this.libraryFloor(room,x,z,eyeY);
-    let water = false, crossing = false, blocked = '';
+    let water = false, deck = false, boardwalk = false, blocked = '';
     const indoor = Number.isFinite(y);
     if (indoor && protect) {
       for (const t of room) {
@@ -257,18 +264,22 @@ export class WalkSurface {
       const hit = contact(t,x,z);
       if (!hit) continue;
       const { type } = t;
-      if (type === 'ground' || type === 'deck' || type === 'water') {
+      if (type === 'boardwalk') {
+        boardwalk = true;
+        if (!indoor) y = Math.max(y, t.maxY);
+      } else if (type === 'ground' || type === 'deck' || type === 'water') {
         if (hit.inside && !indoor) y = Math.max(y, hit.y);
         if (type === 'water') water = true;
-        if (type === 'deck') crossing = true;
-      } else if (protect) blocked = '建筑边界';
+        if (type === 'deck') deck = true;
+      } else if (protect) blocked = type === 'rail' ? '桥栏' : '建筑边界';
     }
     if (protect && !blocked) {
-      if (crossing) {
+      if (deck) {
         const local = new Vector3(x,0,z).applyMatrix4(this.deck.inverse);
         if (Math.abs(local.z) > this.deck.side) blocked = '桥栏';
-      } else if (water) blocked = '湖岸';
+      } else if (water && !boardwalk) blocked = '湖岸';
     }
+    const crossing = deck || boardwalk;
     return { x, z, y: Number.isFinite(y) ? y + EYE : null, blocked, crossing, indoor };
   }
 

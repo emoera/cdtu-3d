@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { WalkSurface } from './walking.js?v=b94a5832ec914ab7';
-import { enhanceTerrain } from './terrain.js?v=c6c5cf58f5180edb';
+import { WalkSurface } from './walking.js?v=ca288308d4e7df0c';
+import { enhanceTerrain } from './terrain.js?v=f149b6a23c790f72';
 import { contactPass } from './ambient.js?v=a8456d93c9c70bf1';
 
 const $ = selector => document.querySelector(selector);
