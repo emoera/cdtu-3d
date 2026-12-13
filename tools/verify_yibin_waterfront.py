@@ -23,6 +23,56 @@ from yibin_waterfront import (
 )
 
 
+def check_planting(stair, local, lod):
+    """Probe root contact and isolate the hedge from the lamps at frame 1171."""
+    from mathutils import Euler
+    from yibin_camera import pose
+
+    names = list(stair.slots)
+    plants, stone, ground, stems = [], [], [], []
+    for face,slot in zip(stair.f,stair.indices):
+        mat = names[slot]
+        if mat=='quay_stem' or mat.startswith('quay_leaf'):
+            plants.append(face)
+            if mat=='quay_stem':
+                stems.append(face)
+        elif mat in ('stone','quay_granite','quay_damp'):
+            stone.append(face)
+        elif mat in ('grass','soil'):
+            ground.append(face)
+    foliage = BVHTree.FromPolygons(stair.v,plants)
+    walls = BVHTree.FromPolygons(stair.v,stone)
+    surface = BVHTree.FromPolygons(stair.v,ground)
+    assert not foliage.overlap(walls), ('shoot through curb or wall',lod)
+    # The bank return begins at -5.208. The grass grows on its stair side.
+    assert max(stair.v[i][0] for p in plants for i in p)<-5.208
+    # Each cane is three tapering rods with five faces each. The first
+    # triangular cap should sit just inside the planting soil or turf.
+    assert len(stems)%15==0
+    for face in stems[::15]:
+        assert len(face)==3
+        x,y,z = sum((Vector(stair.v[i]) for i in face),Vector())/3.
+        top,_,_,_ = surface.ray_cast((x,y,4.),(0,0,-1))
+        assert top and 0.<top.z-z<.2, ('ungrounded cane',lod,x,y,z,top)
+
+    # A clear patch of the hedge, omitting the fringe and the two lamps.
+    # Single rays through 4K pixel centres, no lighting or denoising.
+    pos,angle,lens = pose(1171)
+    origin = local @ Vector(pos)
+    axes = local.to_3x3() @ Euler(angle).to_matrix()
+    profile = []
+    for u in range(1225,1350):
+        covered = 0
+        for v in range(1293,1407):
+            ray = axes @ Vector(((u+.5-1920)*36/3840,(1080-v-.5)*36/3840,-lens))
+            covered += foliage.ray_cast(origin,ray)[0] is not None
+        profile.append(covered/114)
+    average = sum(profile)/len(profile)
+    assert average>.87 and min(profile)>.55, ('column gaps',lod,average,min(profile))
+    print('Hedge LOD',lod,len(stems)//15,'canes including the return, cover',
+          f'{average:.2%}, thinnest column {min(profile):.2%}')
+
+
 def check(plan, lod):
     stage = next(p for p in plan['buildings'] if p['kind']=='activity')
     w,d,_ = stage['size']
@@ -111,6 +161,8 @@ def check(plan, lod):
     # Use the real site coordinates to catch changes to the bank or cut.
     x,y,yaw = stage['pose']
     local = (Matrix.Translation((x,y,.134)) @ Matrix.Rotation(radians(yaw),4,'Z')).inverted()
+    if lod<2:
+        check_planting(stair,local,lod)
     base = next(p for p in plan['surfaces'] if p['mat']=='concrete' and p['z']==-1.1)
     corners = [local @ Vector((a,b,base['z'])) for a,b in base['v']]
     assert sum(v<-40 for _,v,_ in corners)==2

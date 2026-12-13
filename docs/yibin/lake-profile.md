@@ -46,4 +46,16 @@ blender -b --factory-startup -t 1 --python-exit-code 1 -P tools/verify_yibin_wat
 blender -b --factory-startup -t 1 --python-exit-code 1 -P tools/verify_yibin_shore.py
 ```
 
-[局部测试](../../tools/verify_yibin_waterfront.py)逐一检查三档模型。每档 365 次投射覆盖踏步、坐板及木封边、平台、灯柱、栏杆、挑板下方净空和基座角部，另测 38 处左栏杆与挡墙的间距。[湖岸测试](../../tools/verify_yibin_shore.py)检查木座上的随身物件，并把楼梯与地面、步道、驳岸和水面拼合。按 66 个通行采样点复查踏面及平台标高，在开槽起点至近水平台前测 6,731 点，再由第 1171 帧与镜像机位投射 1,584 条射线。上述检查均通过，采样未发现基座暴露或侧面漏空。
+[局部测试](../../tools/verify_yibin_waterfront.py)逐一检查三档模型。每档 381 次投射覆盖踏步、坐板及木封边、平台、灯柱、栏杆、挑板下方净空和基座角部，另测 38 处左栏杆与挡墙的间距。[湖岸测试](../../tools/verify_yibin_shore.py)检查木座上的随身物件，并把楼梯与地面、步道、驳岸和水面拼合。按 66 个通行采样点复查踏面及平台标高，在开槽起点至近水平台前测 6,731 点，再由第 1171 帧与镜像机位投射 1,584 条射线。上述检查均通过，采样未发现基座暴露或侧面漏空。
+
+### R54　从临湖正面复查花槽和挑板
+
+同济 [026](https://oss.gooood.cn/uploads/2025/07/026-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg) 的左下角，木枝下部呈棕黄色，枝梢细密，连续遮住了大部分花槽。正看 [027](https://oss.gooood.cn/uploads/2025/07/027-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg) 的 (500–570, 350–382)，花槽上沿也接近连片。旧模型每槽按两排五株等距种植，近正面能看穿几列竖缝。[植被脚本](../../src/yibin_quay_plants.py)在九段原有花槽内逐次补植到空隙较大的地方，控制修剪线高度并放开上部枝条。根位、品种、枝条尺寸和密度为估算。
+
+右侧挑板下在 [028](https://oss.gooood.cn/uploads/2025/07/028-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg) 约 (1100–1160, 621–676) 范围内能看到一面退入暗处的墙，右边衔接低矮绿植。[024](https://oss.gooood.cn/uploads/2025/07/024-Student-Activity-Center-in-Yibin-Campus-of-Chengdu-Technological-University.jpg) 中铺地到灯柱旁接一段草坡。模型保持原有封闭背墙，按相邻墙面推定浅色石板分缝和深色勒脚，沿铺地右侧补草坡与低灌木。地下图的 5 号只能确认亲水平台，没有据此开门或打通地下空间。
+
+![左旧右新，首行为第 1171 帧局部与独立植被投影，下方为两处近景。](realism/landing-54.jpg)
+
+采用独栋 Cycles 14 采样检查。前两行为第 1171 帧原生 3840 × 2160 裁切。首行每组另附同机位枝叶投影，棕色和绿色分别表示枝条与叶。下方两组为从平台接近花槽和挑板时的独栋机位，未合入其他建筑、岸边挡墙和湖面。按第 1171 帧像素中心从 u = 1225 至 1349、v = 1293 至 1406 发射 14,250 条射线，只检测植物，排除灯柱和石材遮挡。影片档命中率由 68.79% 升到 92.32%，最稀的一列由 41.23% 升到 69.30%。精细档命中率由 86.88% 升到 98.32%。这一检查能发现正面朝向的透缝，无法确定现场植被密度。
+
+精细档 1,585 个、影片档 1,149 个枝干根部都与土面接触，植物与花槽及背墙石材的网格交叠为零。精细档、影片档和网页档分别新增 51,504、26,020、0 个三角面。网页档维持既有布局。

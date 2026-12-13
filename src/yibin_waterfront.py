@@ -217,6 +217,18 @@ def _side_bay(f):
     f.box(mid,back+.015,(HIGH+LOW-.38)*.5,width-.28,.034,HIGH-LOW-.38,'quay_reveal')
     for u in (left+.12,outer-.12):
         f.box(u,centre-.126,(HIGH+LOW-.38)*.5,.24,depth-.246,HIGH-LOW-.38,'stone')
+    if f.lod<2:
+        # Y03 028: the lower surface continues into shadow. Keep the rear
+        # wall closed. Estimate the width and joints of the stone courses
+        # from adjacent wall finishes, not a basement doorway.
+        clear = width-.48
+        lift = (HIGH-.384-LOW-.142)/4
+        for j in range(4):
+            for k in range(5):
+                f.box(mid+(k-2)*clear/5,back+.048,LOW+.142+(j+.5)*lift,
+                      clear/5-.009,.034,lift-.009,'quay_granite')
+        f.box(mid,back+.052,LOW+.07,clear-.004,.041,.135,'quay_damp')
+        yibin_quay_plants.return_bed(f, outer, lip, LOW+.002)
     # Follow the same diagonal as the stone below. Leave the short side
     # open onto the upper landing, now wide enough to enter the terrace.
     corners = [(TOP_RIGHT+cheek+inset,START),(left+inset,turn),(left+inset,lip-.127),
