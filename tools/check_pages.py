@@ -23,9 +23,10 @@ def check_comparisons(tab, site, capture):
     tab.goto(urljoin(site, 'compare/#court'))
     links = tab.locator('.samples a')
     keys = ['lake', 'glass', 'cogs', 'plaza', 'training', 'roof', 'gym', 'court', 'bench',
-            'skylight', 'dorm', 'door', 'ribs', 'bays', 'hatch']
+            'skylight', 'dorm', 'door', 'ribs', 'bays', 'hatch', 'forum', 'seats', 'meadow']
     jumps = dict(training=12, roof=7, gym=14, court=14, skylight=11, door=14, ribs=14, bays=8)
-    details = dict(ribs='gym.md#rib-survey', bays='facades.md#lake-bays', hatch='fitout-sources.md#hatch-posts')
+    details = dict(ribs='gym.md#rib-survey', bays='facades.md#lake-bays', hatch='fitout-sources.md#hatch-posts',
+                   forum='forum.md#y66', seats='forum.md#y66', meadow='realism.md#meadow')
     assert links.count() == len(keys)
     assert tab.locator('.samples [aria-current]').get_attribute('href') == '#court'
     for key in keys[7:] + keys[:7]:

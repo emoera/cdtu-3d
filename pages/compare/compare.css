@@ -43,7 +43,8 @@ aside h2{font-size:21px}
  .compact .read h2{margin-bottom:16px}
  .compact .actions{column-gap:20px}
 }
-@media(max-width:1240px){.samples{display:grid;grid-template-columns:repeat(5,1fr);text-align:center}}
+.samples{display:grid;grid-template-columns:repeat(9,1fr);text-align:center}
+@media(max-width:1040px){.samples{grid-template-columns:repeat(6,1fr)}}
 @media(max-width:700px){
  header{padding-block:12px}.brand{font-size:16px;gap:7px}.brand img{width:34px;height:34px}.brand small{font-size:6px}
  nav{font-size:13px;gap:15px}nav a:nth-child(2){display:none}
