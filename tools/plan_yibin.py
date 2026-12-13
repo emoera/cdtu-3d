@@ -387,17 +387,32 @@ surface('车行路','asphalt',road_finish,.074,-.025)
 bypass=in_west(box(yibin_court.WALL-2.32,-15.41,yibin_court.END+.02,15.41))
 assert bypass.disjoint(road_finish) and bypass.distance(in_west(Point(*yibin_court.TREE)))>2.5
 upper_walk=court_finish.union(bypass).difference(sunken)
-# Axis-aligned aerial Yibin entrance. There is no vehicle access to
-# (-119,-209). Keep the strip of hardscape further south, linked to the
-# existing footway by the bend, and the two small planting notches.
+# World Imagery shows the transverse apron south of Zaoqing B. Y21,
+# left edge, shows planting along the glazing and a walk by the arcade.
+# Keep the door and old bays in the scatter mask, then remove the blind
+# projection of the generic door pad beyond the 3.3 m frontage walk.
 old_bay_pad=union(legacy_bay_tiles).difference(union(walks_without_old_bays))
-south_apron=union([box(-176,-232.7,-83.3,-224.2),
+door_tip=box(-136,-210,-128,-202.35)
+# Widen the walk beside the bicycle racks and the noticeboard to
+# leave room for pedestrians. The offset around the planting notch and
+# the widths are inferred. Overlap both walks before triangulation.
+arcade_link=Poly([(-136,-201.7),(-133.5,-204.1),(-115.1,-204.1),
+                 (-120.9,-224.4),(-116.1,-224.4),(-109.6,-201.7)])
+south_apron=union([box(-176,-232.7,-80,-224.2),
     box(-171.5,-227.8,-152.2,-216.7),box(-142,-226,-116,-221.8)])
 south_apron=south_apron.difference(union([egg(-148,-224.2,2.6,3.8),
     egg(-112.6,-224.5,3.2,4.4),egg(-97.8,-224,2.5,4.1)]))
 south_apron=south_apron.buffer(-.85).buffer(.85).difference(road_finish.buffer(.23))
+south_apron=simplified(south_apron).union(arcade_link)
 assert south_apron.disjoint(footprint) and south_apron.intersects(upper_walk)
-upper_walk=clean(upper_walk.difference(old_bay_pad.buffer(.065)).union(simplified(south_apron)))
+upper_walk=clean(upper_walk.difference(old_bay_pad.buffer(.065)).difference(door_tip)
+                 .union(south_apron))
+# Check a continuous 2 m route from the door, around the three
+# planting notches and onto the existing 3 m path beside Zaoqing A.
+front_route=Line([(-132,-200.2),(-132,-202.95),(-112.4,-202.95),
+                  (-118.5,-224.4),(-118.5,-230.6),(-80,-230.6),(-80,-218)])
+assert upper_walk.covers(front_route.buffer(1.))
+assert not upper_walk.intersects(Line([(-132,-205),(-132,-221)]))
 surface('石材广场及步道','paving',upper_walk,.134,.008,prepared=True)
 surface('仲弘楼 · 种植池压边石','kerb',hall_rims,.207,.118,prepared=True)
 surface('花池','grass',union(beds),.215,.01)
