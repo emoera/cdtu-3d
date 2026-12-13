@@ -98,12 +98,21 @@ def floor_contacts(room):
         x = j*.13
         y = -hall.arc(x, hall.STAGE_DEPTH, hall.APRON)
         assert abs(top(x, y+.02)) < .0001
-        assert abs(top(x, y-.06)-rows.FLOOR_Z) < .0001
+        assert abs(top(x, y-.06)-rows.WALK_Z) < .0001
+    # The new front tread has no chair feet ahead of it. Probe the
+    # change of elevation on both sides of its curved edge independently.
+    for j in range(-54, 55):
+        x = j*.13
+        r = rows.RADIUS-rows.FIRST_NOSE
+        y = rows.RADIUS-rows.FIRST-(r*r-x*x)**.5
+        assert abs(top(x, y+.05)-rows.WALK_Z) < .0001
+        assert abs(top(x, y-.05)-rows.FLOOR_Z) < .0001
+    print('Y66 · 109 cross-sections of front step', rows.FLOOR_Z-rows.WALK_Z)
     for side in (-1, 1):
         x = side*(hall.WING-.46)
         y = -hall.arc(x, hall.STAGE_DEPTH, hall.APRON)
         profile = [top(x, y-.26*i+.13) for i in range(4)]
-        assert all(abs(z-i*rows.FLOOR_Z/3.) < .0001 for i, z in enumerate(profile)), profile
+        assert all(abs(z-i*rows.WALK_Z/3.) < .0001 for i, z in enumerate(profile)), profile
     for name in ('主席台桌椅', '讲台'):
         obj = room.objects[name]
         bottom = [obj.matrix_world @ v.co for v in obj.data.vertices if v.co.z < .001]

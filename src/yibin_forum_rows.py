@@ -18,6 +18,8 @@ FLOOR_Z = -.32
 STAGE_DEPTH = 3.777
 FIRST, RADIUS = 6.038, 14.67
 PITCH, RISE = .872, .133
+WALK_Z = FLOOR_Z-RISE
+FIRST_NOSE = .963
 WIDTH, AISLE = .50, 1.05
 # Outer wings are presumed mirrored. The final row is a continuation
 # behind the foreground backs. The centre block is partly occluded.
@@ -57,18 +59,22 @@ def banks(row):
 
 def _tiers(b):
     # Sweep one section along the entire tiered floor, with one edge
-    # shared by each nosing and its riser. The shell supplies row 1.
+    # shared by each nosing and its riser. Y66b and Y66c show a step BELOW row 1.
     sections = []
     for j in range(-96, 97):
         x = HALF*j/96
 
         def y(rad):
-            return RADIUS-FIRST-sqrt(rad*rad-x*x)
+            depth = sqrt(rad*rad-x*x)+FIRST-RADIUS
+            # Return the outside nosings into the splay behind the displays.
+            if abs(x) > 7.212:
+                depth = max(depth, 1.60+(abs(x)-7.212)*1.50+.08*(rad-13.7))
+            return -depth
 
-        profile = [(-DEPTH, FLOOR_Z)]
+        profile = [(-DEPTH, WALK_Z)]
         trim = []
-        for i in range(1, len(ROWS)):
-            r, z = RADIUS+PITCH*(i-1)+.082, level(i)
+        for i in range(len(ROWS)):
+            r, z = (RADIUS+PITCH*(i-1)+.082 if i else RADIUS-FIRST_NOSE), level(i)
             k = len(profile)
             profile.extend(((y(r), level(i-1)), (y(r), z-.018), (y(r), z),
                             (y(r+.017), z), (y(r+.024), z), (y(r+.031), z)))
@@ -85,40 +91,17 @@ def _tiers(b):
 
 def _finishes(b):
     for name, tint, rough, metal in (
-        (RED, '#bb102f', .8, 0), (WOOD, '#dc9658', .39, 0),
-        (PLY, '#edc889', .38, 0), (ARM, '#c27231', .34, 0),
+        (RED, '#c33338', .8, 0), (WOOD, '#f6a566', .39, 0),
+        (PLY, '#ac813a', .38, 0), (ARM, '#c27231', .34, 0),
         (RAIL, '#bfc2c2', .3, .63), (BLACK, '#191619', .34, 0),
-        (NET, '#242025', .77, 0), (TAG, '#6e573e', .20, .94),
+        (NET, '#242025', .77, 0), (TAG, '#c6cfbd', .20, .94),
     ):
         m = b.define(name, tint, rough, metal)
         p = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
         if name not in (RED, WOOD, ARM) or p.inputs['Base Color'].is_linked:
             continue
-        g = Graph(m.node_tree)
-        pos = g.node('TexCoord', -2060, 40).outputs['Object']
-        seed = g.node('ObjectInfo', -2060, 428).outputs['Random']
-        offset = g.vec('SCALE', (3.85, 2.71, 8.3), seed, -1830, 340)
-        coord = g.vec('ADD', offset, pos, -1630, 32)
-        cloud = g.noise(coord, 4.3, 2.5, -1400, 301)
-        if name == RED:
-            pile = g.noise(coord, 533., 2., -860, -321, '绒毛')
-            p.inputs['Sheen Tint'].default_value = (.65, .21, .15, 1.)
-            p.inputs['Specular IOR Level'].default_value = .14
-            g.set(p.inputs['Sheen Weight'], g.remap(cloud, .2, .75, .09, .26, -634, 65))
-            g.set(p.inputs['Normal'], g.bump(pile, .29, .00053, -369, -144))
-            value = g.remap(cloud, .16, .77, .7, 1.1, -915, 345)
-        else:
-            warp = g.vec('SCALE', (.039, 0., .027), cloud, -1150, 110)
-            wood = g.vec('ADD', coord, warp, -954, 61)
-            vec = g.vec('MULTIPLY', wood, (16., 1.5, .67), -760, 34)
-            grain = g.noise(vec, 5., 3., -575, -94, '纵切木皮')
-            value = g.remap(grain, .17, .79, .76, 1.18, -345, 321)
-            g.set(p.inputs['Normal'], g.bump(grain, .14, .00033, -328, -210))
-            p.inputs['Coat Weight'].default_value = .28
-            g.set(p.inputs['Coat Roughness'], g.remap(cloud, .2, .77, .2, .38, -333, 89))
-        shade = g.remap(seed, 0., 1., .87, 1.12, -733, 670)
-        tint = g.op('MULTIPLY', value, shade, -114, 478)
-        g.set(p.inputs['Base Color'], g.mix(m.diffuse_color, tint, 1., 72, 370, 'MULTIPLY'))
+        from yibin_forum_finishes import upholstery
+        upholstery(m, p, cloth=name == RED, rail=name == ARM)
 
 
 def _back(x, z):
@@ -163,11 +146,14 @@ def _shell(b):
 
 
 def _bolster(b, rng):
-    # The rear of the foam follows the two pitches of the veneer. The
-    # horizontal seam visible in the distant wing is rolled into the front.
+    # A deep fold follows the break in the veneer. The shorter horizontal
+    # indentation on the upper pad fades well before the two shoulders.
     profile = ((.017, .31), (.042, .304), (.076, .314), (.091, .353),
-               (.103, .508), (.103, .65), (.092, .733), (.081, .768),
-               (.066, .779), (.08, .783), (.093, .795), (.094, .856),
+               (.103, .508), (.103, .641), (.101, .662), (.094, .675),
+               (.084, .681), (.069, .685), (.062, .687), (.070, .689),
+               (.084, .692), (.092, .698), (.095, .709), (.095, .752),
+               (.095, .811), (.095, .830), (.095, .839), (.095, .844),
+               (.095, .848), (.095, .854), (.095, .863), (.094, .885),
                (.09, .948), (.084, .984), (.073, 1.), (.056, 1.006),
                (.035, 1.005), (.021, 1.), (.016, .992), (.016, .982),
                (.015, .955), (.015, .7), (.015, .686), (.015, .672))
@@ -178,13 +164,15 @@ def _bolster(b, rng):
     for x, edge in _shoulders(.23, rng.uniform(.025, .036), 10, 20):
         t = x/.23
         lift = (crown*(1.-t*t)+bias*t-dent*exp(-((x-center)/.062)**2))
+        crease = .011*exp(-(t/.49)**8)
         ring = []
         for d, z in profile:
             h = z + max(0., (z-.89)/.116)*(lift-edge)
             h += max(0., (.42-z)/.116)*edge
-            h += .002*sin(4.*t+phase)*exp(-((z-.78)/.05)**2)
-            u = x*(1.-.099*min(1., max(0., (.785-z)/.10)))
+            h += .002*sin(4.*t+phase)*exp(-((z-.844)/.05)**2)
+            u = x*(1.-.099*min(1., max(0., (.73-z)/.063)))
             depth = .051+(d-.051)*(1.-.68*abs(t)**20)
+            depth -= crease*exp(-((z-.844)/.009)**2)
             ring.append((u, _back(u, h)+depth, h))
         rings.append(ring)
     _loft(b, rings, RED)
@@ -223,23 +211,39 @@ def _pocket(b, rng):
 
 
 def _cup(b, rng):
-    angle = rng.uniform(-.045, .045)
-    z0 = rng.uniform(.399, .407)
-    x0 = .151
+    # Y64, row 8: the open rims of seats 6 and 7 lie alongside the
+    # lower corners of the nets. The axes tilt back less than the shells.
+    angle = rng.uniform(.225, .265)
+    z0 = rng.uniform(.510, .518)
+    x0, y0 = .171, .038
 
     def mount(x, y, z):
-        return x0+x*cos(angle)-y*sin(angle), .102+y*cos(angle)+x*sin(angle), z0+z
+        return x0+x, y0+y*cos(angle)-z*sin(angle), z0+y*sin(angle)+z*cos(angle)
 
-    # Closed section from outside the bottom, around the lip and down
-    # the inside wall to the base. Black open cups sit to the right of the net.
-    _loft(b, [[mount(r*cos(j*tau/24), r*sin(j*tau/24), z) for j in range(24)]
-              for r, z in ((.038, -.042), (.041, -.04), (.048, .038), (.049, .041),
-                           (.048, .043), (.046, .044), (.044, .042), (.037, -.035),
-                           (.035, -.037))], BLACK)
-    # Seat the bracket a few millimetres inside each of the two shells.
-    _loft(b, [[(x, .145, z0-.012), (x, _back(x, z0-.012)+.006, z0-.012),
-               (x, _back(x, z0+.012)+.006, z0+.012), (x, .147, z0+.012)]
-              for x in (x0-.012, x0+.012)], BLACK)
+    # Trace the moulding from the foot around the rolled lip, then down
+    # the slightly tapered inner wall and into the fillet at the bottom.
+    profile = ((.032, -.037), (.034, -.0368), (.0357, -.036), (.0368, -.0345),
+               (.0373, -.032), (.0406, .030), (.041, .032), (.042, .0335),
+               (.0424, .035), (.042, .0362), (.0413, .0368), (.0403, .037),
+               (.0393, .0368), (.0385, .036), (.038, .0345), (.0345, -.028),
+               (.034, -.030), (.0328, -.0315), (.031, -.0325), (.029, -.033))
+    _loft(b, [[mount(r*cos(j*tau/36), r*sin(j*tau/36), z) for j in range(36)]
+              for r, z in profile], BLACK)
+
+    # The connection is obscured. Fit a short flared support between the
+    # cup and the veneer, clear of the net and the inside of the cup.
+    rings = []
+    for radius in (.0377, .044):
+        rings.append([mount(x+.008, sqrt((radius-.054*z)**2-(x+.008)**2), -z)
+                      for x, z in _round(.023, .024, .004)])
+    for gap, w, h in ((.023, .023, .024), (.012, .025, .027),
+                      (.008, .032, .042), (.006, .034, .044), (-.004, .034, .044)):
+        ring = []
+        for u, v in _round(w, h, .005):
+            x, z = x0+.008+u, z0+.010-v
+            ring.append((x, _back(x, z)-gap, z))
+        rings.append(ring)
+    _loft(b, rings, BLACK)
 
 
 def _numbers(material):
@@ -310,8 +314,8 @@ def _numbers(material):
     g.set(tex.inputs['Vector'], g.vec('SCALE', coords, .125, -653, 63))
     ink = tex.outputs['Color']
     g.set(p.inputs['Base Color'], g.mix(material.diffuse_color, (.94, .83, .54, 1.), ink, -162, 255))
-    g.set(p.inputs['Metallic'], g.remap(ink, .0, 1., .94, .04, -163, -76))
-    g.set(p.inputs['Roughness'], g.remap(ink, 0., 1., .19, .53, -164, -286))
+    g.set(p.inputs['Metallic'], g.remap(ink, .0, 1., .74, .04, -163, -76))
+    g.set(p.inputs['Roughness'], g.remap(ink, 0., 1., .32, .53, -164, -286))
 
 
 def _tag(b, rng):
@@ -350,36 +354,155 @@ def _seat(b, variant):
         _loft(b, [[(u, _back(u, .334)+.008, .334), (u, .395, .334),
                    (u, .395, .368), (u, _back(u, .368)+.008, .368)]
                   for u in (x-.016, x+.016)], BLACK)
-    for w, z, thickness, d, mat in ((.409, .45, .079, .416, RED),
-                                    (.405, .45, .018, .463, WOOD)):
-        first = len(b.v)
-        _pad(b, 0., 0., 0., w, .35, thickness, .049, mat)
-        for k in range(first, len(b.v)):
-            x, y, h = b.v[k]
-            b.v[k] = (x, d+.33*y-.944*h, z+.944*y+.33*h)
+
+    def folded(x, t, h):
+        return x, .416+.33*t-.944*h, .45+.944*t+.33*h
+
+    # Rounded plywood edge. The pad sits on its inner face at h = -35 mm.
+    # The reverse view shows a regular field of holes, but not their
+    # depth. Stop the bores within the plywood, leaving the pad intact.
+    from mathutils import Vector
+    from mathutils.geometry import delaunay_2d_cdt
+
+    points, faces = [], []
+    flat, ids, paths = [], [], []
+
+    def ply_layer(outline, height, previous=None, cut=False):
+        indices = tuple(range(len(points), len(points)+len(outline)))
+        points.extend(folded(x, .015+t, height) for x, t in outline)
+        if previous:
+            for i in range(len(indices)):
+                faces.append((previous[i-1], previous[i], indices[i], indices[i-1]))
+        if cut:
+            paths.append(tuple(range(len(flat), len(flat)+len(outline))))
+            flat.extend(Vector(p) for p in outline)
+            ids.extend(indices)
+        return indices
+
+    lip = ((-.053, .005), (-.0526, .0031), (-.0515, .0015), (-.050, .0004),
+           (-.048, 0.), (-.039, 0.), (-.037, .0005), (-.0355, .002), (-.035, .004))
+    rim = None
+    for height, k in lip:
+        outline = list(_round(.405-2*k, .350-2*k, .049-k))
+        rim = ply_layer(outline, height, rim, cut=rim is None)
+    faces.append(rim)
+    for i in range(12):
+        for j in range(11):
+            x, t = (i-5.5)*.026, (j-5)*.026
+            bore = [(x+.004*cos(k*tau/8), t+.004*sin(k*tau/8)) for k in range(8)]
+            bottom = ply_layer(bore, -.044)
+            faces.append(bottom[::-1])
+            ply_layer(bore, lip[0][0], bottom, cut=True)
+    # Keep the triangles inside the outer rim and outside all the bores.
+    _, _, triangles, source, _, regions = delaunay_2d_cdt(flat, [], paths, 1, 1.e-7)
+    for tri, region in zip(triangles, regions):
+        if region == [0]:
+            faces.append(tuple(ids[source[j][0]] for j in reversed(tri)))
+    b.mesh(points, faces, WOOD)
+
+    # Give the foam a fuller front roll and let it draw in at the corners.
+    # Y64 shows the overall shape at the far wall, not the cut of the cloth.
+    profile = ((-.132, -.036), (.132, -.036), (.157, -.034), (.170, -.030),
+               (.177, -.020), (.180, -.006), (.180, .011), (.177, .025),
+               (.172, .036), (.160, .044), (.143, .048), (.106, .048),
+               (.026, .044), (-.061, .043), (-.127, .043), (-.150, .038),
+               (-.162, .028), (-.168, .014), (-.170, -.002), (-.166, -.017),
+               (-.155, -.029), (-.145, -.034))
+    crown, bias = rng.uniform(.002, .006), rng.uniform(-.002, .002)
+    rings = []
+    for x, edge in _shoulders(.205, .044, 8, 12):
+        u = x/.205
+        lift = crown*(1.-u*u)+bias*u
+        ring = []
+        for t, h in profile:
+            length = t+max(t, 0.)*lift/.18-t*edge/.18
+            depth = (h+.006)*(1.-.64*u**18)-.006
+            ring.append(folded(x, length, depth))
+        rings.append(ring)
+    _loft(b, rings, RED)
 
 
 def _arm(b, side):
     _pad(b, 0., .30, .011, .057, .385, .022, .018, RAIL)
-    for y in (.155, .444):
-        b.cylinder((0., y, .024), .012, .007, BLACK, 12)
-        b.cylinder((0., y, .029), .008, .005, RAIL, 6)
-    b.box((0., .30, .174), (.043, .21, .309), RAIL)
-    b.box((0., .30, .17), (.044, .166, .267), BLACK)
-    def panel(x, width, depth, height, radius, finish):
-        first = len(b.v)
-        _pad(b, x, .338, .45, width, depth, height, radius, finish)
-        for j in range(first, len(b.v)):
-            u, v, z = b.v[j]
-            b.v[j] = u, v+(.61-z)*(.34-v)*.81, z
+    for y in (.136, .464):
+        _pad(b, 0., y, .023, .038, .040, .008, .014, BLACK)
+    # The front row in the reverse view shows a short flared casting,
+    # with dark covers only at the ends of the foot.
+    post = ((.019, .053, .152), (.024, .052, .135), (.028, .050, .118),
+            (.035, .048, .106), (.046, .046, .101), (.167, .042, .080),
+            (.180, .043, .082), (.187, .045, .088), (.196, .049, .106))
+    _loft(b, [[(x, .30+y, z) for x, y in _round(w, d, .008)]
+              for z, w, d in post], RAIL)
 
-    panel(0., .052, .367, .32, .019, RAIL)
-    _pad(b, 0., .335, .63, .057, .369, .044, .022, ARM)
-    b.rod((-.03, .523, .624), (.03, .523, .624), .031, RAIL, 24)
-    b.rod((-.031, .523, .624), (.031, .523, .624), .01, BLACK, 16)
+    # One folded writing tablet at the right of each seat. The left end
+    # of the bank has a plain metal nose and a full-width side panel.
+    tablet = side != -1
+
+    def panel(sign):
+        # The curved front rail tapers into the pedestal. The red insert
+        # extends farther forward on the aisle face than beside the pan.
+        offset, half, margin = (.026*sign, .003, .007) if sign else (0., .025, 0.)
+        rings = []
+        for x, k in _shoulders(half, .002, 3, 1):
+            outline = _shoulders(.211, .022, 5, 10, margin+k)
+            ring = []
+            for h, edge in outline:
+                t = .5-h/.422
+                front = (.461 if tablet else .510)-.068*t*t
+                if sign and sign != side:
+                    front = min(front, .429)
+                ring.append((offset+x, front-edge, .402+h))
+            for h, edge in reversed(outline):
+                t = .5-h/.422
+                ring.append((offset+x, .144+.055*t+edge, .402+h))
+            rings.append(ring)
+        _loft(b, rings, RED if sign else RAIL)
+
+    panel(0)
+    if tablet:
+        _pad(b, .008, .471, .41, .028, .111, .382, .009, BLACK)
+    for sign in (-1, 1):
+        panel(sign)
+        if tablet and sign == -1:
+            # Dark reveal below the rail beside the folded seat.
+            _loft(b, [[(sign*.025+u, .425+d/2+v, z)
+                       for u, v in _round(.003, d, .001)]
+                      for z, d in ((.46, .004), (.486, .014), (.538, .026),
+                                   (.573, .030), (.60, .031))], BLACK)
+
+    # A wood strip sits on a continuous metal rail. The joint behind the
+    # curved nose and the pale hexagonal boss are visible at lower right.
+    _pad(b, 0., .305, .616, .056, .308, .038, .007, RAIL)
+    wood = ((.633, .002), (.635, .0005), (.637, 0.), (.646, 0.),
+            (.649, .0007), (.651, .0025), (.652, .005), (.653, .011))
+    _loft(b, [[(x, .307+y, z) for x, y in _round(.058-2*k, .295-2*k, .014-k)]
+              for z, k in wood], ARM)
+
+    # Sweep a half-round end into straight flanks with a small edge radius.
+    rings = []
+    for x, k in _shoulders(.029, .003, 4, 1):
+        r = .027-k
+        ring = [(x, .457+k, .625-r)]
+        for i in range(17):
+            a = pi*(i/16-.5)
+            ring.append((x, .523+r*cos(a), .625+r*sin(a)))
+        ring.append((x, .457+k, .625+r))
+        rings.append(ring)
+    _loft(b, rings, RAIL)
+    if tablet:
+        def cap(d, r, n):
+            return [(d, .523+r*cos(i*tau/n), .625+r*sin(i*tau/n))
+                    for i in range(n)]
+
+        _loft(b, [cap(-.031, .0148, 6), cap(-.030, .016, 6), cap(-.028, .016, 6)], RAIL)
+        _loft(b, [cap(d, r, 24) for d, r in ((-.0314, .0094), (-.032, .010),
+                                              (-.032, .0108), (-.0315, .0115),
+                                              (-.0305, .0115))], RAIL)
+        # The opposite cheek has a smaller metal pin in a dark surround.
+        _loft(b, [cap(.028, .010, 20), cap(.0295, .010, 20), cap(.030, .009, 20)], BLACK)
+        _loft(b, [cap(.029, .005, 12), cap(.0306, .005, 12), cap(.031, .004, 12)], RAIL)
     if side:
         # Red aisle closure with a polished metal return and a round plaque.
-        panel(.026*side, .006, .343, .289, .002, RED)
         # Y64 shows 7排 near (3752, 2149), separate from the seat numbers.
         y0, z0, radius = .29, .50, .025
         face = len(b.f)+1

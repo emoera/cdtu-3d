@@ -171,12 +171,13 @@ def check(room):
     assert outer-inner > .7
     for x in (-outer, -inner, inner, outer):
         levels = []
-        for i in range(260):
-            z = floor_z(x, -4.5-i*.038)
+        for i in range(282):
+            z = floor_z(x, -3.65-i*.038)
             if not levels or abs(z-levels[-1]) > .001:
                 levels.append(z)
-        assert len(levels) == len(seats.ROWS), levels
-        assert all(abs(z-seats.level(i)) < .0001 for i, z in enumerate(levels))
+        assert len(levels) == 1+len(seats.ROWS), levels
+        assert abs(levels[0]-seats.WALK_Z) < .0001
+        assert all(abs(z-seats.level(i)) < .0001 for i, z in enumerate(levels[1:]))
     print(f'Y64 · {len(plate)} chair meshes · {len(labels)} seats · {arms} arms · '
           f'{feet} floor contacts · {outer-inner:.3f} m common clear width')
     return labels
