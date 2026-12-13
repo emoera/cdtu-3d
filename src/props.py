@@ -264,22 +264,82 @@ def _bin(b, seed):
             b.box((s*.225,side*.228,.523),(.147,.009,.019),'white')
 
 
+# Yibin print layouts. Seeds 0 and 1 keep the loose sheets used at Pidu.
+# Backing, masthead, poster ink, paper stock, lower and upper rows.
+# 'P' spans both rows, '+' is a single sheet and '.' leaves the felt exposed.
+NOTICE_LAYOUTS = {
+    2: ('75807e','80251f','355e7b',('e5e5dc','b9cfdb','ede2cb'),'PPP+++.+', 'PPP+++++'),
+    3: ('806957','315663','c18c42',('e4c5aa','f1e8cc','ebede0'),'+.+..+PP', '+++.++PP'),
+    4: ('56716f','80251f','7e4140',('ece5d7','e5c9b9','dadbd0'),'++.PP+++', '.++PP++.'),
+    5: ('555f69','3e536e','428077',('cbd8d0','e9e3d3','dbdeea'),'++PPPP.+', '++PPPP++'),
+}
+
+
+def _poster(b, row, ink):
+    """A two-row print with a graphic, title and short blocks of small type."""
+    span = row.count('P')
+    x = (row.index('P') + span/2 - 4)*.334
+    w = span*.334 - .076
+    stock = _paint(b,ink,.76,0)
+    b.box((x,-.092,1.344),(w,.012,.816),stock)
+    if b.lod >= 2:
+        return
+    left = x - .44*w
+    for z, width, h in ((1.662,.57,.042),(1.606,.34,.012)):
+        b.box((left+width*w/2,-.1,z),(width*w,.003,h),'white')
+    if span == 2:
+        # Portrait chart.
+        for k,h in enumerate((.12,.24,.18,.32,.27,.38)):
+            b.box((left+(.07+.145*k)*w,-.1,1.136+h/2),(.09*w,.003,h),'white')
+    elif span == 4:
+        # A wide architectural print with ribbon windows.
+        for offset,width,floors in ((.01,.24,3),(.27,.18,7),(.47,.4,4)):
+            cx = left + (offset+width/2)*w
+            h = .046*(floors+1)
+            b.box((cx,-.1,1.136+h/2),(width*w,.003,h),'white')
+            for k in range(floors):
+                b.box((cx,-.103,1.182+.046*k),((width-.035)*w,.002,.019),stock)
+    else:
+        # A two-colour landscape print, drawn in the local XZ plane.
+        b.rod((x+.23*w,-.099,1.449),(x+.23*w,-.101,1.449),.076,'white',n=24)
+        heights = (1.22,1.331,1.26,1.45,1.323,1.265,1.36,1.257)
+        for k,(a,c) in enumerate(zip(heights,heights[1:])):
+            u = left + k*.88*w/7
+            v = u + .88*w/7
+            b.face([(u,-.103,1.142),(v,-.103,1.142),(v,-.103,c),(u,-.103,a)],'white')
+    for k,fraction in enumerate((.43,.78,.85,.83,.66,.87)):
+        width = fraction*w
+        b.box((left+width/2,-.1,.987+.016*k),(width,.003,.006),'white')
+
+
 def _notice(b, seed):
     rng = Random(seed)
+    layout = NOTICE_LAYOUTS.get(seed)
+    backing, header = 'paving','sign'
+    paper_colors = ('d2e1eb','f9efde','edd8cd','f7f7f0')
+    if layout:
+        felt, title, ink, paper_colors, bottom, top = layout
+        backing = _paint(b,felt,.88,0)
+        header = _paint(b,title,.48,.08)
     for x in (-1.324,1.324):
         b.cylinder((x,0,.081),.111,.162,'stone')
         b.cylinder((x,0,1.107),.063,2.22,'steel')
     b.box((0,0,1.467),(2.896,.142,1.31),'frame')
-    b.box((0,-.074,1.467),(2.772,.024,1.21),'paving')
-    b.box((0,-.096,1.939),(2.759,.031,.242),'sign')
+    b.box((0,-.074,1.467),(2.772,.024,1.21),backing)
+    b.box((0,-.096,1.939),(2.759,.031,.242),header)
     b.box((0,0,2.173),(3.108,.624,.082),'steel')
     # Geometric notices sit in front of the backing and do not depend on UVs.
-    colors = [_paint(b,k,.72,0) for k in ('d2e1eb','f9efde','edd8cd','f7f7f0')]
+    if layout:
+        _poster(b,bottom,ink)
+    colors = [_paint(b,k,.72,0) for k in paper_colors]
     for i in range(8):
         for j in range(2):
             x = (i-3.5)*.334+rng.uniform(-.018,.018)
             z = 1.129+j*.441+rng.uniform(-.024,.024)
-            if rng.random() < .12:
+            if layout:
+                if (bottom,top)[j][i] != '+':
+                    continue
+            elif rng.random() < .12:
                 continue
             b.box((x,-.092,z),(.249,.012,.364), rng.choice(colors))
             b.box((x,-.1,z+.117),(.194,.007,.034),rng.choice(['sign','glass_dark','frame']))

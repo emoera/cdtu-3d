@@ -83,6 +83,29 @@ def weights(plan):
     return out
 
 
+def _growth(g, pos, base, root, edge):
+    """Blend recovering turf and straw without imposing a common mowing pass."""
+    # Break up the larger patches at the scale of adjacent tufts. Sample
+    # between noise lattice planes, even where the entire lawn is at Z=0.
+    medium=g.noise(pos,.108,4.7,-2250,-4200,'草皮更新')
+    local=g.vec('ADD',pos,(0.,0.,17.25),-2470,-4620)
+    clumps=g.noise(local,.372,3.1,-2250,-4620,'成片返青')
+    age=g.mix(medium,clumps,.42,-1990,-4260)
+    # Thinner growth near stems and paths exposes straw sooner. Use the
+    # existing soil map, so the verge stops and turns with the actual walk.
+    margin=g.op('MAXIMUM',root,edge,-2050,-4980)
+    loss=g.op('MULTIPLY',margin,.069,-1830,-4910)
+    drying=g.op('ADD',age,loss,-1710,-4250)
+    dry=g.remap(drying,.418,.688,0.,1.,-1490,-4180,'草叶由青转黄')
+    dry.node.interpolation_type='SMOOTHSTEP'
+    growth=g.mix((.416,.786,.85,1.),(1.14,.918,.754,1.),dry,-1200,-4180)
+    short=g.noise(pos,1.52,3.15,-1480,-4600,'新旧叶层')
+    cover=g.op('MULTIPLY',medium,short,-1240,-4500)
+    patch=g.remap(cover,.135,.375,.77,1.16,-1010,-4490)
+    varied=g.mix(growth,patch,.94,-724,-4287,mode='MULTIPLY')
+    return g.mix(base,varied,.93,472,1360,mode='MULTIPLY')
+
+
 def install(plan):
     import bpy
     from lookdev import Graph
@@ -113,31 +136,7 @@ def install(plan):
         variation=g.remap(noise,.29,.69,.34,1.14,-1420,-3900)
         grime=g.op('MULTIPLY',edge,variation,-1140,-3840)
         if name=='grass':
-            # Grass is a mosaic of recovering shade lawns, worn and
-            # water-limited patches. Texture scans alone average to a nearly
-            # uniform colour in a drone footprint of 10 to 40 cm per pixel.
-            # Spring mowing leaves faint bands where a reel has bent
-            # the blades in opposite directions. Wet root zones and
-            # rough margins disrupt those bands, as do overlapping passes.
-            run=g.vec('DOT_PRODUCT',pos,(.936,-.352,0.),-2105,-4660)
-            steer=g.noise(pos,.089,2.5,-2080,-4860,'修剪方向')
-            drift=g.op('MULTIPLY',steer,.74,-1870,-4830)
-            path=g.op('ADD',run,drift,-1660,-4740)
-            phase=g.op('MULTIPLY',path,2.56,-1450,-4880)
-            tilt=g.op('SINE',phase,0.,-1245,-4850)
-            margin=g.op('MAXIMUM',root,edge,-1377,-5040)
-            damp=g.remap(margin,.02,.92,.083,.004,-1130,-5070)
-            tone=g.op('MULTIPLY',tilt,damp,-900,-4900)
-            level=g.op('ADD',tone,1.,-672,-4900)
-            base=g.mix(base,level,.88,380,1580,mode='MULTIPLY')
-            medium=g.noise(pos,.108,4.7,-1480,-4190,'草皮更新')
-            short=g.noise(pos,1.52,3.15,-1480,-4570,'新旧叶层')
-            drying=g.op('MULTIPLY',medium,short,-1240,-4410)
-            patch=g.remap(drying,.135,.375,.77,1.16,-1010,-4490)
-            dry=g.remap(medium,.446,.704,0.,1.,-1200,-4190)
-            growth=g.mix((.456,.779,.74,1.),(1.13,.928,.854,1.),dry,-965,-4170)
-            varied=g.mix(growth,patch,.94,-724,-4287,mode='MULTIPLY')
-            base=g.mix(base,varied,.93,472,1360,mode='MULTIPLY')
+            base=_growth(g,pos,base,root,edge)
             # At aerial distances, neighbouring tufts are still legible
             # where the individual blades in the scan have averaged out.
             # Sparser growth exposes more litter within the root zone.

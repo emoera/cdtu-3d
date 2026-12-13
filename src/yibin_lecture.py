@@ -31,6 +31,10 @@ PANEL = 'Y56 · 白色吊顶'
 SHADE = 'Y56 · 浅灰卷帘'
 WINDOW = 'Y56 · 窗外散射光'
 SASH = 'Y56 · 上悬窗玻璃'
+FIXED = 'Y56 · 左窗固定玻璃'
+DAYLIGHT = 'Y56 · 左窗漫射天光'
+FRAME = 'Y56 · 左窗铝框'
+GASKET = 'Y56 · 左窗密封条'
 SPOT = 'Y56 · 筒灯'
 STRIP = 'Y56 · 灯槽'
 SCREEN = 'Y56 · 主幕'
@@ -42,15 +46,34 @@ FLOOR = 'Y56 · 灰色地面'
 def _surfaces(mat, p, name):
     g = Graph(mat.node_tree)
     pos = g.node('TexCoord', -1610, 220).outputs['Object']
-    if name == SASH:
-        output = next(n for n in mat.node_tree.nodes if n.type == 'OUTPUT_MATERIAL')
-        pane = g.node('BsdfTransparent', -425, 260, '上悬扇透光')
-        pane.inputs[0].default_value = (.966, .985, 1., 1.)
-        mix = g.node('MixShader', 337, 212)
-        mix.inputs[0].default_value = .055
-        g.set(mix.inputs[1], pane.outputs[0])
-        g.set(mix.inputs[2], p.outputs[0])
-        g.set(output.inputs[0], mix.outputs[0])
+    if name in (SASH, FIXED):
+        # Both faces of each 6 mm sheet are present. Let Cycles trace the
+        # room and the light beyond the opening at the actual pane angle.
+        p.inputs['IOR'].default_value = 1.51
+        p.inputs['Transmission Weight'].default_value = 1.
+        haze = g.noise(pos, 1.86, 2.7, -986, 244, '玻璃表面')
+        g.set(p.inputs['Roughness'], g.remap(haze, .22, .76, .019, .084, -590, 197))
+    if name == FRAME:
+        finish = g.noise(pos, 8.4, 2.4, -978, 285, '铝框涂层')
+        g.set(p.inputs['Roughness'], g.remap(finish, .24, .79, .24, .45, -687, 327))
+        p.inputs['Coat Weight'].default_value = .24
+        p.inputs['Coat Roughness'].default_value = .17
+    if name == DAYLIGHT:
+        # The two views show a cooler band of diffuse light shifting behind
+        # the mullions. No identifiable skyline or building is established.
+        axis = g.node('SeparateXYZ', -1350, 614)
+        g.set(axis.inputs[0], pos)
+        drift = g.vec('MULTIPLY', pos, (1., 1.8, .65), -1370, 110)
+        cloud = g.noise(drift, 1.25, 2.5, -1150, 115, '漫射明暗')
+        fall = g.remap(axis.outputs['Z'], .36, 2.82, 1.54, .61, -1070, 596)
+        wash = g.remap(cloud, .22, .78, .64, 1.29, -937, 57)
+        offset = g.op('ADD', axis.outputs['Y'], 4.65, -1090, 865)
+        distance = g.op('ABSOLUTE', offset, 0., -890, 865)
+        cool = g.remap(distance, .23, .79, 0., 1., -669, 828)
+        cool.node.interpolation_type = 'SMOOTHSTEP'
+        sky = g.mix((.048, .126, .235, 1.), (.638, .94, 1., 1.), cool, -411, 820)
+        gain = g.op('MULTIPLY', fall, wash, -516, 422)
+        g.set(p.inputs['Emission Color'], g.mix(sky, gain, 1., -205, 534, 'MULTIPLY'))
     if name in (WINDOW, SHADE):
         # Only overcast sky glow, modulated vertically and through the cloth.
         split = g.node('SeparateXYZ', -1240, 444)
@@ -130,7 +153,9 @@ def finishes(b):
         (WALL, '#d5ab60', .68, 0, 0), (METAL, '#25242a', .37, .38, 0),
         (GOLD, '#dfad66', .3, .7, 0), (PANEL, '#d2dde9', .77, 0, 0),
         (FLOOR, '#aca8a5', .52, 0, 0), (SHADE, '#c3c4c5', .84, 0, .21),
-        (SASH, '#7a98ae', .136, .18, 0),
+        (SASH, '#ace6f3', .05, 0, 0), (FIXED, '#d1f4fe', .05, 0, 0),
+        (DAYLIGHT, '#111721', .95, 0, 3.27), (FRAME, '#74818c', .36, .44, 0),
+        (GASKET, '#272b2d', .66, 0, 0),
         (WINDOW, '#4d7899', .14, .28, 2.18), (SPOT, '#fff7ea', .34, 0, 19.),
         (STRIP, '#fff5e7', .55, 0, 3.8), (SCREEN, '#c7cbd4', .81, 0, 0),
         (TV, '#101821', .184, .21, 0), (LED, '#201f26', .47, 0, 0),
@@ -142,7 +167,7 @@ def finishes(b):
             p.inputs['Emission Color'].default_value = mat.diffuse_color
             if hasattr(mat.cycles, 'emission_sampling'):
                 mat.cycles.emission_sampling = 'NONE'
-        if name in (TV, LED, SCREEN, SHADE, WINDOW, SASH, SPOT, STRIP):
+        if name in (TV, LED, SCREEN, SHADE, WINDOW, SASH, FIXED, FRAME, DAYLIGHT, SPOT, STRIP):
             _surfaces(mat, p, name)
         if name not in (WALL, BEECH, ARM, EDGE, DECK, TABLE, RED, GOLD) or p.inputs['Base Color'].is_linked:
             continue
@@ -495,35 +520,96 @@ def tiers(b):
         start = end
 
 
-def _glazing(b, side, y0, y1, top, count):
-    x = HALF*side
+def _awning(b, y, width, low, high):
+    """Outward tilt from the two 2020 views. Hardware and angle estimated."""
+    x = -HALF-.071
+    angle = .271
+    c, s = cos(angle), sin(angle)
+    h = high-low-.008
+    half = width/2-.012
+
+    def point(u, v, z):
+        # Pivot runs along Y. The free edge travels away from the seats.
+        return (x+c*u+s*z, y+v, high-s*u+c*z)
+
+    def part(u, v, z, d, w, height, mat):
+        _loft(b, [[point(u+i*d/2, v+j*w/2, z+k*height/2)
+                   for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                  for k in (-1, 1)], mat)
+
+    for sign in (-1, 1):
+        v = sign*(half-.019)
+        part(0., v, -h/2, .038, .038, h, FRAME)
+        part(.011, v-sign*.022, -h/2, .016, .006, h-.076, GASKET)
+        part(0., 0., -h/2+sign*(h/2-.019), .038, 2*half-.076, .038, FRAME)
+        part(.011, 0., -h/2+sign*(h/2-.041), .016, 2*half-.088, .006, GASKET)
+        # Pivot pin through the jamb. Each stay bridges the moving stile and
+        # fixed reveal, with both ends attached in their local coordinates.
+        b.rod(point(0., v-sign*.022, 0.), point(0., v+sign*.040, 0.), .013, METAL, 12)
+        b.box((x+.004, y+sign*(half+.030), high), (.036, .034, .062), FRAME)
+        joint = sign*(half+.006)
+        p = (x+.04, y+joint, high-.40)
+        q = point(0., joint, -.84)
+        b.rod(p, q, .007, '#929b9e', 10)
+        for centre in (p, q):
+            a, t, z = centre
+            b.rod((a, t-.010, z), (a, t+.010, z), .015, FRAME, 12)
+    part(0., 0., -h/2, .006, 2*half-.076, h-.076, SASH)
+    part(.031, 0., -h+.019, .024, .050, .031, METAL)
+    part(.054, .041, -h+.019, .022, .136, .020, FRAME)
+
+
+def _low_windows(b):
+    # Both photos show one transom over the opening, with a continuous
+    # lower rail. The bay widths outside this view are estimates.
+    x = -HALF
+    top, rail, head = 2.76, 1.18, 2.47
+    posts = (3.11, 4.30, 5.64, 6.61, 7.58, 8.55, 9.52)
+    # Set diffuse light back from the glass to leave the opening clear.
+    b.box((x-.93, -6.31, 1.40), (.022, 14., 4.8), DAYLIGHT)
+    for v in posts:
+        b.box((x, -v, top/2), (.114, .06, top), FRAME)
+        b.box((x+.060, -v, top/2), (.006, .047, top), METAL)
+        for sign in (-1, 1):
+            b.box((x+.065, -v+sign*.020, top/2), (.004, .006, top), FRAME)
+    for i, (a, end) in enumerate(zip(posts, posts[1:])):
+        y = -(a+end)/2
+        span = end-a-.06
+        bars = (.03, rail, head, top-.03) if i == 1 else (.03, rail, top-.03)
+        for z in bars:
+            b.box((x, y, z), (.096, span, .06), FRAME)
+            b.box((x+.052, y, z), (.008, span, .046), METAL)
+        for lo, hi in zip(bars, bars[1:]):
+            low, high = lo+.03, hi-.03
+            if lo == rail and hi == head:
+                _awning(b, y, span, low, high)
+                continue
+            mid, height = (high+low)/2, high-low
+            b.box((x-.028, y, mid), (.006, span, height), FIXED)
+            for sign in (-1, 1):
+                # Dark gasket against glass, recessed from the aluminium cap.
+                b.box((x-.018, y+sign*(span/2-.006), mid), (.014, .012, height), GASKET)
+                b.box((x-.018, y, mid+sign*(height/2-.006)), (.014, span-.024, .012), GASKET)
+        # The roller is raised above the low windows.
+        b.box((x+.104, y, top-.0325), (.016, end-a-.014, .065), SHADE)
+        b.rod((x+.104, -end+.007, top-.065), (x+.104, -a-.007, top-.065), .013, '#b0a898')
+
+
+def _right_windows(b, y0, y1, top, count):
+    x = HALF
     pitch = (y1-y0)/count
     for i in range(count):
         v = y0+(i+.5)*pitch
-        b.box((x+side*.06, -v, top/2), (.025, pitch, top), WINDOW)
+        b.box((x+.06, -v, top/2), (.025, pitch, top), WINDOW)
         b.box((x, -v+pitch/2, top/2), (.077, .06, top), METAL)
-        for z in ((1.26, 2.39) if side < 0 else (1.06, 2.14)):
+        for z in (1.06, 2.14):
             b.box((x, -v, z), (.062, pitch, .06), METAL)
-        # One top-hung sash seen at the low windows in both photographs.
-        if side < 0 and i == 2:
-            for sign in (-1, 1):
-                y = -v+sign*(pitch/2-.047)
-                b.rod((x, y, 2.35), (x+.21, y, 1.295), .029, METAL, 8)
-                b.rod((x+.08, y, 1.948), (x+.18, y, 1.457), .008, '#888b8b')
-                b.box((x+.051, y, 2.34), (.071, .128, .043), METAL)
-            span = pitch/2-.055
-            _loft(b, [[(x+dx+u, -v+w, z) for u, w in
-                      ((-.003, -span), (.003, -span), (.003, span), (-.003, span))]
-                      for dx, z in ((.21, 1.295), (0., 2.35))], SASH)
-            b.box((x+.207, -v, 1.297), (.048, pitch-.056, .058), METAL)
-            b.box((x+.19, -v, 1.296), (.107, .109, .023), METAL)
-        # Visible opening stays below the head panel on the left.
-        bottom = .56 if side > 0 else top-.065
+        bottom = .56
         if y0 > 9:
             bottom = 1.74+(i % 4)*.078
-        b.box((x-side*.104, -v, (top+bottom)/2), (.016, pitch-.014, top-bottom), SHADE)
-        b.rod((x-side*.104, -v-pitch/2+.007, bottom),
-              (x-side*.104, -v+pitch/2-.007, bottom), .013, '#b0a898')
+        b.box((x-.104, -v, (top+bottom)/2), (.016, pitch-.014, top-bottom), SHADE)
+        b.rod((x-.104, -v-pitch/2+.007, bottom),
+              (x-.104, -v+pitch/2-.007, bottom), .013, '#b0a898')
 
 
 def shell(b):
@@ -551,9 +637,9 @@ def shell(b):
         b.box((side*7.35, -18.58, 3.), (.14, 1.24, 6.), WALL)
     b.box((-HALF, -6.315, 4.), (.14, 6.47, 2.48), WALL)
     b.box((-HALF, -14.24, 3.), (.14, 7.53, 6.), WALL)
-    _glazing(b, -1, 3.07, 9.55, 2.76, 8)
-    _glazing(b, 1, 3.07, 9.55, 5.12, 9)
-    _glazing(b, 1, 10.49, 17.98, 5.78, 9)
+    _low_windows(b)
+    _right_windows(b, 3.07, 9.55, 5.12, 9)
+    _right_windows(b, 10.49, 17.98, 5.78, 9)
     for side in (-1, 1):
         for y in (-3.25, -10.34):
             x = 6.02*side

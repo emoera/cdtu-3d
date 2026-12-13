@@ -4,10 +4,11 @@ Illustrative commuter vehicles, in metres with local -Y forward. The manifest
 sets every position, heading and scale. Never switch models between frames.
 """
 
+from itertools import cycle
 from math import cos, radians, sin, tau
 from random import Random
 
-from props import _ring, _rodline, _shell
+from props import NOTICE_LAYOUTS, _ring, _rodline, _shell
 
 # Four body styles, each supplied with four paint and accessory combinations.
 PAINT = {
@@ -23,17 +24,38 @@ PAINT = {
 
 
 def fleet(items):
-    """Draw from shared prototypes in stand order, with no immediate repeats."""
+    """Assign shared models and board layouts in entrance order."""
     rng = Random(427)
     previous = {k: [] for k in PAINT}
+    layouts = cycle(NOTICE_LAYOUTS)
+    scooters = []
     seeds = {}
     for i, (kind, *_) in enumerate(items):
+        if kind == 'notice':
+            seeds[i] = next(layouts)
         if kind in PAINT:
             recent = previous[kind]
             options = [v for v in range(len(PAINT[kind]))
                        if v not in recent[-8:] and (not recent or v % 4 != recent[-1] % 4)]
             seeds[i] = rng.choice(options)
             recent.append(seeds[i])
+            if kind == 'scooter':
+                scooters.append(i)
+
+    # Repeated red bodywork stands out even across separate entrances. Space
+    # these models by at least two five-slot racks where the stock permits.
+    # A second pass keeps the other draws and the clearance poses unchanged.
+    red = (2,8)
+    models = previous['scooter']
+    for j, row in enumerate(scooters):
+        if models[j] not in red or models[j] not in models[max(0,j-10):j]:
+            continue
+        near = models[max(0,j-8):j+9]
+        adjacent = {v % 4 for v in models[j-1:j+2]}
+        options = [v for v in range(len(PAINT['scooter']))
+                   if v not in red and v not in near and v % 4 not in adjacent]
+        if options:
+            models[j] = seeds[row] = rng.choice(options)
     return seeds
 
 
