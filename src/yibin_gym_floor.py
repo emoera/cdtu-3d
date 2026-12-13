@@ -79,10 +79,19 @@ def finish(mat, name):
         tint = g.op("MULTIPLY", tint, g.op("SUBTRACT", 1.0, abrasion, -471, -536), -233, -395)
         # Separate the embossed matte body from the thin wear coat so
         # grazing highlights are limited by the amount of finish left.
-        normal = g.bump(micro, 0.14, 0.00031, -439, -274, "胶面")
+        # A few centimetres of mottling survive the perspective filter after
+        # the four-millimetre pebbling is subpixel. The polyurethane print
+        # carries the substrate's shallow undulations under the fine grain.
+        pebble = g.noise(xyz, 46.0, 2.2, -1520, -76, "地胶浅起伏")
+        low = g.bump(pebble, 0.27, 0.00057, -914, -321, "底层起伏")
+        normal = g.bump(micro, 0.23, 0.00036, -439, -274, "胶面")
+        g.set(normal.node.inputs["Normal"], low)
+        gloss = g.op("ADD", gloss, g.remap(pebble, 0.25, 0.76, -0.072, 0.083, -728, -1083), 8, -659)
+        fleck = g.remap(pebble, 0.25, 0.76, 0.931, 1.072, -108, -299)
+        tint = g.op("MULTIPLY", tint, fleck, 93, -215)
         g.set(p.inputs["Normal"], normal)
         g.set(p.inputs["Specular IOR Level"], 0.0)
-        g.set(p.inputs["Coat Weight"], 0.31 if paint else 0.19)
+        g.set(p.inputs["Coat Weight"], 0.34 if paint else 0.24)
         g.set(p.inputs["Coat Normal"], normal)
         g.set(p.inputs["Coat Roughness"], gloss)
     g.set(p.inputs["Base Color"], g.mix(tuple(mat.diffuse_color), tint, 1.0, -517, 395, "MULTIPLY"))
@@ -153,7 +162,19 @@ def _net_finishes(b):
             tint = g.remap(rub, 0.26, 0.76, 0.91, 1.08, -860, 359)
             tint = g.op("MULTIPLY", tint, batch, -637, 660)
             gloss = g.remap(rub, 0.26, 0.76, 0.27, 0.48, -695, 69)
-        g.set(p.inputs["Base Color"], g.mix(tuple(mat.diffuse_color), tint, 1.0, -487, 360, "MULTIPLY"))
+        base = g.mix(tuple(mat.diffuse_color), tint, 1.0, -487, 360, "MULTIPLY")
+        if not tyre:
+            # Y32 shows yellow paint, not the individual impact marks. Estimate
+            # wear at rolled convex edges without painting silhouettes or AO.
+            edge = g.node("NewGeometry", -1190, 1281, "卷边曲率").outputs["Pointiness"]
+            exposed = g.remap(edge, 0.507, 0.563, 0.0, 1.0, -950, 1280)
+            chips = g.noise(xyz, 131.0, 2.0, -915, 1710, "漆面磕碰")
+            bare = g.remap(chips, 0.624, 0.722, 0.0, 0.76, -681, 1516)
+            wear = g.op("MULTIPLY", exposed, bare, -439, 1291)
+            base = g.mix(base, (0.131, 0.127, 0.102, 1.0), wear, -204, 747)
+            g.set(p.inputs["Metallic"], g.op("MULTIPLY", wear, 0.77, -204, 1196))
+            g.set(p.inputs["Coat Weight"], g.remap(wear, 0.01, 1.0, 0.24, 0.0, -263, -422))
+        g.set(p.inputs["Base Color"], base)
         g.set(p.inputs["Roughness"], gloss)
         g.set(p.inputs["Normal"], g.bump(grain, 0.23 if tyre else 0.09, 0.00026, -531, -225))
 
@@ -212,7 +233,11 @@ def _counterweight(b, a, y, s):
     # The low chassis narrows to clear both tyres under the overhang.
     casting(0.006, 0.106, 0.131, 0.002, 0.016, 0.002, dark)
     casting(-0.034, 0.193, 0.139, 0.016, 0.055, 0.002)
+    # Clear the wheel on each side. Make the sill visible inside the
+    # pocket and terminate the tyre opening with a protective end return.
     casting(0.303, 0.482, 0.196, 0.022, 0.105, 0.004)
+    casting(0.466, 0.483, 0.276, 0.032, 0.104, 0.002)
+    casting(0.323, 0.353, 0.276, 0.024, 0.104, 0.002)
     casting(0.139, 0.326, 0.282, 0.023, 0.105, 0.003)
     # Thin folded returns on the removable cover. Leave a recessed
     # compression strip between the cover and the heavier base.
@@ -233,8 +258,13 @@ def _counterweight(b, a, y, s):
             b.rod(p(u, side * (d + 0.001), z), p(u, side * (d + 0.005), z), radius * 0.76, steel, 6)
 
     for u in (0.166, 0.455):
-        fixings(u, 0.131, 0.143, 0.0068)
+        fixings(u, 0.131, 0.143, 0.0082)
 
+    # Two short stiffeners at the front and wheel opening leave the
+    # projecting foot visible from the front. All dimensions are estimates.
+    for side in (-1, 1):
+        b.box(p(0.174, side * 0.140, 0.071), (0.013, 0.008, 0.067), "s01_clevis")
+        b.box(p(0.344, side * 0.138, 0.064), (0.009, 0.008, 0.061), "s01_clevis")
     axle = 0.411
     b.rod(p(axle, -0.145, 0.048), p(axle, 0.145, 0.048), 0.005, "s01_frame", 12)
     for side in (-1, 1):
@@ -300,7 +330,7 @@ def _counterweight(b, a, y, s):
             c, t = cos(angle), sin(angle)
             verts = [
                 (a + s * axle + c * r - t * w, y + side * v, FLOOR + 0.048 - side * (t * r + c * w))
-                for v in (0.125, 0.132)
+                for v in (0.125, 0.134)
                 for r, w in ((0.015, -0.0025), (0.025, -0.002), (0.025, 0.002), (0.015, 0.0025))
             ]
             loft(verts, 4, "s01_clevis")
