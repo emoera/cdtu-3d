@@ -60,7 +60,22 @@ const samples={
     headline:'门外的树为什么模糊了',
     note:'看台后方的树原本糊成一片绿色。固定整校模型的相机和灯光，把门玻璃的表面粗糙度从 0.06 调到 0.013，门把手后面的枝叶就能分辨了。',
     limit:'两图截自同一机位的局部渲染。招生办短片能看到门外的树冠，玻璃粗糙度取自渲染试验，现场材质参数仍待实测。',
-    source:'https://www.bilibili.com/video/BV1wF411V7ZE/?t=32',record:'gym.md#r41-从整校-4k-机位检查弧面与玻璃'}
+    source:'https://www.bilibili.com/video/BV1wF411V7ZE/?t=32',record:'gym.md#r41-从整校-4k-机位检查弧面与玻璃'},
+  ribs:{images:['ribs-before','ribs-after'],width:896,place:'体育馆',view:14,
+    headline:'右侧窗框往哪边斜',
+    note:'从球网下望向看台，右侧深色窗框的顶端偏向身后的媒体墙。旧模型让整面玻璃向馆外倾斜。对照招生办短片和两组活动照片后，模型改用竖直玻璃，窗框每升高 1 米便向媒体墙偏移约 28 厘米。',
+    limit:'两图都只渲染体育馆，沿用 2022 年视频中的两场布置。玻璃的实际倾角、窗框厚度和入口分格仍待图纸核实。',
+    source:'https://www.bilibili.com/video/BV1wF411V7ZE/?t=32',record:'gym.md#rib-survey'},
+  bays:{images:['bays-before','bays-after'],place:'知行苑',view:8,
+    headline:'临湖这排窗少了一间',
+    note:'川观新闻的航拍里，这一翼每排能数出 17 个开间。旧模型没能匹配 58.397 米和清单上四舍五入后的 58.40 米，套用了 16 开间的通用窗型。修正后，从左数第三、第五个开间能看到跨两层的竖格栅。',
+    limit:'画面只截取临湖立面的一段。宿舍视频能看见室内侧帘，无法确认哪些窗外挂有织物，因此去掉了反复出现在窗框正中的布片。',
+    source:'https://sichuan.scol.com.cn/xwtg/202304/58880417.html',record:'facades.md#lake-bays'},
+  hatch:{images:['hatch-before','hatch-after'],width:746,place:'食堂取餐口样间',
+    headline:'03 号牌下的横梁连起来了',
+    note:'沿着蓝色号牌下方的横梁向左看。旧模型里，一根方柱截断了横梁。返校报道的近照里能看到两片并排的金属立柱，中间留着窄缝。修订后，立柱止于横梁，金属拉丝也顺着各自的长边排列。',
+    limit:'照片没有标明食堂和楼层。样间暂放在翠竹苑食堂一层，未收入网页漫游。柱缝宽度和餐具数量均为推定。',
+    source:'https://app.ybvv.com/wap/thread/view-thread/tid/1728282',record:'fitout-sources.md#hatch-posts'}
 };
 const slider=$('input');
 let labels;

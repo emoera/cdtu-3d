@@ -23,8 +23,9 @@ def check_comparisons(tab, site, capture):
     tab.goto(urljoin(site, 'compare/#court'))
     links = tab.locator('.samples a')
     keys = ['lake', 'glass', 'cogs', 'plaza', 'training', 'roof', 'gym', 'court', 'bench',
-            'skylight', 'dorm', 'door']
-    jumps = dict(training=12, roof=7, gym=14, court=14, skylight=11, door=14)
+            'skylight', 'dorm', 'door', 'ribs', 'bays', 'hatch']
+    jumps = dict(training=12, roof=7, gym=14, court=14, skylight=11, door=14, ribs=14, bays=8)
+    details = dict(ribs='gym.md#rib-survey', bays='facades.md#lake-bays', hatch='fitout-sources.md#hatch-posts')
     assert links.count() == len(keys)
     assert tab.locator('.samples [aria-current]').get_attribute('href') == '#court'
     for key in keys[7:] + keys[:7]:
@@ -43,8 +44,22 @@ def check_comparisons(tab, site, capture):
         assert slider.input_value() == '45'
         expected = {'court': '两场复核', 'dorm': '二次试拍'}.get(key, '修订后')
         assert expected in slider.get_attribute('aria-valuetext')
-        if key in ('gym','court','bench','skylight','dorm','door'):
+        if key in ('gym','court','bench','skylight','dorm','door') or key in details:
             capture('compare-' + key)
+        if key in details:
+            assert details[key] in tab.locator('#method').get_attribute('href')
+            for side in ('before', 'after'):
+                assert tab.locator('#'+side).get_attribute('src') == f'{key}-{side}.webp'
+            slider.scroll_into_view_if_needed()
+            rect = slider.bounding_box()
+            y = rect['y'] + rect['height'] / 2
+            tab.mouse.move(rect['x'] + rect['width'] * .45, y)
+            tab.mouse.down()
+            tab.mouse.move(rect['x'] + rect['width'] * .8, y, steps=5)
+            tab.mouse.up()
+            cut = int(slider.input_value())
+            assert 75 <= cut <= 85, (key, cut)
+            assert tab.locator('.frame').evaluate("e=>e.style.getPropertyValue('--cut')") == f'{cut}%'
         if key == 'dorm':
             for angle in ('aisle', 'desk', 'wash'):
                 if angle != 'aisle':
