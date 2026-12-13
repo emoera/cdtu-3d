@@ -436,7 +436,7 @@ def court(b, *, study_2022=False):
     left = -33.5 + 0.1814 * (22.6 - FLOOR) + 0.45
     length = WALL + 0.19 - left
     mid = (WALL + 0.19 + left) * 0.5
-    b.box((mid, 0, FLOOR - 0.181), (length, span * 2 + 0.18, 0.362), "s01_ramp")
+    b.box((mid, 0, FLOOR - 0.181), (length, span * 2 + 0.014, 0.362), "s01_ramp")
     if study_2022:
         # Only the two surveyed courts. A full 2022 count is unknown.
         for x, y in STUDY_CENTRES:

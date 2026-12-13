@@ -114,7 +114,7 @@ def main():
         for (_, v), (x, z) in zip(EDGE, xz, strict=True):
             scale = model_width(z) * 0.5
             print(
-                f"row {v:.0f} z {z:.2f} m, right half {x:.2f}, model {scale:.2f}, delta {x - scale:+.2f} m"
+                f"row {v:.0f} z {z:.2f} m, right half {x:.2f}, R54 model {scale:.2f}, delta {x - scale:+.2f} m"
             )
         screen = recover(matrix, k, np.array(CORNERS[1]))
         width = screen[[1, 2], 0].mean() - screen[[0, 3], 0].mean()

@@ -585,10 +585,11 @@ def _hall_end(wall,road):
             letter.rotation_euler.x+=atan2(END_RAKE,1)
 
 
-def _hall_glazing(wall):
+def _hall_glazing(wall, side):
     """Long glazed elevation behind a deep, gold-coloured perimeter frame."""
     from yibin_gym import glazing
-    lintel=21.16
+    from yibin_gym_skin import HEAD, skin
+    lintel=HEAD
     def outer(z):
         return 33.5-END_RAKE*(HALL_HEIGHT-z)
     def span(z):
@@ -597,20 +598,7 @@ def _hall_glazing(wall):
         points=[(s*span(GROUND),GROUND),(s*(outer(GROUND)-.57),GROUND),
                 (s*(outer(lintel)-.57),lintel),(s*span(lintel),lintel)]
         _panel(wall,points if s>0 else points[::-1],.052,4.38,'ys_copper')
-    _panel(wall,[(-span(GROUND),GROUND),(span(GROUND),GROUND),
-                 (span(lintel),lintel),(-span(lintel),lintel)],1.19,.29,glazing(wall),.126)
-    # Keep each blade parallel and trim at the splayed jambs.
-    for j in range(-20,21):
-        x=j*1.531
-        lo=4.2 if abs(j)<=3 else max(GROUND,(abs(x)-span(0))/END_RAKE)
-        _panel(wall,[(x-.108,lo),(x+.108,lo),(x+.108,lintel),(x-.108,lintel)],
-               .655,.555,'frame',.126)
-        if wall.lod<2:
-            _panel(wall,[(x-.035,lo),(x+.035,lo),(x+.035,lintel),(x-.035,lintel)],
-                   .63,.061,'silver',.126)
-    for z in (.27,3.23,5.61,9.43,13.29,17.26,20.84):
-        w=span(z)
-        _panel(wall,[(-w,z),(w,z),(w,z+.115),(-w,z+.115)],1.049,.16,'frame',.126)
+    skin(wall, side, span, GROUND, glazing(wall))
     _panel(wall,[(-outer(lintel)+.57,lintel),(outer(lintel)-.57,lintel),
                  (32.91,22.52),(-32.91,22.52)],.052,2.37,'ys_copper')
     # Recessed vertical doors below the projecting canopy.
@@ -633,7 +621,7 @@ def _hall(b, *, study_2022=False):
     b.define('glass_ys_hall','#325775',.15,.26)
     for side in (-1,1):
         _hall_end(_Frame(b,33.5*side,0,0,side*pi/2),road=side==1)
-        _hall_glazing(_Frame(b,0,-side*25.5,0,0 if side==1 else pi))
+        _hall_glazing(_Frame(b,0,-side*25.5,0,0 if side==1 else pi),side)
     # Narrow grids behind the glazed eaves, and a seam offset to the SE.
     b.box((0,0,22.251),(66.1,44.74,.378),'ys_roof')
     for s in (-1,1):

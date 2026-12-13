@@ -22,7 +22,8 @@ def check_supports(mesh, centres, nets):
     slot = mesh.materials.find("s01_tyre")
     assert slot >= 0
     rubber = BVHTree.FromPolygons(
-        [v.co for v in mesh.vertices], [p.vertices[:] for p in mesh.polygons if p.material_index == slot]
+        [v.co for v in mesh.vertices],
+        [p.vertices[:] for p in mesh.polygons if p.material_index == slot],
     )
     contacts = 0
     for x, y in centres:
@@ -33,7 +34,9 @@ def check_supports(mesh, centres, nets):
                 origin = (post + side * u, y + v, gym.FLOOR - 0.01)
                 hit, normal, _, _ = rubber.ray_cast(origin, (0, 0, 1), 0.04)
                 if hit is not None:
-                    assert abs(hit.z - gym.FLOOR - 0.002) < 0.00005 and normal.z < -0.98, (
+                    assert (
+                        abs(hit.z - gym.FLOOR - 0.002) < 0.00005 and normal.z < -0.98
+                    ), (
                         origin,
                         hit,
                         normal,
@@ -68,7 +71,8 @@ def check_fold_clearance(mesh):
     slots = {mesh.materials.find(name) for name in ("ys_fold", "ys_hanger")}
     assert -1 not in slots
     ceiling = BVHTree.FromPolygons(
-        [v.co for v in mesh.vertices], [p.vertices[:] for p in mesh.polygons if p.material_index in slots]
+        [v.co for v in mesh.vertices],
+        [p.vertices[:] for p in mesh.polygons if p.material_index in slots],
     )
     gaps = []
     for bottom, top in zip(bottoms, tops):
@@ -88,6 +92,55 @@ def check_fold_clearance(mesh):
     print("S01", gaps, "fold clearance lower bounds (mm)", flush=True)
 
 
+def check_glazing(mesh, surf, lod):
+    """Measure the built glass, openings, external fins and inner caps in both side walls."""
+    from yibin_gym_skin import HALF_WIDTH, FRONT, TRANSOMS, axis
+
+    glass = "s01_unit" if lod < 2 else "glass_ys_hall"
+    count = 0
+
+    def cast(x, side, z, outside=False):
+        nonlocal count
+        count += 1
+        start = (x, side * (25.72 if outside else 24.32), z)
+        hit, _, face, _ = surf.ray_cast(start, (0, -side if outside else side, 0), 1.4)
+        assert hit, (start, outside)
+        return mesh.materials[mesh.polygons[face].material_index].name, abs(hit.y)
+
+    for side in (-1, 1):
+        for j in range(-12, 3):
+            # Clear of the two ends, sample between each pair of transoms.
+            for h in (1.5, 4.7, 8.0, 11.1, 14.3):
+                z = gym.FLOOR + h
+                centre = axis(j, z)
+                for offset in (-0.38, 0.0, 0.38):
+                    mat, y = cast(centre + offset, side, z)
+                    assert (
+                        mat == "s01_frame" and abs(y - HALF_WIDTH + 0.108) < 0.0002
+                    ), (side, mat, y)
+                for offset in (-0.6, 0.6):
+                    mat, y = cast(centre + offset, side, z)
+                    assert mat == glass and abs(y - HALF_WIDTH) < 0.0002, (side, mat, y)
+                mat, y = cast(centre, side, z, True)
+                assert mat == ("silver" if lod < 2 else "frame"), (side, mat, y)
+                mat, y = cast(centre + 0.76, side, z, True)
+                assert mat == glass and abs(y - (25.5 - FRONT)) < 0.0002, (side, mat, y)
+            for transom in TRANSOMS:
+                z = gym.FLOOR + transom
+                mat, y = cast(axis(j, z) + 0.8, side, z)
+                assert mat == "s01_frame" and abs(y - HALF_WIDTH + 0.114) < 0.0002
+        # No glass or oblique extrusion across the original entrance doors.
+        for x in (-3.95, -1.8, 0.72, 2.96, 4.14):
+            hit, _, face, _ = surf.ray_cast((x, side * 25.61, 1.71), (0, -side, 0), 4.5)
+            assert (
+                hit
+                and mesh.materials[mesh.polygons[face].material_index].name
+                == "glass_dark"
+            )
+            count += 1
+    print("S01", count, "side-window and entrance probes", flush=True)
+
+
 def check(lod, *, study_2022=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
@@ -96,13 +149,18 @@ def check(lod, *, study_2022=False):
     campuskit.base_palette()
     kit = campuskit.Kit("S01 · 体育训练中心", group, lod, uv=lod < 2)
     sports._paint(kit)
-    sc["court_layout"] = "Y32 · 仅两块有影像依据的地垫" if study_2022 else "Y50 · 四排布置推演"
+    sc["court_layout"] = (
+        "Y32 · 仅两块有影像依据的地垫" if study_2022 else "Y50 · 四排布置推演"
+    )
     sports._hall(sports._Frame(kit), study_2022=study_2022)
     obj = kit.flush()
     mesh = obj.data
     assert not mesh.validate(verbose=True)
     assert min(poly.area for poly in mesh.polygons) > 1.0e-11
-    surf = BVHTree.FromPolygons([v.co for v in mesh.vertices], [p.vertices[:] for p in mesh.polygons])
+    surf = BVHTree.FromPolygons(
+        [v.co for v in mesh.vertices], [p.vertices[:] for p in mesh.polygons]
+    )
+    check_glazing(mesh, surf, lod)
     probes = 0
     # Ray cast down through the nominal players' headroom and test all
     # intersections at the two singles and both doubles lines.
@@ -116,9 +174,15 @@ def check(lod, *, study_2022=False):
         for x in (left + 0.01, (left + right) * 0.5, right - 0.01):
             hit = surf.ray_cast((x, -4.41, gym.FLOOR + 1), (0.0, 0.0, -1.0), 1.5)
             assert hit[0] and abs(hit[0].z - gym.FLOOR) < 0.0001
-            assert mesh.materials[mesh.polygons[hit[2]].material_index].name == "s01_ramp"
+            assert (
+                mesh.materials[mesh.polygons[hit[2]].material_index].name == "s01_ramp"
+            )
     else:
-        centres = [(gym.WALL - 4.48 - 7.745 * i, 13.87 * j) for i in range(4) for j in (-1, 0, 1)]
+        centres = [
+            (gym.WALL - 4.48 - 7.745 * i, 13.87 * j)
+            for i in range(4)
+            for j in (-1, 0, 1)
+        ]
     if lod < 2:
         check_supports(mesh, centres, 2 if study_2022 else 5)
         check_fold_clearance(mesh)
@@ -126,10 +190,26 @@ def check(lod, *, study_2022=False):
         for u in (-3.03, -2.57, -1.3, 1.3, 2.57, 3.03):
             for v in (-6.68, -5.92, -2.0, 2.0, 5.92, 6.68):
                 x, y = cx + u, cy + v
-                pos, n, k, t = surf.ray_cast((x, y, gym.FLOOR + 5.0), (0.0, 0.0, -1.0), 5.1)
-                assert pos and abs(pos.z - gym.FLOOR - 0.0034) < 0.001, (cx, cy, x, y, pos)
+                pos, n, k, t = surf.ray_cast(
+                    (x, y, gym.FLOOR + 5.0), (0.0, 0.0, -1.0), 5.1
+                )
+                assert pos and abs(pos.z - gym.FLOOR - 0.0034) < 0.001, (
+                    cx,
+                    cy,
+                    x,
+                    y,
+                    pos,
+                )
                 probes += 1
-    print("S01", lod, len(mesh.loop_triangles), "triangles", probes, "floor probes", flush=True)
+    print(
+        "S01",
+        lod,
+        len(mesh.loop_triangles),
+        "triangles",
+        probes,
+        "floor probes",
+        flush=True,
+    )
     return sc
 
 
@@ -152,7 +232,9 @@ def study(sc, args):
     if args.assembled:
         root = sc.objects["体育设施 S01"]
         assert root.type == "EMPTY" and root.children
-        pose = root.matrix_world @ Matrix.Rotation(radians(sports.ANGLES["S01"]), 4, "Z")
+        pose = root.matrix_world @ Matrix.Rotation(
+            radians(sports.ANGLES["S01"]), 4, "Z"
+        )
         # Keep the real surroundings and sun. Do not inherit moving camera
         # optics, motion vectors or timeline cuts into the fixed study.
         sc.render.use_compositing = False
@@ -204,10 +286,14 @@ def study(sc, args):
                 )
             ).to_euler()
         else:
-            o.rotation_euler = (Vector(target) - o.location).to_track_quat("-Z", "Y").to_euler()
+            o.rotation_euler = (
+                (Vector(target) - o.location).to_track_quat("-Z", "Y").to_euler()
+            )
         if args.assembled:
             cam.clip_end = 6000
-            o.matrix_world = pose @ Matrix.LocRotScale(o.location, o.rotation_euler, o.scale)
+            o.matrix_world = pose @ Matrix.LocRotScale(
+                o.location, o.rotation_euler, o.scale
+            )
             print("S01", name, tuple(o.location), flush=True)
         if args.angle and args.angle != name:
             continue
@@ -218,11 +304,15 @@ def study(sc, args):
             bpy.ops.render.render(write_still=True)
     if args.save:
         sc.camera = bpy.data.objects[args.angle or "Y50"]
-        sc.render.resolution_y = round(args.width * (0.75 if sc.camera.name in ("Y50", "roof") else 9 / 16))
+        sc.render.resolution_y = round(
+            args.width * (0.75 if sc.camera.name in ("Y50", "roof") else 9 / 16)
+        )
         for font in bpy.data.fonts:
             if font.filepath and not font.packed_file and font.filepath != "<builtin>":
                 font.pack()
-        bpy.ops.wm.save_as_mainfile(filepath=str(args.out / "CDTU-Yibin-S01.blend"), compress=True)
+        bpy.ops.wm.save_as_mainfile(
+            filepath=str(args.out / "CDTU-Yibin-S01.blend"), compress=True
+        )
 
 
 if __name__ == "__main__":
@@ -234,16 +324,26 @@ if __name__ == "__main__":
     p.add_argument("--exposure", type=float, default=1.06)
     p.add_argument("--lod", type=int, choices=[0, 1, 2])
     p.add_argument("--angle", choices=["Y50", "Y32", "roof", "stands"])
-    p.add_argument("--study-2022", action="store_true", help="separate two-court Y32 evidence study")
-    p.add_argument("--assembled", type=Path, help="render with the whole campus in place")
+    p.add_argument(
+        "--study-2022",
+        action="store_true",
+        help="separate two-court Y32 evidence study",
+    )
+    p.add_argument(
+        "--assembled", type=Path, help="render with the whole campus in place"
+    )
     p.add_argument("--render", action="store_true")
     p.add_argument("--save", action="store_true")
-    args = p.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
+    args = p.parse_args(
+        sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    )
     args.out = args.out.resolve()
     args.out.mkdir(exist_ok=True, parents=True)
     if args.study_2022:
         if args.assembled:
-            p.error("--study-2022 constructs a separate hall, incompatible with --assembled")
+            p.error(
+                "--study-2022 constructs a separate hall, incompatible with --assembled"
+            )
         args.angle = args.angle or "Y32"
         args.out = args.out / "Y32-study"
         args.out.mkdir(exist_ok=True, parents=True)

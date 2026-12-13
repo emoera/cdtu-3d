@@ -66,7 +66,7 @@ def unproject(H, u, v):
 
 
 def model_width(height):
-    # Two inclined glass walls in yibin_gym.inner at FLOOR + height.
+    # Historical R54 baseline. The updated curtain wall is deliberately excluded.
     return 2 * (25.5 - 1.48 - 0.126 * (22.6 - (5.10 + height)))
 
 
@@ -78,7 +78,7 @@ if __name__ == "__main__":
         lo, hi = unproject(H, left, v), unproject(H, right, v)
         z = (hi[1] + lo[1]) / 2
         print(
-            f"row {v:3d} height {z:5.2f}, inferred width {hi[0] - lo[0]:.2f}, model {model_width(z):.2f} m"
+            f"row {v:3d} height {z:5.2f}, inferred width {hi[0] - lo[0]:.2f}, R54 model {model_width(z):.2f} m"
         )
     _, rms, count = fit(sport, 26, 450, 385)
     print(f"Y58a {count} controls, per-coordinate RMS {rms:.2f} px")

@@ -22,7 +22,13 @@ Y32_LENS = 17.91
 
 
 def inner(z):
-    """Match the inside face of the splayed 1.19 + 0.29 m curtain wall."""
+    """Keep a constant 24.6 m even on the Web atlas arrays."""
+    from yibin_gym_skin import HALF_WIDTH
+    return HALF_WIDTH + z*0.
+
+
+def structure(z):
+    """Splayed structural posts, independent of the window grid."""
     return 25.5 - 1.48 - 0.126 * (22.6 - z)
 
 
@@ -167,7 +173,7 @@ def media_wall(b):
     for low, high in zip(levels, levels[1:]):
         if high - low < 0.0001:
             continue
-        span = inner(f + low) + 0.11
+        span = inner(f + low) + 0.007
         flare = inner(f + high) - inner(f + low)
         cuts = [
             (y - w * 0.5, y + w * 0.5)
@@ -349,37 +355,15 @@ def media_wall(b):
 
 
 def sides(b):
-    # Interior mullions fill the offset between the outer gold blades
-    # and the inner glass. White inclined columns meet the edge beams.
-    low, high = FLOOR, 21.16
+    # The curtain wall has its own transverse and diagonal ribs.
     for sign in (-1, 1):
-        for k in range(-19, 7):
-            x = 1.531 * k
-            if x >= WALL:
-                continue
-            corners = [
-                (x + u, sign * (inner(z) - d), z)
-                for d in (-0.017, 0.172)
-                for u, z in ((-0.082, low), (0.082, low), (0.082, high), (-0.082, high))
-            ]
-            b.mesh(
-                corners,
-                [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)],
-                "s01_frame",
-            )
-        for z in (5.61, 9.43, 13.29, 17.26, 20.84):
-            b.box(
-                ((WALL + REAR) * 0.5, sign * (inner(z) - 0.05), z + 0.052),
-                (WALL - REAR + 0.41, 0.13, 0.105),
-                "s01_frame",
-            )
         for j in range(5):
             x = REAR + (WALL - REAR) * j / 4
             c = min(WALL - RADIUS - 0.24, max(REAR + 0.81, x))
             z = HIGH - 0.83
             b.rod(
-                (c, sign * (inner(FLOOR) - 0.831), FLOOR - 0.07),
-                (c, sign * (inner(z) - 0.821), z),
+                (c, sign * (structure(FLOOR) - 0.831), FLOOR - 0.07),
+                (c, sign * (structure(z) - 0.821), z),
                 RADIUS,
                 "s01_pale",
                 12 if b.lod == 2 else 48,
@@ -439,7 +423,7 @@ def build(b, *, study_2022=False):
     nets = court(b, study_2022=study_2022)
     sides(b)
     high_windows(b)
-    roof(b, REAR, WALL, inner(HIGH - 0.83) - 0.625, LOW, HIGH)
+    roof(b, REAR, WALL, structure(HIGH - 0.83) - 0.625, LOW, HIGH)
     stands(b, REAR, FLOOR, LOW - FLOOR)
     if b.lod == 2:
         import yibin_gym_web
@@ -471,7 +455,7 @@ def _lights(b):
 
     x = REAR + 6 * (WALL - REAR) / 32
     for i in (1, 4, 8, 11, 14):
-        y = (i - 7.5) * (inner(HIGH - 0.83) - 0.625) / 8
+        y = (i - 7.5) * (structure(HIGH - 0.83) - 0.625) / 8
         pool(x + 0.247, y, LOW - 0.427, x + 8.52, y, FLOOR, 0.42, 0.36, 126.0)
     for j in (-6.7, 0.0, 6.7):
         pool(WALL - 1.03, j, FLOOR + 11.11, -4.0, j, FLOOR, 0.29, 0.23, 137.0)
