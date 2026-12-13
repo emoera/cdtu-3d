@@ -56,22 +56,23 @@ def _palette(level):
     flow = g.vec('ADD', pos, lift, -1010, 20)
     air = g.noise(flow, 13.5, 1.7, -790, 60, '卷入空气')
     g.set(p.inputs['IOR'], 1.333)
-    g.set(p.inputs['Transmission Weight'], g.remap(air, .34, .644, .68, .04, -510, 70))
+    g.set(p.inputs['Transmission Weight'], g.remap(air, .34, .644, .88, .08, -510, 70))
     g.set(p.inputs['Roughness'], g.remap(air, .37, .67, .08, .31, -510, -220))
     g.set(p.inputs['Normal'], g.bump(air, .37, .017, -490, -510, '水流细纹'))
 
 
-def _keys(obj, first, second, labels):
+def _keys(obj, first, second, labels, centre=.125):
     """Two relative shape keys, with all animated weights clear of the stops.
 
     Blender snaps weights near the slider endpoints. Compensating the Basis
-    for the 1/8 bias keeps the measured acceleration continuous at a crest.
+    for the driver midpoint keeps both oscillators centred on the column.
+    The ballistic keys instead use their initial 1/8 bias.
     """
     mesh = obj.data
     xyz = np.empty(len(mesh.vertices)*3, dtype='f')
     mesh.vertices.foreach_get('co', xyz)
     u, v = (np.asarray(points, dtype='f').ravel() for points in (first, second))
-    xyz -= (u+v)/6
+    xyz -= (u+v)/(.75/centre)
     for name, data in zip(('Basis', *labels), (xyz, xyz+u/.75, xyz+v/.75)):
         block = obj.shape_key_add(name=name)
         block.data.foreach_set('co', data)
@@ -145,8 +146,10 @@ def _flight(col, level, x, y, paths, place):
     packet. Reserve more than a frame below the surface at both ends so
     that the vector pass never sees a reset across the surface.
     """
+    landings = []
     rng = Random(85173+y)
     breakup = Random(4263+y)
+    shear = Random(7249+y)
     count = 31 if level else 38
     lead = .059  # one frame plus clearance for the longest droplet tip
     for j in range(count):
@@ -164,29 +167,52 @@ def _flight(col, level, x, y, paths, place):
             # A few large parcels carry most of the visible splash. Keep
             # the launch sequence independent of their breakup and impact.
             radius = .0028+.021*rng.triangular(0., 1., .31)**1.48
-            stretch = rng.uniform(.0011, .006)
+            # Size the parcel along the tangent independently of exposure.
+            # The vector shutter already integrates the distance it travels.
+            aspect = rng.uniform(.77, 1.34)
             if rng.random() < .096:
-                stretch *= 1.67
+                aspect *= 2.1
+            stretch = min(.008, radius*aspect/sqrt(horizontal**2+.54*vz**2))
             mat = rng.choice(('yb_spray', 'yb_rill', 'yb_foam', 'yb_spray'))
+            if radius > .012 and mat == 'yb_foam':
+                mat = 'yb_rill'
+            if radius <= .014 and mat != 'yb_foam':
+                # Clear beads mostly follow the core. Lighter spray is
+                # dispersed into a wider fan by entrained air.
+                spread = max(.12, (.010-radius)/.006)
+                a = angle+(a-angle)*spread
+                vz = min((period+start-lead)*GRAVITY/2, speed+(vz-speed)*spread)
+                flight = 2*vz/GRAVITY
+                core = run/flight
+                horizontal = core+(horizontal-core)*spread
             origin = x+NOZZLE*cos(a), y+NOZZLE*sin(a)
             vx, vy = horizontal*cos(a), horizontal*sin(a)
             _drop(b, chord, arch, start, period, origin, (vx, vy, vz), radius, stretch, mat)
             if radius > .009:
-                # Small beads peel off the larger parcel. Slightly slower
-                # vertical speeds also keep their resets fully submerged.
+                # A narrow ligament leaves a train of beads. Shear varies
+                # between parcels. Stagger the launch along the same path,
+                # keeping the full clearance before the next packet reset.
+                spread = shear.uniform(.009, .088)
+                delay = 0.
                 for _ in range(breakup.randint(1, 3)):
-                    velocity = (vx+breakup.gauss(0, .084), vy+breakup.gauss(0, .084),
-                                vz*breakup.uniform(.972, 1.))
-                    _drop(b, chord, arch, start, period, origin, velocity,
-                          breakup.uniform(.002, .0058), breakup.uniform(.0007, .0028),
+                    delay += shear.uniform(.003, .017)
+                    vx1, vy1 = vx+breakup.gauss(0, spread), vy+breakup.gauss(0, spread)
+                    speed_z = vz-breakup.uniform(0., 1.4*spread)
+                    child = max(start-delay, 2*speed_z/GRAVITY+lead-period)
+                    _drop(b, chord, arch, child, period, origin, (vx1, vy1, speed_z),
+                          radius*breakup.uniform(.18, .54), breakup.uniform(.0005, .0019),
                           breakup.choice(('yb_spray', 'yb_foam')))
+            # Record each primary parcel once, in lake coordinates. The
+            # surface shader uses this footprint, including smaller spray.
+            px = origin[0]+(vx+WIND[0]*flight)*flight
+            py = origin[1]+(vy+WIND[1]*flight)*flight
+            landings.extend((px, py, radius))
             if radius > .014:
-                px = origin[0]+(vx+WIND[0]*flight)*flight
-                py = origin[1]+(vy+WIND[1]*flight)*flight
                 hits.append((px, py, flight-start, a, radius))
         _packet(b, place, chord, arch, phase, period)
         if hits:
             _burst(col, level, hits, place, phase, period, breakup)
+    return landings
 
 
 def _crest(b, chord, arch, start, period, x, y, angle, rng):
@@ -273,7 +299,7 @@ def _burst(col, level, hits, place, phase, period, rng):
     _packet(b, place, chord, arch, (phase-.5) % 1, period)
 
 
-def _stem(b, sway, x, y, angle, run, speed, rng):
+def _stem(b, sway, x, y, angle, run, speed, rng, omega):
     """Sweep a shared ring along the tangent of the unbroken water column."""
     flight = 2*speed/GRAVITY
     u, v = cos(angle), sin(angle)
@@ -298,7 +324,10 @@ def _stem(b, sway, x, y, angle, run, speed, rng):
         length = hypot(h, dz)
         a, c = dx/h, dy/h
         # Thin the column as parcels peel away at the free end.
-        r = radius*(1-.92*s**2.18)*(1+.19*sin(phase+29*t))
+        if b.lod == 2:
+            r = radius*(1-.92*s**2.18)*(1+.19*sin(phase+29*t))
+        else:
+            r = radius*(1-.84*s**1.72)
         for i in range(sides):
             w = tau*i/sides
             m, k = r*cos(w), r*sin(w)
@@ -307,14 +336,18 @@ def _stem(b, sway, x, y, angle, run, speed, rng):
                 p, q = (j-1)*sides+i, (j-1)*sides+(i+1)%sides
                 faces.append((p, q, q+sides, p+sides))
         if b.lod != 2:
-            # Move each ring as a unit. A travelling pressure variation
-            # also changes its width without kinking the centreline.
+            # The sine/cosine pair depends on (seconds-t), so each
+            # constriction travels away from the pump with its parcel.
+            # Move the tip along the local tangent (<= 1.5 mm vertical error).
             for i, key in enumerate(sway):
-                w = phase-16*t+i*tau/4
-                k = .012*s*s
-                dx, dy, dz = -v*k*sin(w), u*k*sin(w), k*cos(w)
-                pulse = .31*s*sin(phase-32*t+i*tau/4)
-                key.extend((dx+pulse*(xx-px), dy+pulse*(yy-py), dz+pulse*(zz-pz))
+                w = phase+omega*t+i*tau/4
+                k = .087*s**1.63
+                drift = min(.034, .22*end)*s*s*cos(w+phase)
+                bx = dx*drift-c*k*sin(w)
+                by = dy*drift+a*k*sin(w)
+                bz = dz*drift+.75*k*cos(w)
+                pulse = (.26+1.57*s**.77)*sin(w+1.2)
+                key.extend((bx+pulse*(xx-px), by+pulse*(yy-py), bz+pulse*(zz-pz))
                            for xx, yy, zz in verts[-sides:])
     faces.append(tuple(range(n*sides, (n+1)*sides)))
     b.mesh(verts, faces, 'yb_stream' if b.lod != 2 else 'yb_spray')
@@ -355,6 +388,7 @@ def build(plan, col, level):
         obj.data.polygons.foreach_set('use_smooth', np.ones(len(obj.data.polygons), bool))
 
     for x, y in AERATORS:
+        omega = 17.+4.2*sin(rotation(y))
         paths = []
         b = Kit('博翠湖 · 曝气水花', col, lod=level, uv=False)
         rng = Random(y+1913)
@@ -367,12 +401,13 @@ def build(plan, col, level):
             run = max(2.05, min(4.78, r-NOZZLE+rng.gauss(0, .41)))
             speed = rng.uniform(4.27, 6.)
             paths.append((a, run, speed))
-            _stem(b, sway, x, y, a, run, speed, rng)
+            _stem(b, sway, x, y, a, run, speed, rng, omega)
         obj = b.flush()
         place(obj)
         if level == 2:
             _web_wakes(col, rng, x, y, place)
             continue
-        for j, key in enumerate(_keys(obj, *sway, ('水柱起伏 1', '水柱起伏 2'))):
-            key.driver_add('value').driver.expression = f'0.5+0.368*sin(frame*0.667+{y+j*tau/4})'
-        _flight(col, level, x, y, paths, place)
+        for j, key in enumerate(_keys(obj, *sway, ('水柱起伏 1', '水柱起伏 2'), centre=.5)):
+            key.driver_add('value').driver.expression = f'0.5+0.368*sin((frame-1)*{omega/24}+{y+j*tau/4})'
+        obj['nozzle_xy'] = (x, y)
+        obj['landing_xy_radius'] = _flight(col, level, x, y, paths, place)

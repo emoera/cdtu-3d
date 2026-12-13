@@ -69,7 +69,7 @@ def foliage(scene):
 
 def install(scene):
     canopy(scene)
-    aeration()
+    aeration(scene)
     foliage(scene)
     for mat in bpy.data.materials:
         if mat.name not in {'room_led0','room_led1','room_spot'}:continue
@@ -139,17 +139,22 @@ def rootbeds(plan, col, level):
     build(plan, col, level)
 
 
-def aeration():
+def aeration(scene=None):
     """Gravity waves from the three aerators, in lake coordinates and seconds."""
     from math import atan2,cos,sin,sqrt,tau
-    from yibin_camera import world,YAW
     mat=bpy.data.materials.get('water')
     if not mat or not mat.node_tree:return
     g=Graph(mat.node_tree)
     shader=next(n for n in mat.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
     origin=g.node('NewGeometry',-2210,-1240,'世界坐标').outputs['Position']
-    # Phase speed of a deep-water wave, omega**2=g*k. The spectrum covers
-    # capillary-scale wind chop plus two 0.44 / 0.76 metre gravity-wave bands.
+    # Lake UVs are world XY on the flat surface. Animated crest UVs were
+    # set at mid-flight. Project them at their *current* position instead.
+    plane = g.vec('MULTIPLY', origin, (1., 1., 0.), -2700, -1130)
+    for node in list(mat.node_tree.nodes):
+        if node.label == '米制 UV':
+            for link in list(node.outputs['UV'].links):
+                g.set(link.to_socket, plane)
+    # Deep-water gravity waves with omega**2=g*k, from 12.2 to 72 cm.
     t=g.node('Value',-1810,-1720,'时间，秒').outputs[0]
     t.driver_add('default_value').driver.expression='(frame-1)/24.0'
     # Disperse wind waves even outside the aerators. A change of W alone in
@@ -191,103 +196,57 @@ def aeration():
     ripple=g.op('MULTIPLY',ripple,strength,-995,-4900)
     crest=g.bump(ripple,.61,.0043,-795,-2710,'斜风毛细波与重力波')
     g.set(crest.node.inputs['Normal'],shader.inputs['Normal'].links[0].from_socket)
-    from yibin_fountain import AERATORS,MEAN_T2,WATER,WIND,RIM,LOBES,rotation
-    def centre(x,y):
-        return world((x+WIND[0]*MEAN_T2,y+WIND[1]*MEAN_T2,WATER))
-    dist=None
-    for j,(x,y) in enumerate(AERATORS):
-        distance=g.node('VectorMath',-1990,-990-164*j,'至喷头距离')
-        distance.operation='DISTANCE'
-        g.set(distance.inputs[0],origin);g.set(distance.inputs[1],centre(x,y))
-        d=distance.outputs['Value']
-        dist=d if dist is None else g.op('MINIMUM',dist,d,-1720,-960-170*j)
-    # Mean landing band. Inward and outward fronts propagate from where
-    # jets actually land, offset by wind and broadened by speed variance.
-    landing=g.op('SUBTRACT',dist,RIM,-1590,-566)
-    envelope=g.op('ABSOLUTE',landing,0,-1410,-572)
-    inner=g.remap(envelope,.09,1.77,1.,0.,-1200,-542,'落点范围')
-    inner.node.interpolation_type='SMOOTHERSTEP'
+    scene = scene or bpy.context.scene
+    heads = [o for o in scene.objects if 'landing_xy_radius' in o]
+    g.set(shader.inputs['Normal'], crest)
+    g.set(shader.inputs['Coat Normal'], crest)
+    if not heads:
+        return
 
-    # Inside the falling curtain, suppress both incoming wind normals.
-    # Keep them intact outside the disturbed water at all three heads.
-    sheltered=g.remap(dist,3.95,6.95,.89,0.,-1200,-1200,'喷淋区风浪衰减')
-    sheltered.node.interpolation_type='SMOOTHERSTEP'
-    calm=g.mix(crest,origin.node.outputs['Normal'],sheltered,-542,-2640)
-    # A continuous fountain is not a single impulse. Sample asymmetric
-    # groups of landings, each with independent bandwidth and lifetime.
-    # Take the nearest aerator in *world* space so transmission/reflection
-    # rays and an observer walking around the lake see the same crests.
-    nearest=None
-    for j,(x,y) in enumerate(AERATORS):
-        site=centre(x,y)
-        v=g.vec('SUBTRACT',origin,site,-4100,-7420-j*310)
-        # Rotate back to the local head so that the jets and foam share
-        # the same sources even when the head is turned in plan.
-        turn=g.node('VectorRotate',-3920,-7420-j*310,'喷头局部方位')
-        turn.rotation_type='Z_AXIS'
-        g.set(turn.inputs[0],v)
-        g.set(turn.inputs['Angle'],-YAW-rotation(y))
-        d=g.vec('DOT_PRODUCT',v,v,-3900,-7690-j*310)
-        valid=g.op('LESS_THAN',d,16.**2,-3700,-7420-j*310)
-        vec=g.vec('SCALE',turn.outputs[0],valid,-3490,-7420-j*310)
-        nearest=vec if nearest is None else g.vec('ADD',nearest,vec,-3300,-7420-j*310)
-    result=impact=None
-    for i,(azimuth,r0,wavelength) in enumerate(LOBES):
-        y=-8440-494*i
-        v=g.vec('SUBTRACT',nearest,(r0*cos(azimuth),r0*sin(azimuth),0.),-3170,y)
-        d2=g.vec('DOT_PRODUCT',v,v,-2950,y)
-        length=g.op('SQRT',d2,0.,-2740,y)
-        patch=g.remap(length,.21,1.41,.98,0.,-2500,y+213,'落水簇')
-        impact=patch if impact is None else g.op('MAXIMUM',impact,patch,-2290,y+210)
-        fade=g.remap(length,.38,3.52+.52*cos(i*3.),1.,0.,-2510,y+78,'局部波衰减')
-        fade.node.interpolation_type='SMOOTHERSTEP'
-        # Gusts advect individual wave packets. Their phase speed varies
-        # with wavelength and the strength of the source varies over time.
-        phase=g.noise(origin,.69,1.86,-2810,y-179,'断续波列',.018+.002*i)
-        drift=g.remap(phase,.278,.684,-.162,.165,-2520,y-194)
-        moved=g.op('ADD',length,drift,-2280,y-120)
-        k=tau/wavelength
-        angle=g.op('MULTIPLY',moved,k,-2060,y-120)
-        offset=g.op('MULTIPLY',t,sqrt(k*9.81),-2060,y-294)
-        w=g.op('SUBTRACT',angle,offset,-1850,y-120)
-        sine=g.op('SINE',w,0,-1670,y-120)
-        group=g.remap(phase,.29,.62,.1,.97,-1680,y-320)
-        a=g.op('MULTIPLY',fade,group,-1490,y+43)
-        part=g.op('MULTIPLY',a,sine,-1280,y-81)
-        result=part if result is None else g.op('ADD',result,part,-1070,y)
-    # The ballistic impact zone stays at the jets. Foam surviving on the
-    # surface drifts downwind and breaks into rafts larger than the bubbles.
-    # Sample in world metres, so neighbouring heads see different patches.
-    # Estimated surface drift ~.22 m/s, foam turnover ~2 s.
-    heading=YAW+atan2(WIND[1],WIND[0])
-    travel=g.vec('SCALE',(-.22*cos(heading),-.22*sin(heading),0.),t,-3090,-6060)
-    flow=g.vec('ADD',origin,travel,-2870,-6060)
-    rafts=g.noise(flow,.47,1.4,-2660,-6010,'漂移与消散',.047)
-    coverage=g.remap(rafts,.458,.572,.022,1.,-2430,-6030,'连片泡沫')
-    coverage.node.interpolation_type='SMOOTHERSTEP'
-    curtain=g.mix(inner,impact,.865,-1980,-6230,label='落点覆盖率')
-    churn=g.remap(dist,.25,3.29,.23,0.,-1990,-5950,'喷头附近扰动')
-    zone=g.op('MAXIMUM',curtain,churn,-1740,-6020)
-    # Residual spray continues to roughen the water where bubbles collapse.
-    broken=g.remap(coverage,0.,1.,.41,1.,-1970,-5630,'泡沫消散后余波')
-    rough=g.op('MULTIPLY',zone,broken,-1470,-5720)
-    froth=g.noise(flow,3.08,2.4,-1870,-6470,'碎浪乳化',.014)
-    bubbles=g.noise(flow,19.31,2.3,-1850,-6780,'气泡破裂',.006)
-    porous=g.mix(froth,bubbles,.325,-1530,-6680)
-    rms=g.remap(porous,.415,.617,.018,1.,-1290,-6310)
-    foam=g.op('MULTIPLY',rms,coverage,-1100,-6360)
-    cap=g.op('MULTIPLY',foam,zone,-878,-6170)
-    paint=shader.inputs['Base Color']
-    original=paint.links[0].from_socket if paint.is_linked else paint.default_value[:]
-    g.set(paint,g.mix(original,(.56,.74,.73,1.),cap,-770,-5990,label='曝气白沫'))
-    g.set(shader.inputs['Roughness'],g.remap(rough,0.,1.,.066,.32,-760,-6410))
-    g.set(shader.inputs['Coat Roughness'],g.remap(rough,0.,1.,.075,.31,-760,-6610))
-    g.set(shader.inputs['Coat Weight'],g.remap(rough,0.,1.,.44,.041,-760,-6810))
-    scatter=g.op('MULTIPLY',rough,porous,-1130,-5720)
-    local=g.bump(scatter,.91,.086,-772,-5710,'回溅扰动')
-    g.set(local.node.inputs['Normal'],calm)
-    live=g.remap(dist,6.,9.,1.,0.,-883,-9483)
-    amp=g.op('MULTIPLY',live,result,-677,-9432)
-    normal=g.bump(amp,.66,.0082,-292,-1132,'分簇落水与波列传播')
-    g.set(normal.node.inputs['Normal'],local)
-    g.set(shader.inputs['Normal'],normal);g.set(shader.inputs['Coat Normal'],normal)
+    from yibin_fountain import WIND
+    from yibin_impact import response
+
+    dist, wave, (impact, spread, eddies) = response(g, plane, t, heads)
+    # Within the falling spray the wind spectrum loses energy. The waves
+    # from individual landings can still cross the inner pool.
+    live = g.remap(dist, 4.15, 7.49, 1., 0., -1190, -1810, '喷淋范围')
+    live.node.interpolation_type = 'SMOOTHERSTEP'
+    sheltered = g.op('MULTIPLY', live, .52, -930, -1820)
+    calm = g.mix(crest, origin.node.outputs['Normal'], sheltered, -540, -2670,
+                 label='喷淋区风浪衰减')
+    # Project all effects on the same physical surface. Surface froth
+    # travels downwind at about 22 cm/s, finer bubbles turn over faster.
+    heading = heads[0].rotation_euler.z + atan2(WIND[1], WIND[0])
+    travel = g.vec('SCALE', (-.22*cos(heading), -.22*sin(heading), 0.), t, -3880, -9050)
+    flow = g.vec('ADD', plane, travel, -3650, -9050)
+    rafts = g.noise(flow, 1.43, 1.5, -3390, -8980, '漂移与消散', .014)
+    froth = g.noise(flow, 6.54, 1.65, -3390, -9340, '碎浪乳化', .0073)
+    bubbles = g.noise(flow, 18.7, 1.2, -3390, -9720, '气泡破裂', .0039)
+    # A sharp core at the measured impacts gives way to sparse moving
+    # flecks. A dissipating wake can still disturb a reflection after the
+    # last visible bubble has burst.
+    zone = g.mix(impact, spread, .29, -2930, -8910, label='落点覆盖率')
+    coverage = g.remap(rafts, .32, .65, .13, 1., -2930, -9150, '连片泡沫')
+    porous = g.mix(froth, bubbles, .41, -2940, -9480)
+    white = g.remap(porous, .455, .623, 0., 1., -2690, -9470, '细碎泡沫')
+    cap = g.op('MULTIPLY', white, coverage, -2420, -9300)
+    cap = g.op('MULTIPLY', cap, zone, -2200, -9220)
+    paint = shader.inputs['Base Color']
+    original = paint.links[0].from_socket if paint.is_linked else paint.default_value[:]
+    g.set(paint, g.mix(original, (.56, .72, .71, 1.), cap, -690, -9000, label='曝气白沫'))
+    pool = g.op('MULTIPLY', live, .36, -2910, -10090)
+    rough = g.op('ADD', pool, g.mix(eddies, spread, .51, -2900, -10370), -2680, -10100)
+    rough = g.op('MULTIPLY', rough, live, -2460, -10100)
+    texture = g.mix(rough, cap, .43, -2090, -9750)
+    g.set(shader.inputs['Roughness'], g.remap(texture, 0., 1., .066, .242, -1030, -9310))
+    g.set(shader.inputs['Coat Roughness'], g.remap(texture, 0., 1., .075, .219, -1030, -9570))
+    g.set(shader.inputs['Coat Weight'], g.remap(texture, 0., 1., .44, .07, -1030, -9800))
+    swell = g.bump(g.op('MULTIPLY', wave, live, -996, -8190),
+                   .88, .052, -740, -8200, '分簇落水与波列传播')
+    g.set(swell.node.inputs['Normal'], calm)
+    chop = g.op('SUBTRACT', porous, .5, -2410, -10500)
+    scatter = g.op('MULTIPLY', chop, rough, -2100, -10290)
+    local = g.bump(scatter, .91, .043, -410, -10220, '回溅扰动')
+    g.set(local.node.inputs['Normal'], swell)
+    g.set(shader.inputs['Normal'], local)
+    g.set(shader.inputs['Coat Normal'], local)
