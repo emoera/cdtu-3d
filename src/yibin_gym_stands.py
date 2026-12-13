@@ -193,11 +193,13 @@ def _front(b):
         # continue down into the four notches above the folded stairs.
         bays = round(width / 1.22)
         bars = bars_per_bay * bays
-        for i in range(bars):
-            yc = y + width * i / bars
+        # The lower panels carry both shared end posts down to the sill.
+        # Start each run at its left edge, half a span from the panel centre.
+        indices = range(1, bars) if bottom == DECK else range(bars + 1)
+        for i in indices:
+            yc = y + width * (i / bars - 0.5)
             d = 0.048 if i % bars_per_bay == 0 else 0.018
             b.box((4.775, yc, (bottom + top) / 2), (d, d, top - bottom), RAIL)
-    b.box((4.775, 18, (2.68 + top) / 2), (0.048, 0.048, top - 2.68), RAIL)
     b.box((4.775, 0, top), (0.064, 36, 0.064), RAIL)
 
 
