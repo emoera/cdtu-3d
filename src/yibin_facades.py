@@ -1417,6 +1417,9 @@ def _tower(b,w,d,h,floors,seed,entrance):
     """Residential slabs. Two projecting stairs or one bronze crown."""
     _weathered_render(b)
     high = floors>=14
+    detailed_tower = high and b.lod<2 and b.uv
+    if detailed_tower:
+        import yibin_towers
     pitch = h/floors
     b.box((0,0,h*.5),(w-.46,d-.46,h),'cdtuf_ceiling')
     for k,f in enumerate(_sides(b,w,d)):
@@ -1442,8 +1445,11 @@ def _tower(b,w,d,h,floors,seed,entrance):
                         for side in (-1,1):
                             f.box(x+side*step*.401,.163,z-.431,.064,.531,.889,'silver')
                 else:
-                    f.sheet(x,-.21,z,step-.36,pitch-1.04,
-                            rng.choice(('glass_dark','glass','glass')))
+                    if detailed_tower:
+                        yibin_towers.window(f,x,z,step-.36,pitch-1.04,rng)
+                    else:
+                        f.sheet(x,-.21,z,step-.36,pitch-1.04,
+                                rng.choice(('glass_dark','glass','glass')))
                     if b.lod<2:
                         f.box(x,-.092,z,.055,.25,pitch-1.03,'frame')
                         f.box(x,-.095,z+.48,step-.37,.24,.049,'frame')
@@ -1452,8 +1458,13 @@ def _tower(b,w,d,h,floors,seed,entrance):
             for s in (-1,1):
                 x = s*w*.197
                 core_w = w*.167
-                f.box(x,.193,h*.5+2.64,core_w,1.96,h+5.28,'plaster')
+                if detailed_tower:
+                    yibin_towers.stairs(f,x,core_w,h,floors)
+                else:
+                    f.box(x,.193,h*.5+2.64,core_w,1.96,h+5.28,'plaster')
                 f.box(x,.186,h+5.3,core_w+.17,2.14,.119,'stone')
+                if detailed_tower:
+                    continue
                 for i in range(floors+1):
                     for side in (-1,1):
                         c = x+side*core_w*.313
