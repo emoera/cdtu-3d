@@ -4,7 +4,7 @@ November 2020 photographs, with later school images for the lectern,
 perforated panels and first tables. Dimensions, pitch, rake, hidden rows and
 seating blocks are working estimates. No campus coordinates. No event media.
 """
-from math import cos, exp, pi, sin, sqrt, tau
+from math import cos, exp, pi, sin, tau
 from random import Random
 
 from lookdev import Graph
@@ -93,7 +93,7 @@ def _surfaces(mat, p, name):
 
 def finishes(b):
     for name, tint, rough, metallic, glow in (
-        (RED, '#b90836', .79, 0, 0), (BEECH, '#873c23', .46, 0, 0),
+        (RED, '#a51331', .79, 0, 0), (BEECH, '#873c23', .46, 0, 0),
         (ARM, '#d88641', .38, 0, 0), (EDGE, '#b37045', .46, 0, 0),
         (TABLE, '#532924', .38, 0, 0), (DECK, '#c99359', .49, 0, 0),
         (WALL, '#d5ab60', .68, 0, 0), (METAL, '#25242a', .37, .38, 0),
@@ -113,7 +113,7 @@ def finishes(b):
                 mat.cycles.emission_sampling = 'NONE'
         if name in (TV, LED, SCREEN, SHADE, WINDOW, SASH, SPOT, STRIP):
             _surfaces(mat, p, name)
-        if name not in (WALL, BEECH, ARM, DECK, TABLE, RED, GOLD) or p.inputs['Base Color'].is_linked:
+        if name not in (WALL, BEECH, ARM, EDGE, DECK, TABLE, RED, GOLD) or p.inputs['Base Color'].is_linked:
             continue
         g = Graph(mat.node_tree)
         pos = g.node('TexCoord', -2530, 200).outputs['Object']
@@ -121,7 +121,7 @@ def finishes(b):
         offset = g.vec('SCALE', (4.49, 1.08, 2.37), seed, -2310, 52)
         xyz = g.vec('ADD', pos, offset, -2090, 230)
         if name == RED:
-            p.inputs['Sheen Tint'].default_value = (.86, .245, .279, 1.)
+            p.inputs['Sheen Tint'].default_value = (.69, .202, .185, 1.)
             p.inputs['Specular IOR Level'].default_value = .12
             # The pressure on the pile is broader than the fibre bump.
             direction = g.vec('MULTIPLY', xyz, (1., .75, 2.7), -1820, 305)
@@ -133,9 +133,35 @@ def finishes(b):
             lint = g.remap(nap, .23, .72, .88, 1.1, -1220, 16)
             base = g.op('MULTIPLY', marks, dye, -1000, 526)
             value = g.op('MULTIPLY', base, lint, -774, 137)
-            g.set(p.inputs['Sheen Weight'], g.remap(brushed, .2, .76, .07, .23, -601, 701))
+            g.set(p.inputs['Sheen Weight'], g.remap(brushed, .2, .76, .08, .20, -601, 701))
             g.set(p.inputs['Roughness'], g.remap(brushed, .23, .76, .87, .63, -671, 392))
             g.set(p.inputs['Normal'], g.bump(fibre, .24, .00055, -408, -92))
+        elif name == BEECH:
+            # Curved gloss-lacquered wood. The large blooms are reflected
+            # room lights, broken up by changes in grain and surface wear.
+            warp = g.noise(xyz, 2.17, 2.2, -1770, 655, '木纹缓弯')
+            drift = g.vec('SCALE', (.073, 0., .025), warp, -1520, 570)
+            cut = g.vec('ADD', xyz, drift, -1310, 411)
+            vec = g.vec('MULTIPLY', cut, (12., 1.5, .76), -1100, 443)
+            grain = g.noise(vec, 4.5, 3., -886, 534, '曲木饰面')
+            polish = g.noise(xyz, 7.3, 3., -1120, -116, '漆面擦痕')
+            gloss = g.remap(polish, .16, .78, .17, .35, -706, 25)
+            stain = g.remap(grain, .19, .8, .74, 1.18, -660, 528)
+            tone = g.remap(seed, 0., 1., .89, 1.095, -850, 844)
+            value = g.op('MULTIPLY', stain, tone, -465, 563)
+            p.inputs['Coat Weight'].default_value = .39
+            g.set(p.inputs['Coat Roughness'], gloss)
+            g.set(p.inputs['Roughness'], g.remap(polish, .16, .78, .28, .44, -550, -251))
+            g.set(p.inputs['Normal'], g.bump(grain, .13, .00028, -385, -88))
+        elif name == EDGE:
+            # Thin glue lines run within the rounded trim. UV.v follows
+            # the thickness of the board, even at the four corners.
+            uv = g.node('TexCoord', -1390, 260).outputs['UV']
+            phase = g.vec('DOT_PRODUCT', uv, (0., 5*tau, 0.), -1170, 245)
+            line = g.op('COSINE', phase, 0., -963, 219)
+            value = g.remap(line, -.97, -.28, .60, 1., -761, 330, '夹板层纹')
+            p.inputs['Coat Weight'].default_value = .24
+            p.inputs['Coat Roughness'].default_value = .26
         elif name == GOLD:
             cut = g.vec('MULTIPLY', xyz, (.43, 1.3, 26.), -1770, 315)
             scuffs = g.noise(cut, 33., 2., -1520, 358, '横向拉丝')
@@ -219,12 +245,17 @@ def _rear(x, z):
     return .162*(1.035-z)+.031*(x/.235)**2
 
 
-def _corner(x, half_width, radius):
-    t = max(0., (abs(x)-half_width+radius)/radius)
-    return radius*(1.-sqrt(max(0., 1.-t*t)))
+def _shoulders(width, radius, steps, intervals, inset=0.):
+    """Symmetric circular fillets, tangent to the central span at both ends."""
+    middle, r = width-radius, radius-inset
+    arc = [(middle+r*sin(a), radius-r*cos(a))
+           for a in (i*pi/(2*steps) for i in range(steps+1))]
+    span = [(-x, h) for x, h in reversed(arc)]
+    span.extend((middle*(2*i/intervals-1.), inset) for i in range(1, intervals))
+    return span+arc
 
 
-def _cushion(b, rng):
+def _cushion(b, rng, cloth):
     """Across the crown, vary foam set and tension independently of the shell."""
     # Front panel, crown, welt and rear panel. Keep the seam above the
     # plywood lip. Offsets and compressed foam are estimates, in metres.
@@ -241,18 +272,28 @@ def _cushion(b, rng):
     radius = rng.uniform(.04, .057)
     width = rng.uniform(.243, .246)
     roll = rng.uniform(-.0018, .0018)
+    # Tension at the welting is distinct from the foam shape. Let the
+    # seam move gently between the sewn ends without moving the plate.
+    slack = cloth.uniform(-.0035, .004)
+    phase = cloth.uniform(-pi, pi)
+    drift = cloth.uniform(-.0031, .0031)
+    tuck = cloth.uniform(-.154, .154)
+    take = cloth.uniform(.001, .006)
+    span = cloth.uniform(.036, .072)
     rings = []
-    for t in (-1., -.997, -.986, -.961, -.92, -.85, -.75, -.6, -.45, -.3, -.15, 0.,
-              .15, .3, .45, .6, .75, .85, .92, .961, .986, .997, 1.):
-        x = width*t
-        edge = _corner(x, width, radius)
+    for x, edge in _shoulders(width, radius, 12, 16):
+        t = x/width
         set_in = depth*exp(-((x-pinch)/.058)**2)
-        lift = crown*(1.-t*t)+lean*t-set_in
+        dent = take*exp(-((x-tuck)/span)**2)
+        lift = crown*(1.-t*t)+lean*t-set_in-.67*dent
+        pull = slack+.00165*sin(5*t+phase)+drift*t-.56*dent
         ring = []
         for dy, z in profile:
             high = min(1., max(0., (z-.91)/.1))
+            seam = exp(-((z-1.008)/.033)**2) if dy < .016 else 0.
             h = z + high*(lift-edge) + max(0., (.40-z)/.09)*edge
-            takeup = high*(roll*t-.34*set_in)
+            h += seam*pull*(1.-abs(t)**8)
+            takeup = high*(roll*t-.34*set_in-.21*dent)
             y = .057+(dy-.057)*(1.-.68*abs(t)**20)+takeup
             ring.append((x, _rear(x, h)+y, h))
         rings.append(ring)
@@ -260,25 +301,40 @@ def _cushion(b, rng):
 
 
 def _ply(b):
-    """Continuous curved laminate with a small exposed, lighter edge."""
-    profile = ((-.013, .405), (.002, .405), (.005, .410),
-               (.005, .966), (.001, .973), (-.01, .973),
-               (-.017, .969), (-.019, .965), (-.019, .411))
-    rings = []
-    for x in (-.226, -.224, -.22, -.209, -.183, -.131, -.064, 0.,
-              .064, .131, .183, .209, .22, .224, .226):
-        corner = _corner(x, .226, .043)
-        ring = []
-        for dy, z in profile:
-            h = z+corner if z < .65 else z-corner
-            y = -.007+(dy+.007)*(1.-.35*(x/.226)**64)
-            ring.append((x, _rear(x, h)+y, h))
-        rings.append(ring)
-    start = len(b.indices)
-    _loft(b, rings, BEECH)
+    """A single bent shell with a rolled outer lip and continuous ply edge."""
+    # Keep the old fastening planes (-19, +5 mm). Each ring follows a
+    # smaller concentric radius at the corners of the 43 mm roundover.
+    points, faces, sides = [], [], []
+    section = ((.004, -.019), (.0024, -.019), (.0012, -.01868),
+               (.00032, -.0178), (0., -.0166), (0., .0034), (.0016, .005))
+    previous, v0 = None, 0.
+    start = len(b.f)
+    for k, (inset, offset) in enumerate(section):
+        v1 = (offset+.019)/.024
+        span = _shoulders(.226, .043, 12, 12, inset)
+        base = len(points)
+        for sign in (-1, 1):
+            for x, h in span:
+                z = .689+sign*(.284-h)
+                points.append((x, _rear(x, z)+offset, z))
+        n = len(span)
+        ring = list(range(base, base+n))+list(range(base+2*n-1, base+n-1, -1))
+        if k in (0, len(section)-1):
+            for i in range(base, base+n-1):
+                face = (i, i+1, i+1+n, i+n)
+                faces.append(face if k == 0 else face[::-1])
+        if previous is not None:
+            for i, v in enumerate(ring):
+                j = (i+1) % len(ring)
+                if k in (4, 5):
+                    sides.append(len(faces))
+                    b.print_uv[start+len(faces)] = [(0., v0), (0., v1), (1., v1), (1., v0)]
+                faces.append((previous[i], v, ring[j], previous[j]))
+        previous, v0 = ring, v1
+    b.mesh(points, faces, BEECH)
     edge = b.slots.setdefault(EDGE, len(b.slots))
-    for i in range(len(rings)-1):
-        b.indices[start+2+i*len(profile)+4] = edge
+    for i in sides:
+        b.indices[start+i] = edge
 
 
 def _plate(b, rng):
@@ -307,7 +363,7 @@ def _plate(b, rng):
 def seat(b, variant):
     """Padded seat with raked back, plywood shell, tag and diamond mesh pocket."""
     rng = Random(5610+variant)
-    _cushion(b, rng)
+    _cushion(b, rng, Random(56040+variant))
     _ply(b)
     _plate(b, rng)
     # A lower cross member connects each shell to its two shared pedestals.
