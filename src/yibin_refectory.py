@@ -88,10 +88,12 @@ def _polished_stone(g, p, m, point, island):
 
 
 def _palette(b):
+    from yibin_hatch import palette as hatch_palette
     from yibin_lobby import _brushed, _glazing
     _glazing(b, 'room_dine_door', FLOOR)
     _glazing(b, 'room_dine_guard', FLOOR, 0)
     _brushed(b, 'room_dine_inox', '#b9bdc1', .198, .88, FLOOR)
+    hatch_palette(b)
     if not b.lod:
         _vessel_finishes(b)
     for name, color, rough, metal in (
@@ -217,46 +219,21 @@ def _ceiling(r):
 
 def _board(r, x, y, top, w, d, radius):
     """White edging around a thin amber laminate with rounded corners."""
-    if r.lod:
-        r.box(x, y, top-.019, w, d, .038, 'room_dine_maple')
-        return
-    points = []
-    steps = 3 if w > 1. else 1
-    for k, (dx, dy) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
-        for j in range(steps+1):
-            a = pi*.5*(k+j/steps)
-            points.append((x+dx*(w/2-radius)+radius*cos(a), y+dy*(d/2-radius)+radius*sin(a)))
-    n = len(points)
-    rings = [(u, v, z) for z in (top-.034, top-.003) for u, v in points]
-    sides = [(i, (i+1)%n, n+(i+1)%n, n+i) for i in range(n)]
-    r.mesh(rings, sides+[tuple(reversed(range(n)))], 'room_dine_trim')
-    r.mesh(rings[n:]+[(x+(u-x)*.993, y+(v-y)*.99, top) for u, v in points],
-           sides+[tuple(range(n, 2*n))], 'room_dine_maple')
+    from yibin_dining_steel import board
+    board(r, x, y, top, w, d, radius)
 
 
 def _back_support(r, x, y, sign):
     """Bent rectangular steel section from outer feet to the round backs."""
-    n = 2 if r.lod else 6
-    points = []
-    for i in range(-1, n+1):
-        a = max(0, i)*pi/(2*n)
-        for u, v in ((-.018, -.022), (.018, -.022), (.018, .022), (-.018, .022)):
-            points.append((x+u, y+sign*(BACK_Y+(.165+v)*cos(a)),
-                           .008 if i < 0 else .517+(BACK_Z-.517+v)*sin(a)))
-    faces = []
-    for i in range(0, 4*(n+1), 4):
-        for j in range(4):
-            a, b = i+j, i+(j+1)%4
-            faces.append((a, b, b+4, a+4))
-    faces += [(3, 2, 1, 0), tuple(range(4*n+4, 4*n+8))]
-    if sign < 0:
-        faces = [tuple(reversed(q)) for q in faces]
-    r.mesh(points, faces, 'room_dine_frame')
+    from yibin_dining_steel import tube
+    tube(r, x, y, sign, BACK_Y, BACK_Z)
 
 
 def _table(r, x, y):
     """Y05 image 4 and Y23/682. One centre post, paired seats and a book rack."""
-    dark = 'room_dine_frame'
+    from yibin_dining_steel import BRACE, finishes, rail
+    finishes(r.b)
+    dark = BRACE
     _board(r, x, y, .756, 1.414, TABLE_DEPTH, .037)
     from yibin_dining_panels import decal
     decal(r, x, y)
@@ -297,12 +274,10 @@ def _table(r, x, y):
         # The middle upright ends at the crossbar. Only the outer feet
         # continue down to the floor. No toe posts under the seats.
         v = y+side*BACK_Y
-        r.rod((x-.668, v, BACK_Z), (x+.668, v, BACK_Z), .044, 'room_dine_maple', 10 if r.lod else 24)
+        rail(r, x, v, BACK_Z)
         r.box(x, y+side*(BACK_Y+SEAT_Y)*.5, .388, .035, BACK_Y-SEAT_Y+.04, .04, dark)
         r.box(x, v, (.39+BACK_Z)*.5, .032, .038, BACK_Z-.39, dark)
         if not r.lod:
-            for u in (-.653, 0., .653):
-                r.rod((x+u-.021, v, BACK_Z), (x+u+.021, v, BACK_Z), .047, dark, 16)
             for z in (.377, .399):
                 r.rod((x, y+side*(SEAT_Y+.025), z), (x, y+side*(SEAT_Y+.030), z),
                       .006, 'room_dine_inox', 6)
@@ -382,13 +357,10 @@ def _terminal(r, x, y):
 
 
 def _vessel_finishes(b):
-    """Keep the casework and number decal flat. Only turned vessels interpolate."""
-    from yibin_lobby import _brushed
-    _brushed(b, 'room_dine_turned', '#b9bdc1', .247, .91)
-    steel = b.mat('room_dine_turned')
+    """Interpolate turned vessels independently of flat counters and decals."""
+    from yibin_hatch import finish
+    finish(b)
     glaze = b.define('room_dine_glaze', '#eee9da', .176)
-    if getattr(steel, 'node_tree', None):
-        steel['soft_fabric'] = True  # Kit.flush interpolates vertex normals.
     if not getattr(glaze, 'node_tree', None) or glaze.get('soft_fabric'):
         return
     from lookdev import Graph
@@ -496,6 +468,9 @@ def _tray(r, x, y, z):
 
 def _service(r):
     """Stone ledges, stainless rails and real pass-throughs below fixed glass."""
+    import yibin_hatch as hatch
+    from yibin_counter import panels
+
     dark, steel = 'room_dine_frame', 'room_dine_inox'
     y = 14.9
     step = 1.93
@@ -504,10 +479,10 @@ def _service(r):
     r.box(0, y-.271, .069, width, .023, .138, steel)
     r.box(0, y-.06, .917, width+.052, 1.023, .074, 'room_dine_quartz')
     r.box(0, y-.518, .862, width+.039, .105, .046, dark)
-    r.box(0, y+.104, 2.765, width, .342, .991, 'room_dine_marble')
-    r.box(0, y-.082, 2.603, width, .061, .682, dark)
-    r.box(0, y-.007, 1.325, width, .073, .069, steel)
-    r.box(0, y-.007, 2.23, width, .083, .092, steel)
+    # Both fascia sections meet the head rail at 2.265 m.
+    r.box(0, y+.104, 2.76275, width, .342, .9955, 'room_dine_marble')
+    r.box(0, y-.082, 2.6045, width, .061, .679, dark)
+    hatch.rails(r, y, width)
     for s in (-1, 1):
         bay = (r.width-width)/2
         u = s*(width+bay)/2
@@ -520,27 +495,14 @@ def _service(r):
         r.box(u, y-.248, 2.477, .375, .054, .152, 'room_dine_mint')
     for i in range(-6, 7):
         x = i*step
-        r.box(x, y, 1.607, .071, .096, 1.307, steel)
-        r.box(x, y-.049, 1.777, .018, .009, .855, 'room_flash')
+        hatch.post(r, x, y)
         if i == 6:
             continue
         u = x+step/2
-        r.pane(u, y, 1.347, step-.045, 2.198, 'room_dine_guard')
-        r.box(u, y-.017, 1.799, .038, .043, .828, steel)
-        from yibin_counter import panels
+        hatch.guards(r, u, y, step)
         panels(r, i + 6, u, y, step)
         r.box(u, y+.139, 2.224, step-.086, .094, .035, 'room_led0')
-        if i % 2 == 0:
-            _terminal(r, x+.245, y-.247)
-        if r.lod:
-            continue
-        if i in (-5, -1, 3):
-            for k in range(3):
-                _tray(r, u+.239, y+.211, .954+.014*k)
-        if i in (-4, 0, 3):
-            _tray(r, u+.054, y-.282, .954)
-        if i in (-3, 0, 2, 4):
-            _bowl(r, u+.539, y+.104, .954, stack=4)
+        hatch.arrange(r, i, x, y, step, _terminal, _bowl, _tray)
     _marker(r, 0, y-.055)
     # A shallow prep zone backed by the original courtyard wall.
     r.box(0, 16.84, .451, width, .723, .9, 'room_shade0')
@@ -553,8 +515,9 @@ def _service(r):
         if not r.lod:
             r.box(x, 17.038, 1.603, step-.038, .36, .044, steel)
             for s in (-1, 1):
-                r.box(x+s*.87, 17.126, 1.521, .043, .07, 1.041, steel)
-                _pail(r, x+s*.577, 16.863, .91+.043/2)
+                # Posts bear between the worktop and the underside of the shelf.
+                r.box(x+s*.87, 17.126, 1.25625, .043, .07, .6495, steel)
+            hatch.prep(r, x, i, _pail)
 
 
 def build(b, width, pitch, ground, inner):

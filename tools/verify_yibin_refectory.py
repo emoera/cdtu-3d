@@ -201,6 +201,90 @@ def check_vessels():
     print('Closed vessels, 16 mm bowls, 14 mm trays and contact heights passed')
 
 
+def check_hatch(lod):
+    from mathutils.bvhtree import BVHTree
+    from collections import Counter
+    from unittest.mock import patch
+    import yibin_refectory as hall
+    import yibin_hatch as line
+
+    def fresh():
+        b = campuskit.Kit(lod=lod)
+        width = hall.opening(b, "canteen", 78, 65, 14, 3, (31, 23), True, 1.58)
+        return hall._Hall(b, width, -65 / 2 + 1.58, -23 / 2)
+
+    def tree(room, lift=0.0):
+        vertices = [(x, y, z + lift) for x, y, z in room.b.v]
+        return BVHTree.FromPolygons(vertices, room.b.f)
+
+    def capture(fn, name):
+        def route(r, *args, **kwargs):
+            piece = fresh()
+            fn(piece, *args, **kwargs)
+            # Trays and readers go through _yaw, with their final orientation.
+            identity = args[0].__name__ if name == "yaw" else name
+            pieces.append((identity, piece))
+
+        return route
+
+    pieces = []
+    frame = fresh()
+    hall._palette(frame.b)
+    with (
+        patch.object(line, "_yaw", capture(line._yaw, "yaw")),
+        patch.object(hall, "_pail", capture(hall._pail, "_pail")),
+        patch.object(hall, "_bowl", capture(hall._bowl, "_bowl")),
+    ):
+        hall._service(frame)
+    expected = Counter(_terminal=6)
+    if not lod:
+        expected.update(_tray=12, _pail=24, _bowl=4)
+    assert Counter(tag for tag, r in pieces) == expected
+    world = tree(frame)
+    if not lod:
+        # Worktop and underside of the prep shelf. Test each upright close
+        # to each end, and check that it does not continue above the shelf.
+        for i in range(-6, 6):
+            for side in (-1, 1):
+                x = (i + 0.5) * 1.93 + side * 0.87
+                for direction in (-1, 1):
+                    end = world.ray_cast(frame.pt(x, 17.08, 1.2), (0, 0, direction), 0.4)[0]
+                    assert end is not None
+                    pos = (x, frame.front + 17.08, end.z - direction * 0.00001)
+                    rod = world.ray_cast(pos, (0, 1, 0), 0.04)[0]
+                    assert rod and abs(rod.y - frame.front - 17.091) < 0.000004
+                assert not world.ray_cast(frame.pt(x, 17.08, 1.626), (0, 1, 0), 0.04)[0]
+        print("24 prep uprights meet the counter and shelf")
+    seen = []
+    stacked = 0
+    supports = 0
+    # The tray lip carries the next tray. Shift the upper item by ±10 µm to
+    # distinguish a true contact from a gap or any intersection.
+    for name, piece in pieces:
+        raw = tree(piece)
+        lifted = tree(piece, 0.00001)
+        assert not lifted.overlap(world), (name, "frame")
+        level = min(z for x, y, z in piece.b.v)
+        assert not any(lifted.overlap(placed) for _, placed in seen), (name, "overlap")
+        if level > hall.FLOOR + 0.95401:
+            assert name == "_tray"
+            lower = tree(piece, -0.00001)
+            assert sum(bool(lower.overlap(mesh)) for other, mesh in seen if other == "_tray") == 1
+            stacked += 1
+        else:
+            for x, y, z in piece.b.v:
+                if z > level + 0.000001:
+                    continue
+                hit = world.ray_cast((x, y, z + 0.001), (0, 0, -1), 0.002)[0]
+                assert hit and abs(hit.z - z) < 0.000004, (name, "unsupported", x, y, z)
+                supports += 1
+        seen.append((name, raw))
+    assert stacked == (0 if lod else 6)
+    print(
+        "Fitted service checks:", expected, "stacked trays", stacked, "foot points", supports, flush=True
+    )
+
+
 def main():
     plan = json.loads((ROOT/'data/yibin/site.json').read_text(encoding='utf-8'))
     campuskit.base_palette()
@@ -210,6 +294,7 @@ def main():
         assert counts[0] > counts[1] > counts[2] > 0, counts
     for lod in (0, 1):
         check_furniture(lod)
+        check_hatch(lod)
     check_vessels()
 
 
