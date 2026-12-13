@@ -1,9 +1,10 @@
 """Reconstruct the S01 hall as a separate editable building and inspect Y32/Y50."""
 
 import argparse
+import sys
 from math import radians
 from pathlib import Path
-import sys
+
 import bpy
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
@@ -13,6 +14,38 @@ sys.path.insert(0, str(ROOT / "src"))
 import campuskit
 import yibin_gym as gym
 import yibin_sports as sports
+
+
+def check_supports(mesh, centres, nets):
+    # Probe only rubber so that a missing tyre cannot pass by hitting
+    # the mat itself. Each net has two posts with two wheels and a foot.
+    slot = mesh.materials.find("s01_tyre")
+    assert slot >= 0
+    rubber = BVHTree.FromPolygons(
+        [v.co for v in mesh.vertices], [p.vertices[:] for p in mesh.polygons if p.material_index == slot]
+    )
+    contacts = 0
+    for x, y in centres:
+        hits = []
+        for side in (-1, 1):
+            post = x + side * 3.05
+            for u, v in ((0.056, 0), (0.411, -0.116), (0.411, 0.116)):
+                origin = (post + side * u, y + v, gym.FLOOR - 0.01)
+                hit, normal, _, _ = rubber.ray_cast(origin, (0, 0, 1), 0.04)
+                if hit is not None:
+                    assert abs(hit.z - gym.FLOOR - 0.002) < 0.00005 and normal.z < -0.98, (
+                        origin,
+                        hit,
+                        normal,
+                    )
+                    hits.append(hit)
+            # At 20 mm radius the tyre bore should expose the wheel dish.
+            through = (post + side * 0.411, y - 0.16, gym.FLOOR + 0.068)
+            assert rubber.ray_cast(through, (0, 1, 0), 0.32)[0] is None, through
+        assert len(hits) in (0, 6), (x, y, hits)
+        contacts += len(hits)
+    assert contacts == 6 * nets, contacts
+    print("S01", contacts, "rubber contacts", flush=True)
 
 
 def check(lod, *, study_2022=False):
@@ -46,6 +79,8 @@ def check(lod, *, study_2022=False):
             assert mesh.materials[mesh.polygons[hit[2]].material_index].name == "s01_ramp"
     else:
         centres = [(gym.WALL - 4.48 - 7.745 * i, 13.87 * j) for i in range(4) for j in (-1, 0, 1)]
+    if lod < 2:
+        check_supports(mesh, centres, 2 if study_2022 else 5)
     for cx, cy in centres:
         for u in (-3.03, -2.57, -1.3, 1.3, 2.57, 3.03):
             for v in (-6.68, -5.92, -2.0, 2.0, 5.92, 6.68):

@@ -32,7 +32,10 @@ def _finish(mat):
     wear = g.noise(xyz, 3.8, 3.0, -1050, 190, "座壳光泽")
     g.set(p.inputs["Roughness"], g.remap(wear, 0.23, 0.74, 0.22, 0.41, -490, 37))
     fade = g.remap(wear, 0.24, 0.73, 0.92, 1.03, -786, 458)
-    g.set(p.inputs["Base Color"], g.mix(mat.diffuse_color, fade, 1.0, -465, 375, "MULTIPLY"))
+    island = g.node("NewGeometry", -1280, 910, "单件塑壳").outputs["Random Per Island"]
+    shade = g.remap(island, 0, 1, 0.87, 1.04, -1030, 860, "塑壳色差")
+    tint = g.op("MULTIPLY", shade, fade, -650, 730)
+    g.set(p.inputs["Base Color"], g.mix(mat.diffuse_color, tint, 1.0, -465, 375, "MULTIPLY"))
 
 
 def _shell(b, x, y, z, width, profile, tilt=0.0):
@@ -114,9 +117,20 @@ def _upright(t):
     ]
 
 
+def _brackets(b, x, y, z, width):
+    """Inferred steel webs under the 184 mm overhang beyond the seat rail."""
+    # The heel seats into the transverse rail, the top into the pan.
+    outline = ((0.029, -0.112), (0.15, -0.06), (0.15, -0.037), (0.029, -0.037))
+    faces = [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)]
+    for centre in (y - 0.3 * width, y + 0.3 * width):
+        verts = [(x + u, centre + v, z + h) for v in (-0.017, 0.017) for u, h in outline]
+        b.mesh(verts, faces, TRIM)
+
+
 def _chairs(b, x, z, folded=False):
     # Estimated stop tolerance of ±0.8°, repeatable across both detailed models.
     stops = Random(z)
+    fit = Random(x)
     for y, count, pitch in BANKS:
         span = count * pitch
         if b.lod == 2:
@@ -130,6 +144,11 @@ def _chairs(b, x, z, folded=False):
         b.box((x - 0.057, y, z - 0.085), (0.19, span - 0.13, 0.09), RAIL)
         for i in range(count):
             yc = y + (i - (count - 1) / 2) * pitch
+            # Estimate ±4 mm play on the cross rail. Keep pan and back
+            # together, leaving 18 mm minimum clear between shells.
+            if folded:
+                yc += fit.uniform(-0.004, 0.004)
+                _brackets(b, x, yc, z, pitch - 0.026)
             _shell(b, x, yc, z, pitch - 0.026, _pan)
             if folded:
                 _shell(b, x, yc, z, pitch - 0.026, _folded, stops.uniform(-0.014, 0.014))
@@ -258,6 +277,7 @@ def _ends(b):
 def _plate(b, y, z):
     """A small illuminated plate above the gallery doors in Y32."""
     from pathlib import Path
+
     import bpy
 
     case = "ys_gym_exit"

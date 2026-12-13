@@ -2,24 +2,55 @@
 
 from math import cos, sin, tau
 
-from yibin_gym import FLOOR, WALL, STUDY_CENTRES, STUDY_HALF_WIDTH, inner
+from yibin_gym import FLOOR, STUDY_CENTRES, STUDY_HALF_WIDTH, WALL, inner
 
 
-def _scuff(g, xyz, angle, y):
-    """Sparse rubber rubs in two directions, measured in object metres."""
-    along = g.vec("DOT_PRODUCT", xyz, (cos(angle), sin(angle), 0), -2470, y)
-    across = g.vec("DOT_PRODUCT", xyz, (-sin(angle), cos(angle), 0), -2470, y - 251)
-    axes = g.node("CombineXYZ", -2260, y)
-    g.set(axes.inputs[0], along)
-    g.set(axes.inputs[1], across)
-    vec = g.vec("MULTIPLY", axes.outputs[0], (2.4, 10.2, 1), -2060, y)
-    mark = g.node("TexVoronoi", -1775, y, "鞋底擦痕")
+def _scuff(g, xyz, wear):
+    """Orient each sole slide separately, with a slight turn under load."""
+    # At 1/3 m pitch and 0.33 jitter, even neighbouring centres are
+    # over 0.22 m apart. Fade the longest slide before its cell boundary.
+    mark = g.node("TexVoronoi", -4020, -710, "鞋底擦痕中心")
     mark.voronoi_dimensions = "2D"
-    mark.inputs["Scale"].default_value = 1.0
-    g.set(mark.inputs["Vector"], vec)
-    strength = g.remap(mark.outputs["Color"], 0.74, 0.9, 0, 1, -1435, y - 218)
-    edge = g.remap(mark.outputs["Distance"], 0.065, 0.23, 1, 0, -1435, y)
-    return g.op("MULTIPLY", strength, edge, -1170, y)
+    g.set(mark.inputs["Scale"], 3.0)
+    g.set(mark.inputs["Randomness"], 0.33)
+    g.set(mark.inputs["Vector"], xyz)
+    seed = g.node("SeparateColor", -3790, -1160)
+    g.set(seed.inputs[0], mark.outputs["Color"])
+    angle = g.op("MULTIPLY", seed.outputs[0], tau, -3580, -893)
+    reach = g.remap(seed.outputs[1], 0, 1, 0.027, 0.093, -3120, -1060, "滑动半长")
+    pressure = g.remap(seed.outputs[2], 0.36, 0.96, 0, 1, -2160, -1460, "着地轻重")
+
+    local = g.vec("SUBTRACT", xyz, mark.outputs["Position"], -3780, -620)
+    turn = g.node("VectorRotate", -3340, -752, "各次滑步方向")
+    turn.rotation_type = "Z_AXIS"
+    g.set(turn.inputs["Vector"], local)
+    g.set(turn.inputs["Angle"], angle)
+    axes = g.node("SeparateXYZ", -3130, -746)
+    g.set(axes.inputs[0], turn.outputs[0])
+    x, y = axes.outputs[:2]
+    bend = g.op("MULTIPLY", g.op("MULTIPLY", x, x, -2920, -930), 2.52, -2710, -930)
+    across = g.op("ADD", y, bend, -2500, -960)
+    width = g.remap(wear, 0.32, 0.67, 0.010, 0.028, -2710, -1220, "接触半宽")
+
+    def falloff(coord, radius, start, row):
+        dist = g.op("ABSOLUTE", coord, 0, -2270, row)
+        t = g.op("DIVIDE", dist, radius, -2060, row)
+        return g.remap(t, start, 1, 1, 0, -1850, row)
+
+    ends = falloff(x, reach, 0.39, -641)
+    edges = falloff(across, width, 0.11, -1002)
+    footprint = g.op("MULTIPLY", ends, edges, -1630, -733)
+    # Interrupted transfer from the rubber sole. Noise follows the arc
+    # of the slide and is independent of the vinyl embossing underneath.
+    xy = g.node("CombineXYZ", -2250, -1840)
+    g.set(xy.inputs[0], x)
+    g.set(xy.inputs[1], across)
+    g.set(xy.inputs[2], seed.outputs[0])
+    grain = g.vec("MULTIPLY", xy.outputs[0], (21, 163, 19), -2040, -1840)
+    rub = g.noise(grain, 1.0, 2.2, -1820, -1840, "鞋底断纹")
+    transfer = g.remap(rub, 0.35, 0.65, 0.012, 0.215, -1590, -1690)
+    opacity = g.op("MULTIPLY", pressure, transfer, -1370, -1420)
+    return g.op("MULTIPLY", footprint, opacity, -1090, -825)
 
 
 def finish(mat, name):
@@ -30,7 +61,7 @@ def finish(mat, name):
     if p.inputs["Base Color"].is_linked:
         return
     g = Graph(mat.node_tree)
-    xyz = g.node("TexCoord", -1460, 20, "地面米制坐标").outputs["Object"]
+    xyz = g.node("TexCoord", -1460 if name == "ramp" else -4290, 20, "地面米制坐标").outputs["Object"]
     if name == "ramp":
         grain = g.vec("MULTIPLY", xyz, (12.0, 1.45, 1), -1200, 35)
         maple = g.noise(grain, 3.6, 2.8, -959, 35, "场边木纹")
@@ -38,14 +69,12 @@ def finish(mat, name):
         g.set(p.inputs["Roughness"], g.remap(maple, 0.22, 0.79, 0.39, 0.49, -617, -70))
         g.set(p.inputs["Normal"], g.bump(maple, 0.11, 0.00035, -438, -282, "木纹"))
     else:
-        wear = g.noise(xyz, 3.21, 3.1, -1190, 100, "场地磨耗")
+        wear = g.noise(xyz, 3.21, 3.1, -4020, 100, "场地磨耗")
         micro = g.noise(xyz, 215.0, 1.8, -1180, -258, "压纹")
         paint = name == "paint"
         tint = g.remap(wear, 0.23, 0.77, 0.943, 1.064, -856, 248)
         gloss = g.remap(wear, 0.21, 0.78, 0.32 if paint else 0.41, 0.43 if paint else 0.51, -646, 40)
-        traces = g.op("MAXIMUM", _scuff(g, xyz, 0.72, -650), _scuff(g, xyz, -0.395, -1340), -954, -815)
-        broken = g.remap(micro, 0.30, 0.72, 0.07, 0.26, -911, -445)
-        abrasion = g.op("MULTIPLY", traces, broken, -697, -635)
+        abrasion = _scuff(g, xyz, wear)
         gloss = g.op("ADD", gloss, g.op("MULTIPLY", abrasion, 0.74, -470, -833), -258, -733)
         tint = g.op("MULTIPLY", tint, g.op("SUBTRACT", 1.0, abrasion, -471, -536), -233, -395)
         # Separate the embossed matte body from the thin wear coat so
@@ -95,6 +124,7 @@ def _net_finishes(b):
     from lookdev import Graph
 
     b.define("s01_hem", "#862537", 0.73)
+    b.define("s01_clevis", "#d8a329", 0.39)  # Folded sheet, flat normals.
     b.define("s01_bearing", "#bdc0bd", 0.28, 0.81)["soft_fabric"] = True
     for tyre in (False, True):
         mat = b.define("s01_tyre", "#29292b", 0.69) if tyre else b.b.mat("s01_post")
@@ -107,15 +137,21 @@ def _net_finishes(b):
         rub = g.noise(xyz, 22.0, 3.2, -1150, 320, "搬动擦痕")
         grain = g.noise(xyz, 285.0, 1.8, -1150, -197, "橡胶颗粒" if tyre else "粉末涂层")
         if tyre:
-            tint = g.remap(rub, 0.26, 0.76, 0.72, 1.48, -860, 359)
-            gloss = g.remap(rub, 0.26, 0.76, 0.54, 0.82, -695, 69)
+            dust = g.noise(xyz, 89.0, 2.1, -1150, 739, "橡胶磨花")
+            flecks = g.remap(dust, 0.45, 0.69, 0.92, 1.86, -879, 796)
+            tint = g.remap(rub, 0.26, 0.76, 0.66, 1.52, -860, 359)
+            tint = g.op("MULTIPLY", tint, flecks, -637, 660)
+            gloss = g.remap(rub, 0.26, 0.76, 0.40, 0.78, -695, 69)
         else:
             # The metal lies under the paint. Grazing highlights come
             # from a thin finish over the slightly textured yellow coat.
             g.set(p.inputs["Metallic"], 0.0)
             g.set(p.inputs["Coat Weight"], 0.24)
-            g.set(p.inputs["Coat Roughness"], 0.23)
-            tint = g.remap(rub, 0.26, 0.76, 0.94, 1.09, -860, 359)
+            g.set(p.inputs["Coat Roughness"], g.remap(rub, 0.34, 0.68, 0.15, 0.34, -497, -640))
+            part = g.node("NewGeometry", -1150, 872, "配件漆色").outputs["Random Per Island"]
+            batch = g.remap(part, 0, 1, 0.89, 1.05, -879, 796)
+            tint = g.remap(rub, 0.26, 0.76, 0.91, 1.08, -860, 359)
+            tint = g.op("MULTIPLY", tint, batch, -637, 660)
             gloss = g.remap(rub, 0.26, 0.76, 0.27, 0.48, -695, 69)
         g.set(p.inputs["Base Color"], g.mix(tuple(mat.diffuse_color), tint, 1.0, -487, 360, "MULTIPLY"))
         g.set(p.inputs["Roughness"], gloss)
@@ -139,14 +175,15 @@ def _counterweight(b, a, y, s):
     def p(u, v, z):
         return a + s * u, y + v, FLOOR + z
 
-    def loft(verts, count, mat):
-        """Join successive CCW rings, then close both ends."""
+    def loft(verts, count, mat, *, hollow=False):
+        """Join CCW sections. A tyre needs a bore instead of two end caps."""
         end = len(verts) - count
-        faces = [tuple(reversed(range(count))), tuple(range(end, end + count))]
-        for start in range(0, end, count):
+        faces = [] if hollow else [tuple(reversed(range(count))), tuple(range(end, end + count))]
+        for start in range(0, len(verts) if hollow else end, count):
+            following = (start + count) % len(verts)
             for j in range(count):
-                i, k = start + j, start + (j + 1) % count
-                faces.append((i, k, k + count, i + count))
+                k = (j + 1) % count
+                faces.append((start + j, start + k, following + k, following + j))
         b.mesh(verts, faces, mat)
 
     def casting(u0, u1, width, z0, z1, edge, mat=yellow):
@@ -174,22 +211,35 @@ def _counterweight(b, a, y, s):
     # Rubber pad starts beyond the 40 mm line, exactly on the 2 mm mat.
     # The low chassis narrows to clear both tyres under the overhang.
     casting(0.006, 0.106, 0.131, 0.002, 0.016, 0.002, dark)
-    casting(-0.034, 0.193, 0.139, 0.016, 0.055, 0.004)
-    casting(0.303, 0.482, 0.196, 0.022, 0.105, 0.008)
-    casting(0.139, 0.326, 0.282, 0.023, 0.105, 0.007)
-    casting(0.137, 0.484, 0.286, 0.102, 0.158, 0.006)
-    b.box(p(0.3105, 0, 0.1595), (0.334, 0.275, 0.004), "s01_frame")
-    casting(0.135, 0.486, 0.290, 0.161, 0.178, 0.004)
+    casting(-0.034, 0.193, 0.139, 0.016, 0.055, 0.002)
+    casting(0.303, 0.482, 0.196, 0.022, 0.105, 0.004)
+    casting(0.139, 0.326, 0.282, 0.023, 0.105, 0.003)
+    # Thin folded returns on the removable cover. Leave a recessed
+    # compression strip between the cover and the heavier base.
+    casting(0.137, 0.484, 0.286, 0.102, 0.158, 0.0025)
+    b.box(p(0.3105, 0, 0.1595), (0.337, 0.278, 0.004), "s01_frame")
+    casting(0.135, 0.486, 0.290, 0.161, 0.173, 0.0015)
+    casting(0.139, 0.482, 0.281, 0.172, 0.178, 0.0025)
     for u in (0.166, 0.455):
         for v in (-0.116, 0.116):
             b.cylinder(p(u, v, 0.1786), 0.009, 0.0016, "s01_frame", 12)
             b.cylinder(p(u, v, 0.181), 0.0065, 0.0035, steel, 6)
 
+    def fixings(u, z, d, radius=0.009):
+        # Separate washer and hex head, seated on both faces.
+        for side in (-1, 1):
+            start = p(u, side * (d - 0.0015), z)
+            b.rod(start, p(u, side * (d + 0.0015), z), radius, "s01_frame", 12)
+            b.rod(p(u, side * (d + 0.001), z), p(u, side * (d + 0.005), z), radius * 0.76, steel, 6)
+
+    for u in (0.166, 0.455):
+        fixings(u, 0.131, 0.143, 0.0068)
+
     axle = 0.411
-    b.rod(p(axle, -0.141, 0.048), p(axle, 0.141, 0.048), 0.009, steel, 12)
+    b.rod(p(axle, -0.145, 0.048), p(axle, 0.145, 0.048), 0.005, "s01_frame", 12)
     for side in (-1, 1):
 
-        def turn(profile, mat, section):
+        def turn(profile, mat, section, *, hollow=False):
             # Profiles run outwards from the chassis. Explicit angles
             # preserve winding on both sides and the 2 mm mat contact.
             verts = [
@@ -197,12 +247,13 @@ def _counterweight(b, a, y, s):
                 for v, r in profile
                 for c, t in section
             ]
-            loft(verts, len(section), mat)
+            loft(verts, len(section), mat, hollow=hollow)
 
-        # Rounded shoulders on a 92 mm solid tyre, a dished wheel with
-        # a rolled lip, then a recessed bearing and domed axle cap.
+        # 92 mm solid tyre. The shoulder rolls over into a shallow
+        # moulding bead, then turns under the outer lip of the rim.
         turn(
             (
+                (0.100, 0.027),
                 (0.100, 0.034),
                 (0.100, 0.040),
                 (0.102, 0.044),
@@ -210,30 +261,52 @@ def _counterweight(b, a, y, s):
                 (0.127, 0.046),
                 (0.131, 0.0445),
                 (0.133, 0.041),
-                (0.1336, 0.037),
-                (0.1334, 0.032),
-                (0.132, 0.029),
-                (0.131, 0.027),
+                (0.1332, 0.037),
+                (0.1342, 0.036),
+                (0.1342, 0.0345),
+                (0.1328, 0.0335),
+                (0.132, 0.031),
+                (0.129, 0.029),
+                (0.126, 0.027),
             ),
             dark,
             circle,
+            hollow=True,
         )
         turn(
             (
-                (0.130, 0.029),
+                (0.099, 0.024),
+                (0.100, 0.0275),
+                (0.125, 0.0275),
+                (0.129, 0.029),
                 (0.134, 0.029),
                 (0.135, 0.028),
                 (0.135, 0.026),
-                (0.132, 0.023),
-                (0.132, 0.020),
-                (0.136, 0.016),
-                (0.136, 0.014),
+                (0.134, 0.025),
+                (0.127, 0.024),
+                (0.126, 0.023),
+                (0.126, 0.017),
+                (0.127, 0.016),
+                (0.134, 0.015),
+                (0.135, 0.014),
             ),
             yellow,
             rim,
         )
-        turn(((0.135, 0.014), (0.137, 0.014), (0.138, 0.013), (0.138, 0.011)), "s01_bearing", cap)
-        turn(((0.137, 0.010), (0.140, 0.010), (0.143, 0.008), (0.145, 0.004)), dark, cap)
+        # Six radial ribs tie the hub to the dished rim. Keep the dust
+        # seal behind the retaining washer and expose the axle stub.
+        for i in range(6):
+            angle = i * tau / 6 + 0.31 * side
+            c, t = cos(angle), sin(angle)
+            verts = [
+                (a + s * axle + c * r - t * w, y + side * v, FLOOR + 0.048 - side * (t * r + c * w))
+                for v in (0.125, 0.132)
+                for r, w in ((0.015, -0.0025), (0.025, -0.002), (0.025, 0.002), (0.015, 0.0025))
+            ]
+            loft(verts, 4, "s01_clevis")
+        turn(((0.134, 0.014), (0.136, 0.014), (0.137, 0.013), (0.137, 0.010)), dark, cap)
+        turn(((0.136, 0.012), (0.138, 0.012), (0.139, 0.011), (0.139, 0.009)), "s01_bearing", cap)
+        turn(((0.138, 0.0095), (0.143, 0.0095), (0.144, 0.0085)), steel, ring(6))
 
     # The end caps are separated from the cylinder sides by two
     # supporting rings. This keeps highlights parallel on the long post.
@@ -260,10 +333,32 @@ def _counterweight(b, a, y, s):
     tube(p(0, 0, 0.052), p(0, 0, 0.145), 0.033, rim)
     tube(p(0, 0, 0.142), p(0, 0, 0.152), 0.035, circle, "s01_bearing")
     tube(p(0, 0, 0.147), p(0, 0, 1.55), 0.024, rim)
-    b.rod(p(0, -0.038, 0.118), p(0, 0.038, 0.118), 0.006, steel, 6)
-    tube(p(0, 0, 0.434), p(0.224, 0, 0.172), 0.0115, cap)
+    fixings(0, 0.118, 0.033)
     tube(p(0, 0, 0.411), p(0, 0, 0.459), 0.027, rim)
-    b.rod(p(0, -0.036, 0.438), p(0, 0.036, 0.438), 0.007, steel, 6)
+    fixings(0, 0.438, 0.027)
+
+    # The stay terminates at two pins. The upper clevis meets the
+    # collar, the lower one sits on a small footplate on the cover.
+    def clevis(u, z, outline):
+        for side in (-1, 1):
+            # Traversing a CCW outline in local XZ faces -s * Y.
+            verts = [p(x, side * 0.0145 + s * dv, h) for dv in (0.002, -0.002) for x, h in outline]
+            loft(verts, len(outline), "s01_clevis")
+        b.rod(p(u, -0.0126, z), p(u, 0.0126, z), 0.013, "s01_frame", 16)
+        fixings(u, z, 0.0165)
+
+    tube(p(0.047, 0, 0.417), p(0.202, 0, 0.204), 0.0115, cap)
+    clevis(
+        0.047,
+        0.417,
+        ((0.019, 0.415), (0.047, 0.401), (0.062, 0.410), (0.062, 0.424), (0.046, 0.443), (0.019, 0.449)),
+    )
+    b.box(p(0.202, 0, 0.18), (0.085, 0.055, 0.005), "s01_clevis")
+    clevis(
+        0.202,
+        0.204,
+        ((0.174, 0.182), (0.228, 0.182), (0.218, 0.209), (0.207, 0.220), (0.193, 0.218), (0.187, 0.209)),
+    )
     b.cylinder(p(0, 0, 0.796), 0.026, 0.022, "s01_hem", n)
     b.cylinder(p(0, 0, 1.552), 0.026, 0.015, steel, n)
     b.rod(p(0.022, 0, 1.547), p(0.033, -0.006, 1.526), 0.003, "s01_pale")
