@@ -4,6 +4,7 @@ OSM 1237724621/2 meet 1574360284 at 12407592409. The unpaved link
 meets concrete 1493016113 at 13681214663. World Imagery z18 shows a
 transverse stop and light access track on the playing-field side. Section
 widths, bends between nodes, disturbed soil and the low barrier are inferred.
+Road nodes © OpenStreetMap contributors, ODbL 1.0. See docs/yibin/outskirts.md.
 """
 from itertools import pairwise
 from math import cos, dist, pi, radians, sin
@@ -95,7 +96,7 @@ def reshape(plan):
             u = (p[0]-NODE[0])*cos(ANGLE) + (p[1]-NODE[1])*sin(ANGLE)
             p[:2] = _point(u, -6.03)
             p[4] = 140.
-    # Keep the two lamp feet on the widened sidewalks and roots in soil.
+    # Keep the two lamp feet on the adjusted sidewalks and roots in soil.
     moves = {
         (-86.667, 371.16): (-4.36, -11.05),
         (-94.355, 363.154): (-3.62, 6.43),
