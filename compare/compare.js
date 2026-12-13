@@ -75,7 +75,22 @@ const samples={
     headline:'03 号牌下的横梁连起来了',
     note:'沿着蓝色号牌下方的横梁向左看。旧模型里，一根方柱截断了横梁。返校报道的近照里能看到两片并排的金属立柱，中间留着窄缝。修订后，立柱止于横梁，金属拉丝也顺着各自的长边排列。',
     limit:'照片没有标明食堂和楼层。样间暂放在翠竹苑食堂一层，未收入网页漫游。柱缝宽度和餐具数量均为推定。',
-    source:'https://app.ybvv.com/wap/thread/view-thread/tid/1728282',record:'fitout-sources.md#hatch-posts'}
+    source:'https://app.ybvv.com/wap/thread/view-thread/tid/1728282',record:'fitout-sources.md#hatch-posts'},
+  forum:{images:['forum-before','forum-after'],place:'图书馆报告厅',
+    headline:'站在讲台上，回头看最后一排',
+    note:'4 月讲座的两张反向照片拍到了后墙。沿着两条过道往上看，后门原先离过道很远。按前排扶手和座脚重算机位后，调整门扇位置，补上两行立体字和灯槽百叶。',
+    limit:'两个版本共用反推机位。门位受厅室进深影响。桌椅按 9 月活动布置。楼层和朝向还有待核对。',
+    source:'https://pc.yibinrm.cn/cms/a/131017363/content',record:'forum.md#y66'},
+  seats:{images:['seats-before','seats-after'],place:'图书馆报告厅',width:739,
+    headline:'扶手端头和杯口有多高',
+    note:'从最后几排斜看，旧版杯口偏低。用两处杯口中心定位后，把杯架贴近椅背，并按反向照片修订圆头、翻板和座脚。',
+    limit:'两张局部图采用相同的材质和灯光。杯口参与了定位，铰链内部和翻板小孔尺寸仍是估计。',
+    source:'https://pc.yibinrm.cn/cms/a/141874437/content',record:'forum.md#y66'},
+  meadow:{images:['meadow-before','meadow-after'],place:'运动场南侧',
+    headline:'草地上的横条从哪里来',
+    note:'树下和空地上原来都有间距约 2.45 米的整齐条纹。对照航拍后，去掉固定周期，让路边、树下和开阔处的草色分别变化。',
+    limit:'局部试片沿用航拍机位，简化周边场景。真实的草种、修剪日期和土壤湿度仍不清楚。',
+    source:'https://imgcdn.scol.com.cn/NEWS_3C13DDDF01E15A82B65963393268A7E3.JPG',record:'realism.md#meadow'}
 };
 const slider=$('input');
 let labels;
