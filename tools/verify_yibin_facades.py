@@ -5,6 +5,7 @@
 Only temporary meshes in the running process are created and removed. The
 test never opens or writes a saved .blend. It tests each exterior in isolation.
 """
+from collections import Counter
 from pathlib import Path
 import json
 import math
@@ -116,6 +117,25 @@ def check_lake_entry(mesh, details, bvh):
     assert beyond is None, ('upper platform overshoot',beyond)
 
 
+def check_residence(mesh, details):
+    """Count the main window panes on the two Y22 long fronts in the built mesh."""
+    width, depth, height = details['size']
+    expected = {'1280199189': 17, '1280199190': 18}.get(details['id'])
+    materials = [m.name for m in mesh.materials]
+    rows = Counter()
+    for p in mesh.polygons:
+        mat = materials[p.material_index]
+        if mat in ('cdtuf_cloth', 'cdtuf_denim'):
+            # The narrow awning seams on 190 share this material.
+            assert p.area < .15, (details['name'], 'exterior laundry', p.center)
+        if (expected and mat.startswith('glass') and p.normal.y > .999
+                and p.area > 2 and 5 < p.center.z < height):
+            rows[round(p.center.z, 2)] += 1
+    # The 190 return shares the footprint ID but has no surveyed elevation.
+    if expected and width > depth:
+        assert sorted(rows.values()) == [expected] * 5, (details['name'], rows)
+
+
 def check_geometry(obj, details, lod):
     mesh = obj.data
     assert not mesh.validate(verbose=True), (details, 'invalid faces')
@@ -123,6 +143,8 @@ def check_geometry(obj, details, lod):
     assert len(mesh.materials) > 0, (details, 'missing materials')
     assert all(math.isfinite(v) and v > 0 for v in obj.dimensions), details
     assert len(mesh.loop_triangles) > 0, details
+    if details['kind'] == 'dorm':
+        check_residence(mesh, details)
     inspect = lod < 2 and details['kind'] in {
         'tongbo', 'pengbo', 'bridge', 'waterside', 'activity'
     }

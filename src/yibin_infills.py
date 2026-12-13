@@ -262,7 +262,9 @@ def _stores(f, count, height):
 
 def build(f, depth, pitch, n, seed):
     """Replace only side 2 of the two six-storey wings with photo coverage."""
-    layout = FRONTS.get((f.length, depth))
+    # Inventory dimensions are in centimetre increments (189 is 58.397 m
+    # in site.json). Round only the lookup key, never the wall or bay size.
+    layout = FRONTS.get((round(f.length, 2), round(depth, 2)))
     if not layout or n != 6:
         return False
     h = pitch * n

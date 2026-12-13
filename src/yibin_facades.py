@@ -687,6 +687,8 @@ def _residence(f, side, pitch, n, seed, entrance, levels=None):
             x1 = x+.156*width
             x2 = x-.327*width
             glass = rng.choices(['glass','glass_dark','glass_light'],[5,6,1])[0]
+            # Y38 shows drying racks indoors. Keep the single-pane drapes
+            # in _frame at close range, with no laundry across the mullion.
             _frame(f,x1,mid+.145*h,large,.681*h,-.276,glass,rng,True)
             small_h, small_w = min(.907,h*.41),min(.718,.193*width)
             f.box(x2,-.285,mid+.199*h,small_w+.071,.087,small_h+.06,'frame')
@@ -714,9 +716,6 @@ def _residence(f, side, pitch, n, seed, entrance, levels=None):
                 _compressor(f,x2,z+.708,.153)
             if f.lod<2 and i and j%6==1:
                 f.box(x1-.21*large,-.211,mid+h*.148,.049,.151,h*.68,'frame')
-            if f.lod<2 and i and rng.random()<.177:
-                f.sheet(x1,-.255,mid-.051*h,large*.45,h*.31,
-                        rng.choice(('cdtuf_denim','cdtuf_cloth')))
     if f.lod<2 and count>5:
         for j in range(2,count,6):
             f.line(((j-count*.5)*span,.096,.17), ((j-count*.5)*span,.096,roof+.42),
