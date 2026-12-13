@@ -172,6 +172,12 @@ def build(b, x0, x1, half, low, high):
     for i in range(32):
         x = x0 + (i + 0.5) * pitch
         _purlin(b, x, half, high, rail)
+        # The end columns step in from the corner. Their inclined axes
+        # run about 0.38 m inside the roof edge at fold height. Allow
+        # 0.45 m radius plus clearance, moving the end hangers as well.
+        limit = half - 0.90 if b.lod < 2 and i in (0, 31) else half
         for j in range(-4, 4):
-            _fold(b, x, (j + 0.015) * length, (j + 0.985) * length, low, 0.12 * pitch, 0.23 * pitch, rail)
+            a = max(-limit, (j + 0.015) * length)
+            c = min(limit, (j + 0.985) * length)
+            _fold(b, x, a, c, low, 0.12 * pitch, 0.23 * pitch, rail)
     _lights(b, x0 + 6 * pitch, half, low, high)

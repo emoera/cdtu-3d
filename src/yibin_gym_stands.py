@@ -5,7 +5,7 @@ Only their front edges and the upper rail are easy to count. Seat pitches,
 fixed tiers, landings and door depths are estimates from the court views.
 """
 
-from math import cos, sin
+from math import cos, sin, tau
 from random import Random
 
 BAY = 3.63
@@ -303,6 +303,45 @@ def _plate(b, y, z):
             ((-.232,-.069),(.232,-.069),(.232,.069),(-.232,.069))], name)
 
 
+def _column(b, y, soffit):
+    """Y50 side views show a flared white head above the gallery doors."""
+    if b.lod == 2:
+        b.cylinder((0.139, y, (REAR + soffit) / 2), 0.519, soffit - REAR, "white", n=8)
+        return
+
+    from yibin_gym import FLOOR, HIGH
+
+    # Retain the shaft axis and diameter. The shoulder and narrow lip
+    # are inferred from both upward views. Leave the first V fold clear.
+    top = soffit - 0.055
+    profile = (
+        (REAR, 0.503), (REAR, 0.519), (REAR + 0.016, 0.519),
+        (top - 0.530, 0.519), (top - 0.437, 0.523), (top - 0.353, 0.537),
+        (top - 0.281, 0.566), (top - 0.224, 0.604), (top - 0.202, 0.620),
+        (top - 0.185, 0.625), (top - 0.066, 0.625), (top - 0.055, 0.628),
+        (top - 0.046, 0.642), (top - 0.038, 0.645), (top - 0.009, 0.645),
+        (top, 0.638), (top, 0.610),
+    )
+    n = 32 if b.lod else 48
+    ring = [(cos(tau * i / n), sin(tau * i / n)) for i in range(n)]
+    verts = [(0.139 + r * c, y + r * s, z) for z, r in profile for c, s in ring]
+    end = len(verts) - n
+    faces = [tuple(reversed(range(n))), tuple(range(end, end + n))]
+    for start in range(0, end, n):
+        for i in range(n):
+            a, c = start + i, start + (i + 1) % n
+            faces.append((a, c, c + n, a + n))
+    paint = "ys_gym_column"
+    b.define(paint, "#eeede4", 0.63)["soft_fabric"] = True
+    b.mesh(verts, faces, paint)
+
+    # The narrower bearing reaches the underside of the rear girder
+    # (yibin_gym_roof._steel) behind the folded ceiling.
+    high = HIGH - FLOOR
+    flange = high - 0.36 * (high - soffit) - 0.021
+    b.box((0.18, y, (top + flange) / 2), (0.292, 0.718, flange - top), "white")
+
+
 def _doors(b, soffit):
     # The paired windows belong to the raked exterior wall. Leave a clear
     # opening behind each set of doors, including the two side lights.
@@ -335,8 +374,7 @@ def _doors(b, soffit):
     for side in (-1, 1):
         b.box((0.16, side * (span / 2 + 21.8) / 2, head + 0.295), (0.676, 21.8 - span / 2, 0.59), "white")
         for j in (1.5, 4.5):
-            y = j * BAY * side
-            b.cylinder((0.139, y, (REAR + soffit) / 2), 0.519, soffit - REAR, "white", n=(32, 20, 8)[b.lod])
+            _column(b, j * BAY * side, soffit)
 
 
 def build(b, x0, floor, soffit=14.5):

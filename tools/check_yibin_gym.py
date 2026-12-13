@@ -2,7 +2,7 @@
 
 import argparse
 import sys
-from math import radians
+from math import ceil, radians
 from pathlib import Path
 
 import bpy
@@ -48,6 +48,46 @@ def check_supports(mesh, centres, nets):
     print("S01", contacts, "rubber contacts", flush=True)
 
 
+def check_fold_clearance(mesh):
+    """Measure from the actual inclined axes to both ceiling parts."""
+    pale = mesh.materials.find("s01_pale")
+    caps = [
+        p
+        for p in mesh.polygons
+        if p.material_index == pale and len(p.vertices) > 16 and abs(p.center.y) > 20.5
+    ]
+
+    def ends(sign):
+        return sorted(
+            (p for p in caps if sign * p.normal.z > 0.95),
+            key=lambda p: (p.center.y > 0, p.center.x),
+        )
+
+    bottoms, tops = ends(-1), ends(1)
+    assert len(bottoms) == len(tops) == 10
+    slots = {mesh.materials.find(name) for name in ("ys_fold", "ys_hanger")}
+    assert -1 not in slots
+    ceiling = BVHTree.FromPolygons(
+        [v.co for v in mesh.vertices], [p.vertices[:] for p in mesh.polygons if p.material_index in slots]
+    )
+    gaps = []
+    for bottom, top in zip(bottoms, tops):
+        a, b = bottom.center, top.center
+        radius = (mesh.vertices[top.vertices[0]].co - b).length
+        steps = ceil((b - a).length / 0.002)
+        # The true minimum may fall halfway between two samples, at
+        # most 1 mm away. Subtract that allowance and the full radius.
+        nearest = 0.70
+        for i in range(steps + 1):
+            distance = ceiling.find_nearest(a.lerp(b, i / steps), nearest)[3]
+            if distance is not None:
+                nearest = distance
+        gap = nearest - radius - 0.001
+        assert gap > 0, (a, b, gap)
+        gaps.append(round(1000 * gap, 1))
+    print("S01", gaps, "fold clearance lower bounds (mm)", flush=True)
+
+
 def check(lod, *, study_2022=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
@@ -81,6 +121,7 @@ def check(lod, *, study_2022=False):
         centres = [(gym.WALL - 4.48 - 7.745 * i, 13.87 * j) for i in range(4) for j in (-1, 0, 1)]
     if lod < 2:
         check_supports(mesh, centres, 2 if study_2022 else 5)
+        check_fold_clearance(mesh)
     for cx, cy in centres:
         for u in (-3.03, -2.57, -1.3, 1.3, 2.57, 3.03):
             for v in (-6.68, -5.92, -2.0, 2.0, 5.92, 6.68):
