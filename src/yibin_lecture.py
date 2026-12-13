@@ -8,6 +8,7 @@ from math import cos, exp, pi, sin, sqrt, tau
 from random import Random
 
 from lookdev import Graph
+import yibin_lecture_tags as tags
 
 HALF = 7.35
 DEPTH = 19.2
@@ -281,7 +282,7 @@ def _ply(b):
 
 
 def _plate(b, rng):
-    """Unlettered brushed-metal plate set flush against the sloping ply."""
+    """Brushed plate with an illustrative, per-object index."""
     shift = rng.uniform(-.004, .004)
     height = rng.uniform(.934, .942)
     angle = rng.uniform(-.028, .028)
@@ -291,9 +292,11 @@ def _plate(b, rng):
         z = height+v*cos(angle)+u*sin(angle)
         return x, _rear(x, z)-.019-depth, z
 
+    front = len(b.indices)+1
     _loft(b, [[place(x, z, dy) for x, z in _round(w, h, .002)]
               for dy, w, h in ((-.0015, .059, .022), (.0021, .059, .022),
                                (.003, .057, .02))], GOLD)
+    tags.stamp(b, front, _round(.057, .020, .002))
     for u in (-.023, .023):
         b.rod(place(u, 0., .0029), place(u, 0., .0042), .0022, METAL, 8, .0016)
         v = rng.uniform(-pi, pi)
@@ -502,13 +505,6 @@ def ceiling(b):
             b.cylinder((x, y-1.9, h-.024), .07, .011, SPOT, 16)
 
 
-def _monitor(b, x, y, z):
-    b.box((x, y, z+.011), (.243, .18, .022), METAL)
-    b.box((x, y, z+.154), (.063, .05, .268), METAL)
-    b.box((x, y+.02, z+.244), (.492, .046, .298), METAL)
-    b.box((x, y+.044, z+.244), (.478, .007, .283), '#36424e')
-
-
 def dais(b):
     # Rounded apron corners, a narrow dark plinth and a separate deck finish.
     _pad(b, 0, -1.575, .086, 10.36, 3.15, .172, .47, FLOOR)
@@ -527,33 +523,8 @@ def dais(b):
     for i in range(16):
         b.box((.012+i*.014, -7.364, 3.215), (.006, .004, .062), '#afa9a5')
 
-    # Stripped podium with a narrow neck below the monitor.
-    x, y = -3.82, -2.15
-    _loft(b, [[(x+a, y+c, STAGE+z) for a, c in _round(w, d, .024)]
-              for z, w, d in ((0, .72, .61), (.053, .72, .61), (.082, .657, .541),
-                              (.156, .642, .54), (.79, .44, .41), (.812, .51, .45),
-                              (.897, .51, .45), (.955, .643, .515), (.97, .83, .62),
-                              (1.09, .83, .62))], TABLE)
-    _monitor(b, x, y+.035, STAGE+1.09)
-    for k in range(3):
-        x = -1.5+1.47*k
-        y = -1.82
-        b.box((x, y, .917), (1.468, .78, .074), TABLE)
-        b.box((x, y-.332, .573), (1.44, .068, .627), TABLE)
-        for s in (-1, 1):
-            b.box((x+s*.683, y, .537), (.082, .73, .694), TABLE)
-            b.box((x+s*.574, y-.38, .57), (.032, .038, .415), TABLE)
-            b.box((x, y-.38, .57+s*.211), (1.182, .038, .033), TABLE)
-    for x in (-1.16, 0., 1.16):
-        _pad(b, x, -.805, 1.025, .573, .12, .868, .056, METAL)
-        _pad(b, x, -.976, .634, .557, .509, .087, .057, METAL)
-        for sign in (-1, 1):
-            b.box((x+sign*.22, -1., .226), (.042, .441, .072), METAL)
-            b.box((x+sign*.22, -.805, .43), (.042, .041, .423), METAL)
-        b.cylinder((x-.29, -1.904, .966), .071, .022, METAL)
-        b.rod((x-.29, -1.904, .971), (x-.29, -1.75, 1.217), .008, METAL)
-        b.rod((x-.29, -1.75, 1.217), (x-.29, -1.698, 1.24), .02, METAL)
-    _monitor(b, -1.87, -1.90, .954)
+    from yibin_lecture_stage import furniture
+    furniture(b)
 
 
 def pots(b):

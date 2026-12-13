@@ -33,10 +33,11 @@ def assemble(scene):
     scene['scope'] = '未落位。彭炳楼 1A001 与 1A002 有近似陈设，不能唯一认定。不拼入 1A101、图书馆报告厅或 Y03。'
     scene['estimate'] = '以座椅横距 0.56 m 假设拟合。13 排、后区、开窗、坡度及设备为示意，不表示实际容量、实测尺寸或指定型号。'
     scene['media'] = '空厅，侧屏关闭，主幕受室内光照。无人物、活动内容或原始影像。'
-    scene['seats'] = '座椅形制据近景补全。绒面、木壳、座牌装配和压痕差异为示意。'
+    scene['seats'] = '座椅形制据近景补全。绒面、木壳、座牌装配和压痕差异为示意。排号为模型索引，非实际座号。'
     room = bpy.data.collections.new('Y56 · 报告厅')
     scene.collection.children.link(room)
     hall.finishes(Kit())
+    hall.tags.finish(bpy.data.materials[hall.GOLD])
 
     def part(name, build, collection, radius=0., args=()):
         b = Kit(name, collection)
@@ -76,6 +77,8 @@ def assemble(scene):
                         obj = bpy.data.objects.new(kind, shared[slot].data)
                         group.objects.link(obj)
                     obj.name = f'{row+1:02d} · {key} · {kind} {i+1:02d}'
+                    if builder == hall.seat:
+                        hall.tags.identify(obj, row, key, i)
                     local = (i-(n-1)*.5)*hall.WIDTH
                     obj.location = (center+local*cos(angle),
                                     -hall.FIRST-row*hall.PITCH+local*sin(angle),

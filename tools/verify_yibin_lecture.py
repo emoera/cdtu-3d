@@ -149,7 +149,24 @@ def main():
     shots = setup(scene, Namespace(threads=1, samples=1))
     check_projection(scene, shots)
     inspect(room, shots)
-    assert not bpy.data.movieclips and not any(i.source == 'FILE' for i in bpy.data.images)
+    assert not bpy.data.movieclips
+    # This local, fully packed mask is the only permitted image in the
+    # standalone room. The source photos are never copied onto the geometry.
+    atlas, = (i for i in bpy.data.images if i.source == 'FILE')
+    assert atlas.packed_file and atlas.packed_file.data == hall.tags.ATLAS.read_bytes()
+    assert tuple(atlas.size) == (3264, 936)
+    chairs = [o for o in room.all_objects if o.data.get('part') == '座椅']
+    ids = {o[hall.tags.INDEX] for o in chairs}
+    assert len(ids) == len(chairs) == 200
+    assert ids == {r*17+c+1 for r in range(13) for c in range(17) if r < 6 or c >= 3}
+    for mesh in {o.data for o in chairs}:
+        plate, = (f for f in mesh.polygons if mesh.materials[f.material_index].name == hall.tags.TAG)
+        assert plate.normal.y < -.90
+        uvs = [mesh.uv_layers.active.data[k].uv for k in plate.loop_indices]
+        for axis in (0, 1):
+            assert abs(min(pair[axis] for pair in uvs)) < 1.e-5
+            assert abs(max(pair[axis] for pair in uvs)-1.) < 1.e-5
+    print('200 unique model labels · 11 fronts · packed atlas OK')
 
 
 if __name__ == '__main__':
