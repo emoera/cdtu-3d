@@ -92,6 +92,8 @@ def _palette(b):
     _glazing(b, 'room_dine_door', FLOOR)
     _glazing(b, 'room_dine_guard', FLOOR, 0)
     _brushed(b, 'room_dine_inox', '#b9bdc1', .198, .88, FLOOR)
+    if not b.lod:
+        _vessel_finishes(b)
     for name, color, rough, metal in (
             ('frame', '#222832', .318, .45),
             ('trim', '#d1d0c6', .22, .58),
@@ -99,12 +101,10 @@ def _palette(b):
             ('number', '#145ba6', .23, .06),
             ('mint', '#259373', .39, .04),
             ('herb', '#528039', .54, 0.),
-            ('leaf', '#336933', .391, 0.),
-            ('amber', '#d6751b', .32, 0.)):
+            ('leaf', '#336933', .391, 0.)):
         b.define('room_dine_'+name, color, rough, metal)
     for name, color, power in (
-            ('lamp', '#fffae9', 36.), ('screen', '#66b6e7', .43),
-            ('lightbox', '#ffdb80', .85), ('violet', '#7d8dff', 4.9)):
+            ('lamp', '#fffae9', 36.), ('violet', '#6373f9', 2.7)):
         m = b.define('room_dine_'+name, color, .38)
         if getattr(m, 'node_tree', None):
             p = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
@@ -258,6 +258,8 @@ def _table(r, x, y):
     """Y05 image 4 and Y23/682. One centre post, paired seats and a book rack."""
     dark = 'room_dine_frame'
     _board(r, x, y, .756, 1.414, TABLE_DEPTH, .037)
+    from yibin_dining_panels import decal
+    decal(r, x, y)
     # The tabletop load passes through the middle rail to the two crossbars.
     r.box(x, y, .697, 1.104, .058, .050, dark)
     r.box(x, y, .531, .063, .067, .318, dark)
@@ -335,6 +337,7 @@ def _plant(r, x, y, rng):
 
 def _columns(r):
     """Veined square piers, clipped posters, pots and suspended blue fixtures."""
+    from yibin_dining_panels import grille, posters
     rng = Random(682)
     for i in (-3, -1, 1, 3):
         x = i*r.width/(2*BAYS)
@@ -342,20 +345,7 @@ def _columns(r):
             r.box(x, y, 1.758, .692, .692, 3.516, 'room_dine_marble')
             r.box(x, y, .064, .704, .704, .128, 'room_skirt')
             r.box(x, y, 3.454, .728, .728, .083, 'room_dine_frame')
-            for s in (-1, 1):
-                # Graphic areas only. No invented notices or stall names.
-                r.box(x, y+s*.352, 1.71, .442, .011, .626, 'room_dine_trim')
-                r.box(x, y+s*.36, 1.71, .407, .006, .592, 'room_dine_porcelain')
-                r.box(x, y+s*.366, 1.956, .405, .007, .083, 'room_dine_mint')
-                r.box(x+s*.083, y+s*.366, 1.53, .235, .007, .035, 'room_dine_mint')
-                if not r.lod:
-                    u = x+.35*s
-                    r.box(u, y, 1.71, .01, .397, .571, 'room_dine_porcelain')
-                    r.box(u+s*.009, y, 1.954, .01, .394, .072, 'room_dine_mint')
-                    for k in range(3):
-                        r.box(u+s*.008, y, 1.75-.059*k, .009, .244, .013, 'room_grout')
-                    r.rod((x, y+s*.362, 1.74), (x, y+s*.373, 1.74), .123, 'room_veneer', 12)
-                    r.rod((x, y+s*.373, 1.74), (x, y+s*.374, 1.74), .092, 'room_dine_herb', 12)
+            posters(r, x, y, i, j)
             if not r.lod:
                 for k in range(3):
                     r.box(x, y, .89+.881*k, .695, .695, .005, 'room_grout')
@@ -366,11 +356,7 @@ def _columns(r):
             u = x+.74
             for s in (-1, 1):
                 r.rod((u+s*.236, y, 2.734), (u+s*.236, y, 3.697), .006, 'steel', 5)
-            r.box(u, y, 2.622, .588, .067, .24, 'room_rail')
-            for s in (-1, 1):
-                for z in (2.574, 2.662):
-                    r.rod((u-.255, y+s*.036, z), (u+.255, y+s*.036, z),
-                          .016, 'room_dine_violet', 8)
+            grille(r, u, y)
 
 
 def _marker(r, x, y):
@@ -391,62 +377,121 @@ def _marker(r, x, y):
 
 
 def _terminal(r, x, y):
-    """Angled payment terminal on the sill, clear of the serving slot."""
-    dark = 'room_dine_frame'
-    r.box(x, y, .977, .207, .242, .046, dark)
-    points = [(x+u, y+v, z) for u in (-.096, .096)
-              for v, z in ((-.113, .993), (.087, .993), (.087, 1.095), (-.113, 1.022))]
-    r.mesh(points, [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5),
-                    (2, 3, 7, 6), (3, 0, 4, 7)], dark)
-    r.b.face([r.pt(x+u, y+v, 1.065+.365*v) for u, v in (
-        (-.078, -.089), (.078, -.089), (.078, .068), (-.078, .068))], 'room_dine_screen')
-    r.box(x, y-.122, .977, .074, .008, .009, 'room_dine_mint')
+    from yibin_counter import terminal
+    terminal(r, x, y)
+
+
+def _vessel_finishes(b):
+    """Keep the casework and number decal flat. Only turned vessels interpolate."""
+    from yibin_lobby import _brushed
+    _brushed(b, 'room_dine_turned', '#b9bdc1', .247, .91)
+    steel = b.mat('room_dine_turned')
+    glaze = b.define('room_dine_glaze', '#eee9da', .176)
+    if getattr(steel, 'node_tree', None):
+        steel['soft_fabric'] = True  # Kit.flush interpolates vertex normals.
+    if not getattr(glaze, 'node_tree', None) or glaze.get('soft_fabric'):
+        return
+    from lookdev import Graph
+    glaze['soft_fabric'] = True
+    g = Graph(glaze.node_tree)
+    p = next(n for n in glaze.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    point = g.node('TexCoord', -1180, 220, '器皿米制坐标').outputs['Object']
+    grain = g.noise(point, 321., 1.7, -926, 198, '釉面细纹')
+    g.set(p.inputs['Roughness'], g.remap(grain, .23, .76, .131, .234, -534, 208))
+    g.set(p.inputs['Normal'], g.bump(grain, .16, .000037, -445, -122))
+
+
+def _turned(r, x, y, z, profile, finish):
+    """Revolve a section in mm from underside to inner floor. Keep one closed shell."""
+    n = 24
+    ring = [(cos(tau*j/n), sin(tau*j/n)) for j in range(n)]
+    points = [(x+.001*a*u, y+.001*a*v, z+.001*h) for a, h in profile for u, v in ring]
+    faces = [tuple(reversed(range(n)))]
+    for start in range(0, len(points)-n, n):
+        for j in range(n):
+            a, b = start+j, start+(j+1)%n
+            faces.append((a, b, b+n, a+n))
+    faces.append(tuple(range(len(points)-n, len(points))))
+    r.mesh(points, faces, finish)
 
 
 def _bowl(r, x, y, z, stack=1):
-    """Small white rice bowls, with foot rings, turned lips and hollow wells."""
-    porcelain = 'room_dine_porcelain'
-    n = 16
+    """Y44 shows pale tableware. Shape, count and stacking depth are estimates."""
+    # The 35 mm foot bears on the 39 mm flat well of the dish underneath.
+    profile = ((30, 5), (32, 5), (33, 1), (35, 0), (37, 1), (37.8, 6),
+               (58, 23), (67, 35), (73, 49),
+               (79, 65.7), (78.5, 67.4), (77, 68), (75.2, 66.6),
+               (70.5, 51.5), (63.5, 36), (54, 25), (46, 18), (39, 16))
     for i in range(stack):
-        base = z+i*.021
-        r.rod((x, y, base), (x, y, base+.008), .04, porcelain, n)
-        profile = ((.038, .007), (.062, .028), (.079, .068), (.075, .068),
-                   (.057, .03), (.036, .015))
-        rings = [(x+a*cos(tau*j/n), y+a*sin(tau*j/n), base+h)
-                 for a, h in profile for j in range(n)]
-        faces = []
-        for start in range(0, n*(len(profile)-1), n):
-            for j in range(n):
-                a, b = start+j, start+(j+1)%n
-                faces.append((a, b, b+n, a+n))
-        faces.append(tuple(range(len(rings)-n, len(rings))))
-        r.mesh(rings, faces, porcelain)
+        _turned(r, x, y, z+i*.016, profile, 'room_dine_glaze')
 
 
-def _tray(r, x, y, z, top):
-    """Pressed steel canteen tray. Nest the rims, leaving four open wells."""
-    steel = 'room_dine_inox'
-    def loop(u, v, w, d, a, h):
-        return [(x+u+s*(w*.5-dx), y+v+t*(d*.5-dy), z+h)
-                for s, t in ((1, 1), (-1, 1), (-1, -1), (1, -1))
-                for dx, dy in (((0, a), (a, 0)) if s == t else ((a, 0), (0, a)))]
-    def strip(a, b):
-        r.mesh(a+b, [(j, (j+1)%8, (j+1)%8+8, j+8) for j in range(8)], steel)
-    base = loop(0., 0., .348, .254, .024, 0.)
-    edge = loop(0., 0., .394, .298, .022, .032)
-    strip(base, edge)
-    strip(edge, loop(0., 0., .371, .275, .016, .034))
-    r.mesh(base, [tuple(reversed(range(8)))], steel)
-    if not top:
-        return
-    for u in (-.09, .09):
-        for v in (-.066, .066):
-            lip = loop(u, v, .18, .132, .006, .034)
-            inset = loop(u, v, .168, .12, .014, .034)
-            bottom = loop(u, v, .137, .089, .022, .004)
-            strip(lip, inset)
-            strip(inset, bottom)
-            r.mesh(bottom, [tuple(range(8))], steel)
+def _pail(r, x, y, z):
+    """Estimated hollow prep pot with a spun shoulder and rolled rim."""
+    # Short tangents keep the long sidewall straight through its reflections.
+    profile = ((163, 0), (169, 0), (172.55, 1), (173, 5),
+               (198, 226), (198.45, 230), (202.5, 231), (204, 233.6),
+               (203.5, 236.3), (201, 237.5), (197.9, 236.2), (196.68, 232),
+               (196, 226), (171, 6), (169, 2.4), (165, 2.1))
+    _turned(r, x, y, z, profile, 'room_dine_turned')
+
+
+def _tray(r, x, y, z):
+    """Pressed four-well tray in mm. A folded lip carries the next tray 14 mm up."""
+    points, faces = [], []
+    directions = ((1, 1), (-1, 1), (-1, -1), (1, -1))
+    arc = [(cos(j*pi/4), sin(j*pi/4)) for j in range(8)]
+
+    def point(u, v, h):
+        points.append((x+u*.001, y+v*.001, z+h*.001))
+        return len(points)-1
+
+    def contour(u, v, w, d, a, h, outer=False):
+        ring = []
+        for k, (s, t) in enumerate(directions):
+            for j in range(3):
+                dx, dy = arc[(k*2+j)%8]
+                ring.append(point(u+s*(w-a)+a*dx, v+t*(d-a)+a*dy, h))
+            if outer:
+                dx, dy = arc[(k*2+2)%8]
+                ring.append(point(w*dx, d*dy, h))
+        return ring
+
+    def bridge(a, b):
+        for j in range(len(a)):
+            q = (a[j-1], a[j], b[j], b[j-1])
+            faces.append(q if q[0] != q[1] else q[1:])
+
+    # Lay the complete rim from the underside to the four upper quarter panels.
+    before = None
+    for w, h in ((187, 32.8), (192, 32.8), (194, 31), (194, 21),
+                 (194.5, 20), (197, 21), (197, 32), (195, 34), (192, 34), (187, 34)):
+        row = contour(0, 0, w, w-48, w-171, h, True)
+        if before is None:
+            bottom = row
+        else:
+            bridge(before, row)
+        before = row
+
+    # Share the centre and four edge midpoints between adjacent wells.
+    # Use a single pressed section for both faces, 1.2 mm apart vertically.
+    for rim, dz in ((row, 0.), (bottom, -1.2)):
+        start = len(faces)
+        centre = point(0, 0, 34+dz)
+        for k, (s, t) in enumerate(directions):
+            corner = rim[k*4:k*4+3]
+            ends = (corner, [rim[k*4+3]]*3, [centre]*3, [rim[k*4-1]]*3)
+            last = [i for j in range(4) for i in ends[(j-k)%4]]
+            for w, d, a, h in ((87, 63, 18, 34), (84, 60, 15, 33),
+                              (82, 58, 14, 30), (69.5, 45.5, 21, 5),
+                              (67, 43, 19, 2), (63, 39, 16, 1.2), (61, 37, 14, 1.2)):
+                ring = contour(90*s, 66*t, w, d, a, h+dz)
+                bridge(last, ring)
+                last = ring
+            faces.append(tuple(last))
+        if dz:
+            faces[start:] = [f[::-1] for f in faces[start:]]
+    r.mesh(points, faces, 'room_dine_turned')
 
 
 def _service(r):
@@ -482,28 +527,18 @@ def _service(r):
         u = x+step/2
         r.pane(u, y, 1.347, step-.045, 2.198, 'room_dine_guard')
         r.box(u, y-.017, 1.799, .038, .043, .828, steel)
-        r.box(u, y-.129, 2.609, step-.049, .035, .56, 'room_dine_lightbox')
-        r.box(u, y-.15, 2.36, step-.049, .01, .047, 'room_dine_amber')
+        from yibin_counter import panels
+        panels(r, i + 6, u, y, step)
         r.box(u, y+.139, 2.224, step-.086, .094, .035, 'room_led0')
         if i % 2 == 0:
             _terminal(r, x+.245, y-.247)
         if r.lod:
             continue
-        # Abstract dishes on the warm light boxes, no readable menu is known.
-        for j in (-1, 0, 1):
-            a = u+.59*j
-            r.rod((a, y-.147, 2.631), (a, y-.15, 2.631), .214, 'room_dine_porcelain', 16)
-            r.rod((a, y-.151, 2.631), (a, y-.154, 2.631), .151, 'room_dine_amber', 13)
-            for k in range(3):
-                dx = .094*cos(k*2.11+i)
-                dz = .093*sin(k*2.11+i)
-                r.rod((a+dx, y-.155, 2.63+dz), (a+dx, y-.157, 2.63+dz),
-                      .057, ('room_dine_herb', 'room_timber', 'room_dine_amber')[(k+i)%3], 6)
         if i in (-5, -1, 3):
             for k in range(3):
-                _tray(r, u+.239, y+.211, .954+.014*k, k == 2)
+                _tray(r, u+.239, y+.211, .954+.014*k)
         if i in (-4, 0, 3):
-            _tray(r, u+.054, y-.282, .954, True)
+            _tray(r, u+.054, y-.282, .954)
         if i in (-3, 0, 2, 4):
             _bowl(r, u+.539, y+.104, .954, stack=4)
     _marker(r, 0, y-.055)
@@ -519,8 +554,7 @@ def _service(r):
             r.box(x, 17.038, 1.603, step-.038, .36, .044, steel)
             for s in (-1, 1):
                 r.box(x+s*.87, 17.126, 1.521, .043, .07, 1.041, steel)
-                r.rod((x+s*.577, 16.863, .928), (x+s*.577, 16.863, 1.169),
-                      .173, steel, 12, .204)
+                _pail(r, x+s*.577, 16.863, .91+.043/2)
 
 
 def build(b, width, pitch, ground, inner):

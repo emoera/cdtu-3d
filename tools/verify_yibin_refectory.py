@@ -16,6 +16,66 @@ from yibin_inside import build_wing, camera_pose, check_interior
 import campuskit
 
 
+def check_artwork(obj):
+    """Inspect faces on the completed Blender object, including custom UVs."""
+    from collections import Counter
+    import yibin_dining_panels as panels
+    data = obj.data
+    mat = data.materials.find(panels.PAPER)
+    layer = data.uv_layers['UVMap'].data
+    assert mat >= 0 and any(n.type=='TEX_IMAGE' and n.image and n.image.packed_file and
+                            tuple(n.image.size)==(1024, 1536)
+                            for n in data.materials[mat].node_tree.nodes)
+    orientation = Counter()
+    for face in data.polygons:
+        if face.material_index != mat:
+            continue
+        axis = tuple(round(c) for c in face.normal)
+        orientation[axis] += 1
+        pos = [data.vertices[v].co for v in face.vertices]
+        uv = [layer[k].uv for k in face.loop_indices]
+        assert len(uv) == 4 and all(0 < v < 1 for p in uv for v in p)
+        assert uv[0].x < uv[1].x and uv[0].y < uv[3].y
+        # The upper edge of every vertical print points upwards. Check
+        # attachment at all corners too, including the rounded tabletops.
+        if not axis[2]:
+            assert pos[3].z > pos[0].z + .59
+        for v in pos:
+            v = v.lerp(face.center, .015)
+            p = v - .0002*face.normal
+            hit, base, _, i = obj.ray_cast(p, -face.normal, distance=.0015)
+            assert hit and i!=face.index, ('backing', v, face.index)
+            gap = (v-base).length
+            assert abs(gap-(.00055 if axis[2] else .001))<.00002, ('gap', v, gap)
+    assert orientation == {(0,0,1):38, (1,0,0):8, (-1,0,0):8, (0,1,0):8, (0,-1,0):8}
+    print('32 posters and 38 table strips: 280 corner contacts and 70 UV windings')
+
+
+def check_counter(obj):
+    """All three warm frames per bay and every blue reader share one packed atlas."""
+    from yibin_counter import ATLAS, SIZE
+    mesh = obj.data
+    layer = mesh.uv_layers['UVMap'].data
+    for name, count, variants in [('room_dine_lcd', 6, 1), ('room_dine_plates', 36, 36)]:
+        idx = mesh.materials.find(name)
+        assert idx >= 0
+        pictures = [n.image for n in mesh.materials[idx].node_tree.nodes if n.type == 'TEX_IMAGE']
+        assert len(pictures) == 1 and pictures[0].packed_file
+        assert tuple(pictures[0].size) == SIZE and pictures[0].name == ATLAS.name
+        panels = [p for p in mesh.polygons if p.material_index == idx]
+        assert len(panels) == count
+        cells = set()
+        for panel in panels:
+            uv = [layer[i].uv for i in panel.loop_indices]
+            assert all(0 < v < 1 for point in uv for v in point)
+            cells.add(tuple(round(min(p[j] for p in uv), 5) for j in (0, 1)))
+            if count == 36:
+                assert panel.normal.y < -.99 and uv[0].x < uv[1].x and uv[0].y < uv[3].y
+            else:
+                assert panel.normal.z > .98 and panel.normal.y < -.16
+        assert len(cells) == variants
+
+
 def verify(item, seed, lod):
     b = campuskit.Kit(item['name'], lod=lod)
     obj = build_wing(b, item, seed)
@@ -28,6 +88,8 @@ def verify(item, seed, lod):
         hall = any(name.startswith('room_dine_') for name in mats)
         assert hall == (lod < 2 and item['id']=='1280199186'), (item['name'], lod, mats)
         if hall:
+            check_artwork(obj)
+            check_counter(obj)
             for window in (False, True):
                 eye, _, _, floor = camera_pose(item, window)
                 hit, p, _, _ = obj.ray_cast(eye, (0,0,-1), distance=2.)
