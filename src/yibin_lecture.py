@@ -145,10 +145,22 @@ def finishes(b):
             value = g.remap(patina, .26, .74, .5, 1.12, -884, 172)
         else:
             axis = (1., 17., 12.) if name in (DECK, TABLE) else (12., 10., 1.)
-            vec = g.vec('MULTIPLY', xyz, axis, -1360, 400)
-            grain = g.noise(vec, 5., 3.4, -1060, 395, '木纹')
-            value = g.remap(grain, .2, .8, .79, 1.22, -782, 376)
             if name == WALL:
+                # Each perforated panel is a disconnected cuboid in the shell.
+                # Break the grain at its edge, but keep the bore grid in UV.
+                sheet = g.node('NewGeometry', -2550, 1030, '单块饰面').outputs['Random Per Island']
+                slip = g.vec('SCALE', (2.18, 2.97, 3.74), sheet, -2270, 808)
+                sample = g.vec('ADD', xyz, slip, -2040, 742)
+                warp = g.noise(sample, 1.63, 2.6, -1840, 1203, '纤维缓弯')
+                turn = g.vec('SCALE', (.048, .041, 0), warp, -1600, 975)
+                cut = g.vec('ADD', sample, turn, -1400, 732)
+                vec = g.vec('MULTIPLY', cut, (8.3, 8.3, .69), -1200, 772)
+                grain = g.noise(vec, 4.1, 2.7, -991, 761, '纵切木纹')
+                dye = g.remap(sheet, 0., 1., .946, 1.054, -985, 1128, '批次色差')
+                stain = g.remap(grain, .22, .81, .86, 1.14, -766, 695)
+                value = g.op('MULTIPLY', dye, stain, -520, 611)
+                satin = g.remap(grain, .24, .74, .62, .77, -752, 1084, '哑光表层')
+                g.set(p.inputs['Roughness'], satin)
                 uv = g.node('TexCoord', -1870, -540).outputs['UV']
                 # Regular bore pattern fades in the distance to avoid aliasing.
                 u = g.vec('DOT_PRODUCT', uv, (tau/.023, 0, 0), -1590, -322)
@@ -163,6 +175,9 @@ def finishes(b):
                 value = g.op('MULTIPLY', value, relief, -460, 280)
                 g.set(p.inputs['Normal'], g.bump(relief, .44, .003, -314, -303))
             else:
+                vec = g.vec('MULTIPLY', xyz, axis, -1360, 400)
+                grain = g.noise(vec, 5., 3.4, -1060, 395, '木纹')
+                value = g.remap(grain, .2, .8, .79, 1.22, -782, 376)
                 p.inputs['Coat Weight'].default_value = .11
                 g.set(p.inputs['Normal'], g.bump(grain, .16, .0004, -524, -58))
         if name == DECK:
@@ -542,33 +557,134 @@ def dais(b):
 
 
 def pots(b):
+    """Both 2020 views show narrow crowns with low leaves reaching the rim."""
+    from itertools import combinations
+    from mathutils.bvhtree import BVHTree
+
     rng = Random(56)
+    glaze = 'Y56 · 乳白釉盆'
+    b.define(glaze, '#c8c6bc', .29)
+
+    class Crown:
+        """Queue leaf lofts until all the stems of this plant are in place."""
+        def __init__(self):
+            self.leaves = []
+            self.start = len(b.f)
+
+        def mesh(self, verts, faces, mat):
+            self.leaves.append((verts, faces, mat))
+
+        def place(self):
+            wood = BVHTree.FromPolygons(b.v, b.f[self.start:])
+            placed = []
+            # Turn about the petiole, shorten if crowded and omit a leaf
+            # if it would still intersect another blade or a woody shoot.
+            for verts, faces, mat in self.leaves:
+                x, y, z = (sum(c)/4 for c in zip(*verts[:4]))
+                # Cover either diagonal of each quad when testing overlaps.
+                tris = [tri for f in faces for tri in combinations(f, 3)]
+                blade = [tri for tri in tris if min(tri) >= 4]
+                for angle, scale in ((0., 1.), (.52, 1.), (-.52, 1.), (1.03, .93),
+                                     (-1.03, .93), (.21, .82), (-.21, .82),
+                                     (.79, .78), (-.79, .78), (0., .62)):
+                    u, v = scale*cos(angle), scale*sin(angle)
+                    shape = [(x+(px-x)*u-(py-y)*v, y+(px-x)*v+(py-y)*u,
+                              z+(pz-z)*scale) for px, py, pz in verts]
+                    if wood.overlap(BVHTree.FromPolygons(shape, blade, all_triangles=True)):
+                        continue
+                    tree = BVHTree.FromPolygons(shape, tris, all_triangles=True)
+                    if not any(tree.overlap(other) for other in reversed(placed)):
+                        b.mesh(shape, faces, mat)
+                        placed.append(tree)
+                        break
+
+    def spray(nodes, angle, count):
+        # Alternate leaves along the shoot. Petiole, folded blade and
+        # drooping tip form one closed section sweep per leaf.
+        for j in range(count):
+            t = (j+rng.uniform(.45, .95))/count*(len(nodes)-1)
+            k = int(t)
+            p, q = nodes[k:k+2]
+            x, y, z = (a+(c-a)*(t-k) for a, c in zip(p, q))
+            a = angle+(-1)**j*rng.uniform(.52, 1.73)*(1.-.63*j/count)
+            u, v = cos(a), sin(a)
+            young = j >= count-2 and z > 1.18
+            length = rng.uniform(.115, .172) if young else rng.uniform(.154, .224)
+            width = length*rng.uniform(.20, .32)
+            bend = rng.uniform(-.039, .039)
+            roll = rng.uniform(-.61, .61)
+            lift = rng.uniform(.065, .167)
+            fall = rng.uniform(-.051, .041) if young else rng.uniform(.057, .155)
+            fall = min(fall, z-.707)
+            leaf = rng.choice(('#3d7036', '#547a37') if young else
+                              ('#204425', '#225332', '#285b31', '#386533'))
+            rings = []
+            for s, w in ((0., .002), (.14, .0025), (.36, .76*width),
+                         (.61, width), (.84, .67*width), (1., .001)):
+                h = z+lift*s-(lift+fall)*s**3
+                rings.append([(x+u*length*s-v*(bend*s*s+w*c),
+                               y+v*length*s+u*(bend*s*s+w*c),
+                               h+w*(c*roll-.16*abs(c))+dz)
+                              for c, dz in ((-1, 0), (0, -.001), (1, 0), (0, .001))])
+            _loft(crown, rings, leaf)
+
+    def shoot(nodes, base, tip, mat, sides):
+        # Every node is higher than the previous one. The same nodes
+        # locate both the continuous taper and its branching points.
+        rings = []
+        for i, (x, y, z) in enumerate(nodes):
+            r = base+(tip-base)*i/(len(nodes)-1)
+            rings.append([(x+r*cos(j*tau/sides), y+r*sin(j*tau/sides), z)
+                          for j in range(sides)])
+        _loft(b, rings, mat)
+
     for sign in (-1, 1):
         x, y = sign*4.81, -1.37
-        # Real base contact and a foot recessed under the flared pot.
-        b.cylinder((x, y, STAGE+.003), .132, .006, '#4b4035', 32)
-        profile = ((.196, .141), (.208, .144), (.212, .16), (.218, .165),
-                   (.238, .168), (.593, .218), (.643, .222), (.653, .239),
-                   (.665, .243), (.69, .243), (.696, .236), (.696, .218),
-                   (.686, .211), (.656, .209))
-        _loft(b, [[(x+r*cos(i*tau/32), y+r*sin(i*tau/32), z) for i in range(32)]
-                  for z, r in profile], PANEL)
-        b.cylinder((x, y, .661), .209, .011, '#413225', 32)
-        for i in range(16):
-            a = i*2.4
-            reach = rng.uniform(.13, .31)
-            tip = (x+reach*cos(a), y+reach*sin(a), rng.uniform(1.08, 1.66))
-            b.rod((x, y, .66), tip, .016, '#645334', 6, .007)
-            for j in range(16):
-                angle = rng.uniform(a-1.69, a+1.69)
-                u, v = cos(angle), sin(angle)
-                r = rng.uniform(.05, .246)
-                z = tip[2]+rng.uniform(-.054, .157)
-                start = (tip[0]+r*u, tip[1]+r*v, z)
-                b.rod(tip, start, .0034, '#404730', 5)
-                leaf = rng.choice(('#235334', '#245e3b', '#32723c', '#487b3a'))
-                _loft(b, [[(start[0]+u*d-v*w*c, start[1]+v*d+u*w*c,
-                           z+h+.013*abs(c)+dz) for c, dz in
-                          ((-1, 0), (0, -.002), (1, 0), (0, .002))]
-                          for d, w, h in ((0, .003, 0), (.057, .04, .02),
-                                          (.127, .032, -.006), (.177, .002, -.054))], leaf)
+        # One closed profile from the recessed foot up over the rolled
+        # rim and down into the soil. No coincident disks at the lip.
+        profile = ((STAGE, .132), (.198, .136), (.202, .146), (.208, .151),
+                   (.223, .152), (.229, .149), (.237, .148), (.26, .149),
+                   (.358, .159), (.372, .159), (.379, .156), (.385, .157),
+                   (.393, .164), (.408, .168), (.535, .191), (.617, .209),
+                   (.654, .215), (.662, .214), (.666, .221), (.672, .227),
+                   (.682, .229), (.69, .226), (.695, .22), (.696, .212),
+                   (.693, .205), (.686, .201), (.654, .196), (.662, .134),
+                   (.666, .061))
+        start = len(b.indices)
+        sides = 32
+        _loft(b, [[(x+r*cos(i*tau/sides), y+r*sin(i*tau/sides), z) for i in range(sides)]
+                  for z, r in profile], glaze)
+        soil = b.slots.setdefault('#413225', len(b.slots))
+        b.indices[start+1] = soil  # Top cap and two inner annuli.
+        b.indices[-2*sides:] = [soil]*(2*sides)
+
+        # A taller leader and three shorter canes arise at separate
+        # roots. Exact habit, leaf shapes and ceramic profile are estimates.
+        crown = Crown()
+        phase = rng.uniform(0., tau)
+        for i in range(4):
+            a = phase+i*tau/3+rng.uniform(-.27, .27)
+            u, v = cos(a), sin(a)
+            root = rng.uniform(.071, .106) if i else .013
+            lean = rng.uniform(.072, .132) if i else .056
+            height = rng.uniform(1.24, 1.53) if i else rng.uniform(1.64, 1.72)
+            fork = rng.uniform(.783, .848)
+            bow = rng.uniform(-.058, .058)
+            stem = []
+            for j in range(8):
+                t = j/7
+                d, w = root+lean*t*t, bow*sin(pi*t)
+                z = fork+(height-fork)*(j-1)/6 if j else .631
+                stem.append((x+u*d-v*w, y+v*d+u*w, z))
+            shoot(stem, .017, .004, '#56482d', 8)
+            for j, (px, py, pz) in enumerate(stem[1:6]):
+                az = a+(2.4*j if not i else (-1)**j*rng.uniform(.36, 1.35))
+                reach = rng.uniform(.141, .226)
+                rise = rng.uniform(.103, .203)
+                curve = rng.uniform(-.46, .46)
+                twig = [(px+reach*t*cos(az+curve*t), py+reach*t*sin(az+curve*t),
+                         pz+rise*t*(.64+.36*t)) for t in (0., .33, .67, 1.)]
+                shoot(twig, .007, .0026, '#444a26', 6)
+                spray(twig, az+curve, rng.randint(8, 10))
+            spray(stem[-3:], a, 8)
+        crown.place()

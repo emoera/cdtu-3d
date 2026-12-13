@@ -154,6 +154,10 @@ def install(plan):
             base=g.mix(base,earth,bare,908,1500,label='踏损、树穴、残叶')
             shade=g.mix((1.,1.,1.,1.),(.31,.46,.38,1.),root,-770,-3720)
             result=g.mix(base,shade,.89,1120,1490,'MULTIPLY','林下草土遮蔽')
+            if bpy.context.scene.get("Yibin look profile") in ("movie", "final"):
+                import yibin_sward
+                yibin_sward.plant(plan)
+                result = yibin_sward.finish(g, p, pos, result, root, edge, noise, tuft)
             # Earth and cut grass have low, broad reflection lobes.
             g.set(p.inputs['Specular IOR Level'],.254)
         else:
