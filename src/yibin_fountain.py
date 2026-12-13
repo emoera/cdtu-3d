@@ -119,6 +119,17 @@ def _drop(b, chord, arch, start, duration, position, velocity, radius, stretch, 
 def _packet(b, place, chord, arch, phase, period):
     obj = b.flush()
     place(obj)
+    if 'water' in obj.data.materials:
+        # Lake UVs are surveyed world XY. Anchor the wind and algae near
+        # mid-cycle, while the ridge is above the waterline.
+        mesh = obj.data
+        xyz = np.empty((len(mesh.vertices), 3), 'f')
+        mesh.vertices.foreach_get('co', xyz.ravel())
+        pose = np.asarray(obj.matrix_basis)
+        uv = (xyz+.5*np.asarray(chord)) @ pose[:2, :3].T+pose[:2, 3]
+        idx = np.empty(len(mesh.loops), 'i')
+        mesh.loops.foreach_get('vertex_index', idx)
+        mesh.uv_layers.new(name='UVMap').data.foreach_set('uv', uv[idx].astype('f').ravel())
     linear, bend = _keys(obj, chord, arch, ('水滴 · 飞行方向', '水滴 · 重力和横风'))
     f = f'(((frame-1)/{24*period:.9f}+{phase:.9f})%1.0)'
     linear.driver_add('value').driver.expression = f'0.125+0.75*{f}'
@@ -207,6 +218,42 @@ def _crest(b, chord, arch, start, period, x, y, angle, rng):
     b.mesh(verts, faces, rng.choice(('yb_rill', 'yb_spray')))
 
 
+def _wave(b, chord, arch, start, period, x, y, angle, radius):
+    """Low, widening crest spreading from a large drop's contact line.
+
+    A shallow arc of actual lake water reflects the bank and sky, sharing
+    the burst clock but outliving the short, breaking tip. Keep one frame
+    underwater on each side of the packet reset. Wavelength and lifetime
+    are estimates for a single spreading crest.
+    """
+    # Deep-water phase speed including surface tension (sigma/rho).
+    wavelength = 12*radius
+    k = tau/wavelength
+    speed = sqrt(GRAVITY/k + .000072*k)
+    life = min(.72, start+period-.06)
+    height = .47*radius
+    rise = 4*height/life**2
+    span = 2.8+80*radius
+    steps = 16 if b.lod else 20
+    verts, faces = [], []
+    for i in range(steps+1):
+        a = angle+span*(i/steps-.5)
+        u, v = cos(a), sin(a)
+        tip = height*(sin(tau*.5*i/steps)**.5-1.)
+        # Radial dispersion widens the crest as the arc length grows.
+        for q in (-1., -.5, 0., .5, 1.):
+            rate = speed*(1+.21*q)
+            r = radius*(1+.75*q)+rate*start
+            z = WATER+rise*start*(life-start)+tip-1.25*height*q*q
+            verts.append((x+r*u, y+r*v, z))
+            chord.append((rate*period*u, rate*period*v, rise*period*(life-2*start-period)))
+            arch.append((0., 0., rise*period**2/4))
+        if i:
+            for j in range(5*i-5, 5*i-1):
+                faces.append((j, j+1, j+6, j+5))
+    b.mesh(verts, faces, 'water')
+
+
 def _burst(col, level, hits, place, phase, period, rng):
     """Delay the reset by half a cycle to leave room for the full rebound."""
     b = Kit('博翠湖 · 入水与回溅', col, lod=level, uv=False)
@@ -222,6 +269,7 @@ def _burst(col, level, hits, place, phase, period, rng):
                   rng.uniform(.004, .016), rng.choice(('yb_foam', 'yb_spray')))
         if radius > .016:
             _crest(b, chord, arch, start, period, x, y, angle+rng.gauss(0., .8), rng)
+        _wave(b, chord, arch, start, period, x, y, angle, radius)
     _packet(b, place, chord, arch, (phase-.5) % 1, period)
 
 
