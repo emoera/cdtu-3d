@@ -152,6 +152,55 @@ def check_furniture(lod):
     print('Dining groups clear · 160 floor contacts · 40 single posts · tables clear beyond 12.30 m')
 
 
+def check_vessels():
+    """Check turned vessels and pressed tray support on the detailed mesh."""
+    import bmesh
+    from mathutils.bvhtree import BVHTree
+    import yibin_refectory as hall
+
+    def fresh():
+        return hall._Hall(campuskit.Kit(lod=0), 29., 0., 19.42)
+
+    def tree(room):
+        return BVHTree.FromPolygons(room.b.v, room.b.f)
+
+    hall._palette(fresh().b)
+    for make, floor, height in ((hall._bowl, .756, .068), (hall._bowl, .954, .068),
+                                (hall._tray, .954, .034), (hall._pail, .91+.043/2, .2375)):
+        item = fresh()
+        make(item, 0., 0., floor)
+        zs = [p[2]-hall.FLOOR for p in item.b.v]
+        assert abs(min(zs)-floor) < 1e-6 and abs(max(zs)-floor-height) < 1e-6
+        if make == hall._bowl:
+            lower = tree(item)
+            hit, _, _, _ = lower.ray_cast((.035, 0., 2.), (0., 0., -1.), 2.)
+            assert hit and abs(hit.z-hall.FLOOR-floor-.016) < 1e-6
+            for i in (1, 2, 3):
+                above = fresh()
+                make(above, 0., 0., floor+i*.016+.00001)  # 10 µm contact tolerance
+                assert not lower.overlap(tree(above))
+        if make == hall._tray:
+            lower = tree(item)
+            for gap in (-.00001, .00001):
+                above = fresh()
+                make(above, 0., 0., floor+.014+gap)
+                assert bool(lower.overlap(tree(above))) == (gap < 0.)
+        obj = item.b.flush()
+        mesh = obj.data
+        bm = bmesh.new()
+        try:
+            bm.from_mesh(mesh)
+            assert all(face.use_smooth for face in mesh.polygons)
+            assert all(e.is_manifold and e.is_contiguous for e in bm.edges)
+            assert all(v.is_manifold for v in bm.verts)
+            assert bm.calc_volume(signed=True) > 0
+        finally:
+            bm.free()
+            bpy.data.objects.remove(obj, do_unlink=True)
+            bpy.data.meshes.remove(mesh)
+    print('Closed vessels, 16 mm bowls, 14 mm trays and contact heights passed')
+
+
 def main():
     plan = json.loads((ROOT/'data/yibin/site.json').read_text(encoding='utf-8'))
     campuskit.base_palette()
@@ -161,6 +210,7 @@ def main():
         assert counts[0] > counts[1] > counts[2] > 0, counts
     for lod in (0, 1):
         check_furniture(lod)
+    check_vessels()
 
 
 if __name__ == '__main__':
