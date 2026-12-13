@@ -46,6 +46,25 @@ def stand(x, y):
     return broad + .57 * _sample(rng.standard_normal((243, 243)), x, y)
 
 
+def distant_forest(terrain, ground):
+    """Carry the understorey colours onto the 10 m grid as the mesh thins.
+
+    In closed forest the shader's second channel describes leaf age, not
+    soil. Use the same 25–75 m stands as the trees, with lighter, exposed
+    crowns in between. Leave the forest fraction and meadow mask intact.
+    """
+    y, x = np.mgrid[-3000.:3001.:10., -3000.:3001.:10.]
+    weight = _smooth((np.hypot(x, y) - 1480.) / 495.)
+    weight *= _smooth((terrain - 22.) / 48.) * _smooth((ground[..., 0] - .46) / .39)
+    keep = weight > 0.
+    broad = stand(x[keep], y[keep])
+    tips = np.random.default_rng(29248872).standard_normal(terrain.shape)[keep]
+    age = np.clip(.475 + .104*broad + .093*tips, .146, .73)
+    light = np.clip(.235 + .697*ground[keep, 2] + .094*broad + .227*tips, .12, .91)
+    for channel, value in ((1, age), (2, light)):
+        ground[keep, channel] += weight[keep] * (value - ground[keep, channel])
+
+
 def _weight(u, v, zone):
     x, y, w, h, heading, bare = zone
     c, s = cos(radians(heading)), sin(radians(heading))

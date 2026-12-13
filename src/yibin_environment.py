@@ -458,6 +458,7 @@ def surfaces(plan,col,level):
         litter = forest * (1.0 - .77 * apron)
         clearing = soil * (1 - .67 * apron * forest) + .22 * apron * forest
         attributes = np.stack((litter, clearing, slope, edge), axis=-1)
+        yibin_ridge.distant_forest(heights, attributes)
     else:
         attributes = np.stack((forest, soil, slope, edge), axis=-1)
     terrain_object("宜宾 · 远山与地形 GLO-30", v, f, attributes)

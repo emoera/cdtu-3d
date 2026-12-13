@@ -538,7 +538,12 @@ def reflected_air(m):
     k=g.op('SUBTRACT',1.,k,-255,-1580)
     k=g.op('MULTIPLY',k,_AIR_STRENGTH,-45,-1580)
     k.node.name='YB reflected air strength'
-    k=g.op('MULTIPLY',k,ray.outputs['Is Glossy Ray'],182,-1580)
+    # Glossy includes transmission through textured glazing in Cycles.
+    # Keep this extra air path on reflections only. Otherwise a refracted
+    # view puts a veil over the terrain but leaves its tree crowns clear.
+    reflected=g.op('MULTIPLY',ray.outputs['Is Glossy Ray'],
+                   ray.outputs['Is Reflection Ray'],-45,-1770)
+    k=g.op('MULTIPLY',k,reflected,182,-1580)
     emit=g.node('Emission',371,-810,'远山散射')
     g.set(emit.inputs[0],_AIR_COLOUR)
     out=next(n for n in tree.nodes if n.type=='OUTPUT_MATERIAL')

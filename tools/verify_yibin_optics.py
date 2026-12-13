@@ -149,6 +149,29 @@ def air(sc, out):
               f'RGB delta {delta:.6g}', flush=True)
         assert delta < 1e-4 and abs(direct[2]-expected_blue) < 1e-4
 
+    # A slightly rough refraction is also a glossy event. Suppress the
+    # compositor to isolate the extra air path intended for reflections.
+    # The same black target must stay black through the pane.
+    mirror.hide_render = upper.hide_render = True
+    sc.render.use_compositing = False
+    sc.frame_set(91)
+    front.location.y = 2270.
+    front.scale = (10., 10., 1.)
+    glass = bpy.data.materials.new('test glazing')
+    nt = glass.node_tree
+    nt.nodes.clear()
+    refract = nt.nodes.new('ShaderNodeBsdfRefraction')
+    refract.inputs['Color'].default_value = (1, 1, 1, 1)
+    refract.inputs['IOR'].default_value = 1.51
+    refract.inputs['Roughness'].default_value = .013
+    nt.links.new(refract.outputs[0], nt.nodes.new('ShaderNodeOutputMaterial').inputs[0])
+    plane((0, 25, 0), math.pi/2, glass)
+    # At normal incidence the very centre can be singular even on rough
+    # glass. Include the surrounding off-axis rays in this measurement.
+    transmitted = np.median(render(sc, out), axis=(0, 1))
+    print('Rough glass, 2270 m, added air RGB', transmitted, flush=True)
+    assert np.abs(transmitted).max() < 1e-5
+
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as work:

@@ -217,6 +217,13 @@ def _upland(heights, forest, soil, edge, shelves, existing):
     dy, dx = np.gradient(heights, 10.)
     sx, sy = _sample(dx, x, y), _sample(dy, x, y)
     width = h**.69 * rng.uniform(.94, 1.28, n)
+    # More mature emergent trees above the low canopy on distant slopes.
+    # Keep their roots on the same triangles when changing their stature.
+    cohort = stand(x, y)
+    mature = cover * _smooth((np.hypot(x, y) - 1450.) / 565.)
+    mature *= np.clip(.54 + .29*cohort, .1, .95)
+    width *= 1. + .74*mature
+    h *= 1. + .44*mature
     across = width * rng.uniform(.78, 1.11, n) / np.sqrt(1 + .48*(sx*sx + sy*sy))
     size = np.column_stack((across, width, h))
     yaw = np.arctan2(sy, sx) + rng.uniform(-.53, .53, n) + np.pi*rng.integers(0, 2, n)
@@ -224,9 +231,56 @@ def _upland(heights, forest, soil, edge, shelves, existing):
     xyz = np.column_stack((x, y, z - .24*h))
     # Vary the visible canopy even where WorldCover is uniformly class 10.
     # The understory remains visible between short, light pioneer crowns.
-    flush = stand(x, y) + .32*(1-cover) + rng.normal(0, .35, n)
+    flush = cohort + .32*(1-cover) + rng.normal(0, .35, n)
     habit = np.searchsorted((-.66, .12, .89), flush)
     ids = habit * VARIANTS + rng.integers(0, VARIANTS, n)
+    return xyz, size, rot, ids
+
+
+def _crests(heights, forest, occupied):
+    """Fill wooded shoulders left bare by the radial thinning in _upland.
+
+    Positive local relief at 30 and 60 m picks convex ridges across the
+    whole survey. Reuse the existing tree library and leave the dense
+    interior stands and field-edge scrub in place.
+    """
+    rng = np.random.default_rng(612375)
+    y, x = np.mgrid[-3000.:3001.:10., -3000.:3001.:10.]
+    d = np.hypot(x, y)
+    rate = _smooth((d - 1570.) / 450.) * _smooth((3160. - d) / 570.)
+    rate *= _smooth((heights - 83.) / 111.) * _smooth((forest - .32) / .49)
+    rate *= _smooth((2998. - np.maximum(abs(x), abs(y))) / 96.)
+
+    def relief(step):
+        neighbours = sum(np.roll(heights, sign*step, axis)
+                         for sign in (-1, 1) for axis in (0, 1))
+        return heights - .25 * neighbours
+
+    convex = relief(6) + .63 * relief(3)
+    rate *= .014 + .82 * _smooth((convex - 3.) / 19.)
+    # Discard the border where the 60 m stencil crosses the map edge.
+    rate[:6] = rate[-6:] = rate[:, :6] = rate[:, -6:] = 0.
+    cells = rate[:-1, :-1] + rate[1:, 1:] + rate[1:, :-1] + rate[:-1, 1:]
+    j, i = np.nonzero(cells > .00004)
+    # Four independent sites per eligible 10 m cell, at least 1.42 m apart.
+    u, v = np.array([(a, b) for a in (.25, .75) for b in (.25, .75)]).T[:, :, None]
+    x = -3000. + 10. * (i + u + rng.uniform(-.179, .179, (4, len(i)))).ravel()
+    y = -3000. + 10. * (j + v + rng.uniform(-.179, .179, (4, len(j)))).ravel()
+    keep = (rng.random(len(x)) < _sample(rate, x, y)) & (_sample(forest, x, y) > .52)
+    # Match the stored point coordinates before testing clearance and
+    # sampling the steepest triangles, where sub-mm XY rounding matters.
+    x, y = (axis[keep].astype('f').astype(float) for axis in (x, y))
+    clear = _clear(x, y, occupied, 2.41)
+    x, y = x[clear], y[clear]
+    n = len(x)
+    cohort = stand(x, y)
+    h = np.clip(1.12 + .065*cohort + rng.normal(0., .174, n), .74, 1.51)
+    w = h**.62 * rng.uniform(1.19, 1.54, n)
+    size = np.column_stack((w*rng.uniform(.76, 1.22, n), w, h))
+    rot = np.column_stack((rng.uniform(-.095, .095, (n, 2)), rng.uniform(0., tau, n)))
+    habit = np.searchsorted((-.66, .12, .89), cohort + rng.normal(0., .35, n))
+    ids = habit * VARIANTS + rng.integers(0, VARIANTS, n)
+    xyz = np.column_stack((x, y, _sample(heights, x, y) - .24*h))
     return xyz, size, rot, ids
 
 
@@ -289,6 +343,7 @@ def plant(col, heights, forest, soil, edge, shelves, sample):
     valley = _positions(heights, forest, soil, edge, shelves, sample)
     hills = _upland(heights, forest, soil, edge, shelves, valley[0])
     pioneers = _scrub(heights, forest, soil, edge, shelves, np.vstack((valley[0], hills[0])))
+    crests = _crests(heights, forest, np.vstack((valley[0], hills[0], pioneers[0])))
     library = bpy.data.collections.new('宜宾 · 山地树种')
     for i in range(12):
         kind = 'camphor' if i < 9 else 'ginkgo'
@@ -308,7 +363,7 @@ def plant(col, heights, forest, soil, edge, shelves, sample):
         name = '山林 · 树形 %02d' % i
         mesh = Crown(habit, 7106 + 239*i).build(name)
         library.objects.link(bpy.data.objects.new(name, mesh))
-    sites = [np.concatenate(pair) for pair in zip(hills, pioneers)]
+    sites = [np.concatenate(rows) for rows in zip(hills, pioneers, crests)]
     _instances(col, '山林 · 林冠与林缘灌丛', library, sites)
 
 
