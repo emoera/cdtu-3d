@@ -3,13 +3,50 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Vector3 } from 'three';
+import * as THREE from 'three';
+import { plankFrame } from '../web/terrain.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { WalkSurface } from '../web/walking.js';
 
 globalThis.self = globalThis;
 globalThis.createImageBitmap = async () => ({ width: 1, height: 1 });
 
-async function load(file) {
+// An oblique end cuts a partial strip. The sum of the fractional boards
+// would not account for that cut. Read the ends of each miter instead.
+function checkTimber(scene) {
+  const boards = [112,57,47,78,52,77,84];
+  const corners = boards.map(() => []);
+  scene.traverse(({geometry,material}) => {
+    if (material?.name !== 'walk_plank') return;
+    const before = geometry.index.array.slice();
+    assert(plankFrame(THREE,geometry));
+    assert.deepEqual(before,geometry.index.array);
+    const { normal,plankFrame: frame } = geometry.attributes;
+    for (let k=0; k<frame.count; k++) {
+      const step = new Vector3(frame.getZ(k),0,frame.getW(k));
+      if (normal.getY(k)<.99) {
+        assert.equal(step.lengthSq(),0);
+        continue;
+      }
+      assert(Math.abs(step.length()-.144) < .0015);
+      assert(Math.abs(Math.abs(frame.getY(k))-1.28) < .00001);
+      step.normalize();
+      const j = corners.findIndex((_,i) => {
+        const along = route[i+3].clone().sub(route[i+2]).normalize();
+        return Math.abs(along.dot(step)) > .99999999;
+      });
+      assert(j >= 0);
+      corners[j].push(frame.getX(k));
+    }
+  });
+  for (const [i,v] of corners.entries()) {
+    assert.equal(v.length,4);
+    assert(Math.abs(Math.min(...v))<.0001);
+    assert(Math.abs(Math.max(...v)-boards[i])<.0001);
+  }
+}
+
+async function load(file, timber=false) {
   const bytes = await readFile(file);
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
   const { scene } = await new GLTFLoader().parseAsync(buffer, '');
@@ -20,6 +57,7 @@ async function load(file) {
   const a = bridge(-18,0), b = bridge(18,0), mid = bridge(0,0), rail = bridge(0,8);
   assert(!paths.move(a.x,a.z,b.x-a.x,b.z-a.z).blocked);
   assert.equal(paths.move(mid.x,mid.z,rail.x-mid.x,rail.z-mid.z).blocked, '桥栏');
+  if (timber) checkTimber(scene);
   return paths;
 }
 
@@ -37,7 +75,7 @@ if (legacy) {
   assert(!p.crossing && p.blocked === '湖岸');
 }
 
-const paths = await load(file);
+const paths = await load(file,true);
 const at = p => paths.sample(p.x,p.z);
 const go = (p,q,protect = true) => paths.move(p.x,p.z,q.x-p.x,q.z-p.z,protect,p.y);
 function check(p, q, crossing = true) {

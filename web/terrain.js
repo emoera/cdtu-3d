@@ -251,6 +251,77 @@ const mineral = /* glsl */ `
   normal = normalize(normal + mat3(viewMatrix) * grainSlope);
 `;
 
+// The web mesh keeps one indexed prism per run of the timber walk. The
+// upward triangles share a diagonal within each run, but no indices across
+// the mitres. Recover the two parallel edges 2.56 m apart in either split.
+export function plankFrame(T, geometry) {
+  const { index, attributes: { position, normal } } = geometry;
+  if (!index || !normal || geometry.attributes.uv) return false;
+  const frame = new T.BufferAttribute(new Float32Array(position.count * 4), 4);
+  const edges = new Map();
+  let tops = 0, runs = 0;
+  for (let i=0; i<index.count; i+=3) {
+    const tri = [index.getX(i), index.getX(i+1), index.getX(i+2)];
+    if (normal.getY(tri[0]) < .99) continue;
+    tops++;
+    for (let j=0; j<3; j++) {
+      const a = tri[j], b = tri[(j+1)%3], c = tri[(j+2)%3];
+      const d = edges.get(b*position.count+a);
+      if (d === undefined) {
+        edges.set(a*position.count+b, c);
+        continue;
+      }
+      const ids = [a,c,b,d];
+      const corners = ids.map(k => new T.Vector2(position.getX(k),position.getZ(k)));
+      for (const end of [corners[1],corners[3]]) {
+        const axis = end.clone().sub(corners[0]).normalize();
+        const side = corners.map(p => axis.cross(p));
+        const mid = (Math.max(...side)+Math.min(...side))*.5;
+        if (side.some(v => Math.abs(Math.abs(v-mid)-1.28)>.001)) continue;
+        // Match yibin_lake_walk._boards, including the short triangular cuts.
+        const station = corners.map(p => axis.dot(p));
+        const lo = Math.min(...station), span = Math.max(...station)-lo;
+        const pitch = span / Math.round(span/.144);
+        // Board number, signed distance from centre, and one board step in XZ.
+        ids.forEach((k,t) => frame.setXYZW(k, (station[t]-lo)/pitch, side[t]-mid,
+                                         axis.x*pitch, axis.y*pitch));
+        runs++;
+        break;
+      }
+    }
+  }
+  if (!runs || 2*runs !== tops) return false;
+  geometry.setAttribute('plankFrame',frame);
+  return true;
+}
+
+const timber = /* glsl */ `
+  float pitch = length(vPlank.zw);
+  if (pitch > .1) {
+    vec2 axis = vPlank.zw/pitch;
+    float board = vPlank.x;
+    float pixel = max(fwidth(board),.0001);
+    float detail = 1.-smoothstep(.26,.94,pixel);
+    // Integrate the 4 mm opening over one pixel, fading to its mean coverage.
+    float gap = .004/pitch;
+    float edge = abs(fract(board+.5)-.5);
+    float line = clamp((.5*(gap+pixel)-edge)/pixel,0.,min(1.,gap/pixel));
+    float seam = mix(gap,line,detail);
+    vec2 cell = floor(vec2(board,axis.x*256.));
+    float tone = textureLod(campusGrain,(cell+.5)/256.,0.).a-.5;
+    // Cross-grain and along-grain scales from the offline timber. Derive
+    // mip levels before shifting each board to a different piece of wood.
+    vec2 wood = vec2(board*pitch,vPlank.y)*vec2(37.,2.)/16.;
+    vec4 fibre = textureGrad(campusGrain,wood+vec2(.83,.41)*tone,dFdx(wood),dFdy(wood));
+    float wear = 1.-smoothstep(.28,1.18,abs(vPlank.y)+.11*(fibre.r-.5));
+    diffuseColor.rgb *= (.91 + .095*wear + detail*(.32*tone + .99*(fibre.r-.5)))
+                      * (1.-.79*seam);
+    roughnessFactor += .09*(1.-wear) + .18*seam + .06*tone*detail;
+    vec2 slope = axis * (.17*(fibre.g-.5)*detail);
+    normal = normalize(normal + mat3(viewMatrix) * vec3(slope.x,0.,slope.y));
+  }
+`;
+
 const lake = lakeSteps => /* glsl */ `
   vec2 crosswind = rotateField(wp.xz);
   vec4 ripple = patchAt(crosswind / vec2(23.,4.4));
@@ -663,20 +734,33 @@ function enhanceTheatre(T, root, grain, options) {
 const types = {
   mountain: 'HILL', grass: 'LAWN', yb_sedge: 'LAWN',
   paving: 'PAVING', asphalt: 'TARMAC', kerb: 'ROCK', sandstone: 'ROCK',
+  walk_plank: 'TIMBER',
   water: 'LAKE', 'Botany.sprigs': 'LEAVES', 'Botany.bark': 'LEAVES',
 };
 
 export function enhanceTerrain(THREE, root, software = false) {
   // Unknown third-party GLBs keep their own materials.
-  const materials = new Set();
+  const materials = new Set(), decks = [];
   root.updateMatrixWorld(true);
   root.traverse(obj => {
     if (obj.isMesh && obj.material.isMeshStandardMaterial && Object.hasOwn(types, obj.material.name)) {
-      materials.add(obj.material);
+      if (obj.material.name === 'walk_plank') {
+        if (/折形栈道/.test(obj.name + obj.parent?.name)) decks.push(obj);
+      } else materials.add(obj.material);
     }
   });
   const hill = [...materials].find(m => m.name === 'mountain');
   if (!hill || hill.campusGrain || hill.map || ![...materials].some(m => m.name === 'yb_sedge')) return;
+  // Only framed primitives can use this shader. Keep their shared materials
+  // batchable by prepare() even if another node also uses the plain wood.
+  const finishes = new Map();
+  for (const obj of decks) {
+    if (!plankFrame(THREE,obj.geometry)) continue;
+    const source = obj.material;
+    if (!finishes.has(source)) finishes.set(source,source.clone());
+    obj.material = finishes.get(source);
+    materials.add(obj.material);
+  }
   const grain = grainTexture(THREE);
   // Prefer CPU-backed canvases for these dense Path2D masks on software
   // WebGL. SwiftShader can take longer to rasterize them than the scene.
@@ -689,7 +773,7 @@ export function enhanceTerrain(THREE, root, software = false) {
   for (const m of materials) {
     const kind = types[m.name];
     const foliage = kind === 'LEAVES';
-    const code = foliage ? mist : kind === 'LAKE' ? lakeShader :
+    const code = foliage ? mist : kind === 'LAKE' ? lakeShader : kind === 'TIMBER' ? timber :
       kind === 'LAWN' || kind === 'HILL' ? vegetation : mineral;
     // Enumerable references allow the viewer to dispose these like other maps.
     m.campusGrain = grain;
@@ -698,6 +782,11 @@ export function enhanceTerrain(THREE, root, software = false) {
     m.onBeforeCompile = shader => {
       shader.uniforms.campusGrain = { value: grain };
       shader.uniforms.campusPlan = { value: plan };
+      if (kind === 'TIMBER') {
+        shader.vertexShader = 'attribute vec4 plankFrame;\nvarying vec4 vPlank;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>', '#include <begin_vertex>\nvPlank = plankFrame;');
+        shader.fragmentShader = 'varying vec4 vPlank;\n' + shader.fragmentShader;
+      }
       shader.fragmentShader = '#define CAMPUS_' + kind + '\n' + surface + shader.fragmentShader.replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
