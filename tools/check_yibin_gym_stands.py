@@ -21,8 +21,9 @@ def check(lod):
 
     # Read each upright once, from its face towards the court.
     posts = []
+    rail = mesh.materials.find(stands.RAIL)
     for face in mesh.polygons:
-        if face.normal.x < 0.99 or mesh.materials[face.material_index].name != stands.RAIL:
+        if face.normal.x < 0.99 or face.material_index != rail:
             continue
         points = [mesh.vertices[i].co for i in face.vertices]
         bottom, top = min(p.z for p in points), max(p.z for p in points)
@@ -38,7 +39,8 @@ def check(lod):
     assert abs(posts[0][0] + 18) < 1e-5 and abs(posts[-1][0] - 18) < 1e-5
     for i, (y, width, bottom, top) in enumerate(posts):
         recessed = any(abs(y - c) <= w / 2 + 1e-5 for c, w in stands.AISLES)
-        assert abs(bottom - (2.68 if recessed else stands.DECK)) < 1e-5, (lod, y, bottom)
+        sill = 2.68 if recessed else stands.DECK
+        assert abs(bottom - sill) < 1e-5, (lod, y, bottom)
         assert abs(top - 4.036) < 1e-5, (lod, y, top)
         assert abs(width - (0.048 if i % divisions == 0 else 0.018)) < 1e-5
     for left, right in pairwise(posts):
