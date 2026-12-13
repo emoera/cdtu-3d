@@ -123,6 +123,10 @@ blender -b --factory-startup --python-exit-code 1 -P tools/yibin_furniture_study
 
 另有[宜宾产教融合实训基地建设项目（一期）二标段家具采购公开招标采购公告](https://m.bidcenter.com.cn/newscontent-174636748-1.html)的采招网检索记录，索引日期为 2022-04-28。详情页要求验证，未核到项目编号、品目和技术表，不能据此给活动中心、5 号或 6 号宿舍指定家具。
 
+### Y62　一期家具第二批次
+
+宜宾市公共资源交易中心的[项目档案 12095](https://ggzy.yibin.gov.cn/Jyweb/XXGKView.aspx?ID=12095&subtype=5&subtype2=120) 和[同号入口](https://ggzy.yibin.gov.cn/netweb/Jyweb/XXGKView.aspx?ID=12095&subtype=5&subtype2=120) 均列《成都工业学院宜宾产教融合实训基地项目（一期）家具（第二批次）采购》。2026 年 12 月 13 日复核时，页面标题可以读取，未见正文和附件。两条链接指向同一记录。上文的「二标段」是标段名称，这里的「第二批次」表示采购批次，暂不合并。未据此确定楼号、生产商、合同日期、家具样式和尺寸。
+
 ## 从迎新报道补充室内构造
 
 [宜宾新闻网的迎新报道 Y43](https://m.thepaper.cn/newsDetail_forward_9531434)同时报道两所学校。只取「成都工业学院宜宾校区」段落。[无人超市照片](https://imagepphcloud.thepaper.cn/pph/image/93/214/46.jpg)能看见两组通高黑框玻璃门、横向百叶、外挑的褐色门楣及楼上暖色栏板。报道说学生宿舍旁有无人超市、快递收发点和校史文化廊，未给门牌和楼号。与航拍和反向画面比对后可推断入口大致所在的楼翼，见[知行苑复核](residence.md)。前一所学校的寝室照片不能拿来复原这里的房间。
