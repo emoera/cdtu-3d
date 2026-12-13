@@ -195,9 +195,13 @@ def build(plan, col, lod):
     c, s = (u - x) / length, (v - y) / length
     roads = {ident: path for ident, _, _, path in _model()["axes"]}
     b = Kit("北侧道路 · 回车端护墙与警示设施", col, lod=lod)
-    _turn(b, roads[1237724622], roads[1237724621], plant, plan["props"])
-    b.flush()
     ground = _ground(plan["relief"]["z"], lod)
+    if lod < 2:
+        import yibin_north_spur
+        yibin_north_spur.build(b, ground, plant, plan["props"])
+    else:
+        _turn(b, roads[1237724622], roads[1237724621], plant, plan["props"])
+    b.flush()
     # Close the 112 mm step from finished ground to the underlying relief.
     # The toe meanders between the outer tree groups and the campus lawn.
     b = Kit("北侧道路 · 草坡与外缘", col, lod=lod)

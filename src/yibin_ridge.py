@@ -144,6 +144,8 @@ def _footpaths(terrain, ground, terrain_object, lod):
     depth = .032 + .013*grain + bank*growth
     falloff = _smooth((distance - .84) / .76)
     depth = depth * (1. - falloff) - .086 * falloff
+    from yibin_north_spur import meet_trail
+    meet_trail(x, y, depth)
     z = _sample(terrain, x, y)
     # Use the same world-space texture as the mountain, fading to the
     # underlying WorldCover attributes where the two surfaces meet.

@@ -303,6 +303,9 @@ def surfaces(plan,col,level):
     plan["props"] = _group_planting(plan, detailed=level<2, offsets=plan["planting_gaps"])
     yibin_parking.apply(plan)
     yibin_turning.round_returns(plan)
+    if level < 2:
+        import yibin_north_spur
+        yibin_north_spur.reshape(plan)
     for k,c in [('kerb','#bbb6ac'),('mountain','#425d39'),('sandstone','#a69b80'),('slate','#787d7e'),('roadpaint','#e1ded4'),('yellowline','#ebbb57')]:
         material(k,c,.86,0)
     for item in plan['surfaces']:
