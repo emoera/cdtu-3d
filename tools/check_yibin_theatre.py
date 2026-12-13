@@ -7,6 +7,7 @@ import argparse
 import sys
 
 import bpy
+import bmesh
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
@@ -15,6 +16,7 @@ sys.path.insert(0,str(ROOT/'src'))
 sys.path.insert(0,str(ROOT/'tools'))
 from verify_yibin_theatre_view import T181
 import campuskit
+import yibin_seating as seats
 import yibin_theatre as hall
 
 def check_sightlines(scene):
@@ -42,6 +44,54 @@ def check_sightlines(scene):
                 assert actual==expected,(x,v,expected,actual)
         print('Y03 007 surface',expected,len(spots)*8,'rays OK',flush=True)
 
+def check_fittings(objects,lod):
+    """Inspect the shared arm and each distinct rear pocket in local metres."""
+    arm,={obj.data for obj in objects if '扶手' in obj.name}
+    chairs={obj.data for obj in objects if '座椅' in obj.name}
+    assert len(chairs)==(1 if lod==2 else len(seats.VELOUR))
+    for mesh in (arm,*chairs):
+        bm=bmesh.new()
+        try:
+            bm.from_mesh(mesh)
+            assert all(e.is_manifold and e.is_contiguous for e in bm.edges),mesh.name
+        finally:
+            bm.free()
+    if lod==2:
+        return
+
+    hull=BVHTree.FromPolygons([v.co for v in arm.vertices],[p.vertices[:] for p in arm.polygons])
+    # Probe at 10 mm intervals across the former straight-segment joins.
+    # Require a bowed profile without a sudden change of slope on either lip.
+    for y in (-.030,0.,.030):
+        x=[hull.ray_cast((.35,y,.29+i*.01),(-1.,0.,0.))[0].x for i in range(31)]
+        assert x[15]-(x[0]+x[-1])/2>.008,(y,x)
+        assert max(abs(a-2*b+c) for a,b,c in zip(x,x[1:],x[2:]))<.0006,(y,x)
+    left,slot,right=[hull.ray_cast((x,0.,.72),(0.,0.,-1.))[0].z for x in (.190,.206,.222)]
+    assert .001<min(left,right)-slot<.004
+
+    bows,rims=set(),set()
+    for mesh in chairs:
+        verts=[v.co[:] for v in mesh.vertices]
+        def faces(mat):
+            return [p for p in mesh.polygons if mesh.materials[p.material_index].name==mat]
+        def tree(group):
+            return BVHTree.FromPolygons(verts,[p.vertices[:] for p in group])
+        shell=[p for p in faces(seats.BEECH) if p.center.x<0.]
+        outer=tree(p for p in shell if p.normal.x<0.)
+        inner=tree(p for p in shell if p.normal.x>0.)
+        wire,bracket,cup=[tree(faces(mat)) for mat in (seats.WIRE,seats.COVER,seats.MOULDING)]
+        # The two mounts must bite into the backing without emerging on
+        # the upholstered side. The cup is only attached to its bracket.
+        for mount in (wire,bracket):
+            assert mount.overlap(outer) and not mount.overlap(inner),mesh.name
+        assert bracket.overlap(cup) and not wire.overlap(cup),mesh.name
+        bows.add(round(min(p.center.x for p in faces(seats.WIRE)
+                           if abs(p.center.y)<.03 and .32<p.center.z<.38),4))
+        rims.add(round(max(p.center.z for p in faces(seats.MOULDING)),4))
+    assert len(bows)==len(rims)==len(chairs)
+    print('Y03 007 arm profile, cap recess and',len(chairs),'pocket and cup mounts OK',flush=True)
+
+
 def check(lod):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc=bpy.context.scene
@@ -56,6 +106,7 @@ def check(lod):
         assert min(p.area for p in mesh.polygons)>1e-10,mesh.name
     assert sum('座椅' in obj.name for obj in objects)==hall.PLAN['fixed_seats']==921
     assert sum('扶手' in obj.name for obj in objects)==921+3*23
+    check_fittings(objects[4:],lod)
     floor=objects[0].data
     hull=BVHTree.FromPolygons([v.co for v in floor.vertices],[p.vertices[:] for p in floor.polygons])
     probes=0

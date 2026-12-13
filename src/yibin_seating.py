@@ -4,7 +4,7 @@ One support between neighbouring seats, plus one at each aisle end. Shapes,
 upholstery, spring covers and fittings are estimates from the auditorium photo.
 The caller places linked copies of the seat variants and arm at the row pitch.
 """
-from math import cos, exp, sin, tau
+from math import atan2, cos, exp, hypot, sin, tau
 
 BEECH = 'yb_seat_beech'
 DRILLED = 'yb_seat_perforated'
@@ -13,12 +13,14 @@ METAL = 'yb_seat_casting'
 CAP = 'yb_seat_cast_cap'
 SOCKET = 'yb_seat_socket'
 COVER = 'yb_seat_ebony'
+MOULDING = 'yb_seat_moulding'
 WIRE = 'yb_seat_wire'
 FELT = 'yb_seat_felt'
 SEAM = 'yb_seat_seam'
 VELOUR = ('#a73844', '#ac3b45', '#a33540')
 # The neck roll follows the same transverse curve as its plywood backing.
 BACK_BOW = .032
+LOWER_BACK = ((.278, -.134), (.429, -.151))
 
 
 def _cut(g, xyz, x, y):
@@ -298,29 +300,75 @@ def _shell(b, rows, bow, folded=False):
                                for mat, group in finishes.items() for _ in group]
 
 
-def _rack(b):
-    """Shallow wire pocket and an open cup holder for the row behind."""
-    b.define(WIRE, '#343239', .44, .49)
+def _anchor(y, z):
+    """Seat the pocket and cup fittings 5 mm into the 11 mm bent shell."""
+    (z0, x0), (z1, x1) = LOWER_BACK
+    return (x0+(x1-x0)*(z-z0)/(z1-z0)+BACK_BOW*(y/.223)**2+.005, y, z)
+
+
+def _wire(b, path, radius, sides):
+    """Sweep a bent strand without joints at the diamond crossings."""
+    dy = path[-1][1]-path[0][1]
+    dz = path[-1][2]-path[0][2]
+    scale = radius/hypot(dy, dz)
+    section = [(radius*cos(i*tau/sides), dz*scale*sin(i*tau/sides),
+                -dy*scale*sin(i*tau/sides)) for i in range(sides)]
+    _loft(b, [[(x+u, y+v, z+w) for u, v, w in section] for x, y, z in path], WIRE)
+
+
+def _rack(b, variant):
+    """Wire pocket with a fixed mounting pitch and varying mesh tension."""
+    wire = b.define(WIRE, '#343239', .44, .49)
+    if getattr(wire, 'node_tree', None):
+        wire['soft_fabric'] = True
+    bow, sag, bias = ((.004, .002, .0), (.020, .014, -.32), (.011, .008, .41))[variant]
+
+    def point(y, t):
+        u, v = y/.112, t/.152
+        # The upper rail flexes a little. All strands meet the same rails,
+        # with the greatest slack slightly off centre below the opening.
+        slack = (1-u*u)*(1+bias*u)*v*(4*(1-v)+.19)
+        x = -.188-.025*v-bow*slack+.009*bias*u*v
+        return x, y+.010*bias*slack, .279+t-sag*slack
+
     for side in (-1, 1):
         y = side*.112
-        b.rod((-.126, y, .293), (-.188, y, .279), .004, WIRE, 5)
-        b.rod((-.188, y, .279), (-.213, y, .431), .004, WIRE, 5)
-        b.rod((-.213, y, .431), (-.135, y, .431), .004, WIRE, 5)
-    for x, z in ((-.188, .279), (-.213, .431)):
-        b.rod((x, -.112, z), (x, .112, z), .0045, WIRE, 6)
-    # Clip the diagonal wires against the four sides of the pocket.
+        toe, lip = point(y, 0.), point(y, .152)
+        b.rod(_anchor(y, .293), toe, .004, WIRE, 5)
+        b.rod(toe, lip, .004, WIRE, 5)
+        b.rod(lip, _anchor(y, .431), .004, WIRE, 5)
+    b.rod(point(-.112, 0.), point(.112, 0.), .0045, WIRE, 6)
+    _wire(b, [point(.112*j/3, .152) for j in range(-3, 4)], .0045, 6)
+    # Both diagonals pass through common knots every half pitch.
+    knots = [.020*k for k in range(1, 8, 2 if b.lod else 1)]
     for side in (-1, 1):
         for j in range(-6, 3):
             y = j*.04
             lo, hi = max(0., -.112-y), min(.152, .112-y)
-            a, c = [(-.188-.025*t/.152, side*(y+t), .279+t) for t in (lo, hi)]
-            b.rod(a, c, .00195, WIRE, 4)
-    b.box((-.158, .164, .354), (.096, .043, .043), COVER)
+            steps = [lo, *(t for t in knots if lo < t < hi), hi]
+            _wire(b, [point(side*(y+t), t) for t in steps], .00195, 4)
+
+
+def _cup(b, variant):
+    """A tapered cup and bracket on the same slightly pitched mounting."""
+    tilt, offset = ((.0, .0), (.034, -.0025), (-.022, .002))[variant]
+    def mount(x, y, z):
+        return (-.242+x*cos(tilt)+(z-.354)*sin(tilt), .164+y,
+                .354+offset+(z-.354)*cos(tilt)-x*sin(tilt))
+
+    bracket = []
+    for z in (.333, .375):
+        radius = .035+.008*(z-.289)/.108
+        a, c = (mount(radius-.0026, y, z) for y in (-.010, .010))
+        bracket.append((a, _anchor(.143, a[2]), _anchor(.185, c[2]), c))
+    _loft(b, bracket, COVER)
     rings = []
-    for z, radius in ((.289, .035), (.397, .043), (.401, .043), (.401, .039), (.295, .031)):
-        rings.append([(-.242+radius*cos(j*tau/16), .164+radius*sin(j*tau/16), z)
-                      for j in range(16)])
-    _loft(b, rings, COVER)
+    n = 16 if b.lod else 24
+    for z, r in ((.289, .033), (.291, .035), (.394, .043), (.396, .044),
+                 (.399, .044), (.401, .042), (.401, .040), (.399, .039),
+                 (.297, .031), (.295, .029)):
+        rings.append([mount(r*cos(j*tau/n), r*sin(j*tau/n), z) for j in range(n)])
+    _loft(b, rings, MOULDING)
 
 
 def _plate(b, xz, w, mat, trim=None):
@@ -335,6 +383,49 @@ def _plate(b, xz, w, mat, trim=None):
     if trim:
         for i, finish in trim.items():
             b.indices[i-n] = b.slots.setdefault(finish, len(b.slots))
+
+
+def _moulding(b):
+    mat = b.define(MOULDING, '#27262a', .46)
+    if getattr(mat, 'node_tree', None):
+        mat['soft_fabric'] = True  # Smooth the rolled rubber edges only.
+
+
+def _spring_cover(b):
+    """A rolled channel over the front of the black spring housing."""
+    # In the side elevation a short circular return under the panel meets
+    # the long parabolic bow tangentially. The bow is vertical at the cap.
+    run, rise = .055, .340
+    turn = atan2(rise, 2*run)
+    radius = .022/(1-cos(turn))
+    x0 = .199-radius*sin(turn)
+    corner, span = (4, 8) if b.lod else (7, 15)
+    path = [(x0-.011, .257, 0.)]
+    for i in range(corner):
+        a = turn*i/corner
+        path.append((x0+radius*sin(a), .257+radius*(1-cos(a)), a))
+    for i in range(span+1):
+        u = 1-i/span
+        path.append((.254-run*u*u, .619-rise*u, atan2(rise, 2*run*u)))
+
+    # Follow the same normals for the casing, both metal lips and the
+    # narrow black insert. Independent offsets in X kinked the lower bend.
+    edge = [(x-.010*sin(a), z+.010*cos(a)) for x, z, a in path[1:]]
+    _plate(b, ((-.089, .257), (x0-.011, .257), *edge,
+               (-.117, .619), (-.128, .36)), .028, COVER)
+    half = ((.013, .029), (.0124, .0305), (.011, .031), (.004, .031),
+            (.002, .030), (.002, .026), (.0005, .025), (0., .023))
+    if b.lod:
+        half = (half[0], half[2], *half[3:6], half[-1])
+    section = tuple((d, -w) for d, w in half) + tuple(reversed(half))
+    rings = [[(x-d*sin(a), y, z+d*cos(a)) for d, y in section] for x, z, a in path]
+    start = len(b.f)
+    _loft(b, rings, CAP)
+    strip = b.slots.setdefault(MOULDING, len(b.slots))
+    lip = next(i for i, (d, w) in enumerate(half) if w <= .026)
+    for i in range(start+2, len(b.f), len(section)):
+        for j in range(lip, len(section)-1-lip):
+            b.indices[i+j] = strip
 
 
 def chair(b, variant=0):
@@ -352,16 +443,18 @@ def chair(b, variant=0):
     _beech(b, DRILLED)
     _ply(b)
     b.define(COVER, '#29262b', .54)
+    _moulding(b)
     thread = b.define(SEAM, '#751e2e', .85)
     if getattr(thread, 'node_tree', None):
         thread['soft_fabric'] = True
     _back(b, velvet, variant)
     _cushion(b, velvet, variant)
-    _shell(b, ((.278, -.134), (.429, -.151), (.526, -.166), (.659, -.198),
+    _shell(b, (*LOWER_BACK, (.526, -.166), (.659, -.198),
                (.788, -.234), (.889, -.259), (1.009, -.288)), BACK_BOW)
     _cushion(b, velvet, variant, folded=True)
     _shell(b, ((.27, .092), (.302, .104), (.595, .206), (.629, .218)), -.012, True)
-    _rack(b)
+    _rack(b, variant)
+    _cup(b, variant)
 
 
 def _rail(b, start, end, bottom, top, radius, mat, width=.037):
@@ -405,16 +498,15 @@ def _socket(b):
         facets.append(g.op('ABSOLUTE', d, 0., -1440, 850-290*j))
     d = g.op('MAXIMUM', facets[0], facets[1], -1220, 830)
     d = g.op('MAXIMUM', d, facets[2], -1020, 570)
-    height = g.remap(d, .0012, .0045, 0., 1., -775, 553, '内六角')
+    height = g.remap(d, .0029, .0043, 0., 1., -775, 553, '内六角')
     patina = g.mix((.355, .196, .096, 1.), (.45, .47, .49, 1.), seed, -915, 920)
-    tone = g.mix((.145, .079, .041, 1.), patina, height, -482, 730)
+    tone = g.mix((.034, .019, .012, 1.), patina, height, -482, 730)
     g.set(p.inputs['Base Color'], tone)
     g.set(p.inputs['Roughness'], g.remap(seed, 0., 1., .39, .22, -639, 152))
     g.set(p.inputs['Normal'], g.bump(height, .94, .0028, -424, -88))
 
 
-def _end_cap(b):
-    """Rolled alloy nose over the wood arm, with a pivot on each cheek."""
+def _alloy(b):
     cap = b.define(CAP, '#bdcad4', .31, .68)
     if getattr(cap, 'node_tree', None):
         cap['soft_fabric'] = True  # Kit.flush smooths this material only.
@@ -435,7 +527,39 @@ def _end_cap(b):
             g.set(p.inputs['Roughness'], g.op('ADD', satin, polish, -372, 85))
             tint = g.remap(tarnish, .24, .75, .78, 1.09, -971, 519)
             g.set(p.inputs['Base Color'], g.mix(cap.diffuse_color, tint, 1., -504, 478, 'MULTIPLY'))
-            g.set(p.inputs['Normal'], g.bump(hairline, .17, .000114, -583, -260))
+            grain = g.bump(hairline, .17, .000114, -583, -260)
+            # Slightly uneven hand-polished areas break up the reflection
+            # of the ceiling strip on each otherwise identical casting.
+            finish = g.bump(tarnish, .24, .00078, -331, -312)
+            g.set(finish.node.inputs['Normal'], grain)
+            g.set(p.inputs['Normal'], finish)
+
+
+def _recess(b, face):
+    """Replace one flat top quad with an oval recess and its rolled lip."""
+    corners = b.f.pop(face)
+    b.indices.pop(face)
+    ring = corners
+    for rx, ry, z, mat in ((.0116, .0063, .671, CAP), (.0104, .0052, .671, CAP),
+                           (.0094, .0042, .670, CAP), (.0094, .0042, .6685, COVER)):
+        inner = list(range(len(b.v), len(b.v)+16))
+        for i in range(16):
+            a = (i+2)*tau/16
+            b.v.append((.206+rx*cos(a), ry*sin(a), z))
+        # The quad starts at +X,+Y. Each corner spans one quadrant on
+        # the first ring. Subsequent rings have matching vertex counts.
+        stride = len(inner)//len(ring)
+        for i, v in enumerate(ring):
+            edge = tuple(inner[j % 16] for j in range((i+1)*stride, i*stride-1, -1))
+            b.f.append((v, ring[(i+1) % len(ring)], *edge))
+            b.indices.append(b.slots[mat])
+        ring = inner
+    b.f.append(tuple(ring))
+    b.indices.append(b.slots[FELT])
+
+
+def _end_cap(b):
+    """Rolled alloy nose over the wood arm, with a pivot on each cheek."""
     rings = []
     # The upper bearing radius continues down to a short flat underside.
     # Leave flats either side of the bevel for a narrow reflected strip.
@@ -447,7 +571,8 @@ def _end_cap(b):
         for k in range(13):
             angle = (k/6-1)*tau/4
             ring.append((.234+(.031-inset)*cos(angle), y, .64+(.031-inset)*sin(angle)))
-        ring.extend((x, y, .671-inset) for x in (.217, .195, .171, .157+inset))
+        rim = len(ring)
+        ring.extend((x, y, .671-inset) for x in (.220, .192, .171, .157+inset))
         ring.extend((.157+inset, y, z) for z in (.661, .64, .619))
         rings.append(ring)
     # Turn the flat cheek into a countersunk seat, gasket and screw head.
@@ -471,10 +596,10 @@ def _end_cap(b):
         for k in (len(profile)-1-j, len(rings)-1-len(profile)+j):
             offset = start+2+k*n
             b.indices[offset:offset+n] = [b.slots[mat]]*n
+    _recess(b, start+2+(len(rings)//2-1)*n+rim)
     for sign in (-1, 1):
         # Joint behind the circular cheek, visible on the close arms in 007.
         b.box((.187, sign*.0385, .64), (.00085, .0003, .050), METAL)
-    b.box((.206, 0., .671), (.024, .011, .001), COVER)
 
 
 def arm(b):
@@ -490,6 +615,8 @@ def arm(b):
         _plate(b, ((-.108, .401), (.113, .363), (.113, .427)), .059, COVER)
         return
     b.define(FELT, '#16171b', .75)
+    _moulding(b)
+    _alloy(b)
     _rail(b, -.131, .181, .0, .019, .021, COVER)
     _rail(b, -.118, .169, .012, .028, .018, METAL)
     for x in (-.092, .14):
@@ -500,13 +627,7 @@ def arm(b):
     _plate(b, ((-.05, .022), (.095, .022), (.113, .057), (.102, .297),
                (-.074, .305), (-.06, .071)), .031, METAL)
     _plate(b, ((-.035, .035), (.078, .035), (.075, .284), (-.048, .287)), .032, COVER)
-    _plate(b, ((-.089, .257), (.165, .257), (.192, .275), (.225, .384),
-               (.244, .496), (.245, .626), (-.117, .626), (-.128, .36)), .028, COVER)
-    _plate(b, ((.157, .258), (.177, .258), (.196, .275), (.231, .383),
-               (.251, .495), (.252, .63), (.239, .63), (.237, .496),
-               (.217, .385), (.182, .278)), .031, METAL)
-    _plate(b, ((.174, .261), (.198, .274), (.233, .382), (.253, .495),
-               (.254, .611), (.244, .611), (.244, .496), (.224, .384)), .026, COVER)
+    _spring_cover(b)
     _plate(b, ((-.109, .278), (.066, .278), (.095, .304), (.096, .57),
                (.079, .611), (-.145, .611), (-.122, .349)), .033, METAL)
     _plate(b, ((-.098, .293), (.059, .293), (.082, .313), (.082, .563),
