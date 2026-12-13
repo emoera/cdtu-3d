@@ -97,7 +97,7 @@ def check_interior(obj, item, lod, level):
                 for z in (.2, 1.61, 2.06):
                     p, _ = probe((x+dx, front-.58, level+z), (0.,1.,0.), 20.)
                     assert p.y > front+14.28, ('entrance blocked', x, p)
-        for y in (12.18, 12.82, 13.81):
+        for y in (12.35, 12.82, 13.81):
             for z in (.15, 1.55, 2.10):
                 p, _ = probe((-13., front+y, level+z), (1.,0.,0.), 29.)
                 assert p.x > 13., ('queue blocked', y, p)
@@ -114,9 +114,9 @@ def check_interior(obj, item, lod, level):
             p, mat = probe((i*4.156, front+1., level+1.35), (0.,-1.,0.))
             assert mat=='room_dine_door', ('outer glazing', p, mat)
             for j in range(5):
-                y = front + 1.84 + 2.17*j
+                y = front + 1.225 + 2.5*j
                 for x in (4.76, 6.96, 10.42, 12.65):
-                    for offset, high in ((0., .756), (.547, .449), (-.547, .449), (.697, .933)):
+                    for offset, high in ((0., .756), (.673, .449), (-.673, .449), (.87, .814)):
                         p, mat = probe((i*x+.413, y+offset, level+1.24), (0.,0.,-1.))
                         assert abs(p.z-level-high)<.007 and mat=='room_dine_maple', ('table', p, mat)
     elif item['kind']=='tongbo':

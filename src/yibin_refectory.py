@@ -1,5 +1,6 @@
 """A sample dining hall for the Yibin model, in metres.
 
+Y05 image 4 constrains table spacing, trim and a central T support.
 Y23 photographs 679/682 show the three pairs of doors, column finishes,
 ceiling and empty four-seat tables. Y44 photographs 4/5 show the serving
 hatch and seating in use. The stall marker is visible in Y44. Neither source
@@ -11,6 +12,13 @@ from random import Random
 
 FLOOR = .092
 BAYS = 5
+# Ratios fitted to Y05. The absolute 1.414 m width and the available depth
+# of this particular wing remain estimates. See tools/fit_yibin_dining.py.
+TABLE_DEPTH = .640
+TABLE_X = (4.76, 6.96, 10.42, 12.65)
+TABLE_Y = tuple(1.225 + 2.50*j for j in range(5))
+SEAT_Y = .673
+BACK_Y, BACK_Z = .87, .77
 
 
 def opening(b, kind, w, d, h, floors, hole, entrance, ground):
@@ -45,6 +53,40 @@ class _Hall:
             (-.5, bottom), (.5, bottom), (.5, top), (-.5, top))], material)
 
 
+def _polished_stone(g, p, m, point, island):
+    """Y05/4 piers. Broad tilted veins, mineral filler and a polished face.
+
+    Slight board-to-board shifts follow the existing horizontal cuts. The
+    first cut is .89 m above finished floor, subsequent cuts are .881 m apart.
+    """
+    slab = g.vec('DOT_PRODUCT', point, (0., 0., 1.), -1610, 350)
+    z = g.op('SUBTRACT', slab, FLOOR+.009, -1410, 527)
+    row = g.op('DIVIDE', z, .881, -1210, 643)
+    course = g.op('FLOOR', row, 0., -1000, 739)
+    phase = g.vec('SCALE', (1.91, .57, 2.41), course, -792, 760)
+    shift = g.vec('SCALE', (10.2, 7.6, 4.3), island, -1530, 959)
+    coord = g.vec('ADD', point, shift, -1210, 998)
+    xyz = g.vec('ADD', coord, phase, -553, 871)
+    band = g.vec('MULTIPLY', xyz, (1.4, 1.6, 10.6), -355, 681)
+    drift = g.noise(xyz, 2.2, 3.4, -360, 344, '石材走向')
+    bend = g.vec('SCALE', (1.24, .61, 2.64), drift, -147, 304)
+    cut = g.vec('ADD', band, bend, 60, 687)
+    strata = g.noise(cut, 1.17, 4.1, 288, 629, '层理')
+    veins = g.remap(strata, .621, .742, 0., .76, 519, 689)
+    fine = g.noise(xyz, 85., 2.6, 281, 243, '石英颗粒')
+    sediment = g.remap(strata, .21, .79, .62, 1.14, 520, 1086)
+    neutral = g.mix(m.diffuse_color, sediment, 1., 725, 1095, 'MULTIPLY')
+    base = g.mix(neutral, (.78, .761, .735, 1.), veins, 930, 906)
+    g.set(p.inputs['Base Color'], g.mix(base, fine, .103, 1140, 827, 'MULTIPLY'))
+    gloss = g.remap(fine, .24, .76, .148, .262, 738, 220, '抛光')
+    g.set(p.inputs['Roughness'], gloss)
+    g.set(p.inputs['Coat Weight'], .33)
+    g.set(p.inputs['Coat Roughness'], .121)
+    g.set(p.inputs['Normal'], g.bump(fine, .13, .000056, 968, 142))
+    p.location = (1420, 833)
+    next(n for n in m.node_tree.nodes if n.type == 'OUTPUT_MATERIAL').location = (1760, 833)
+
+
 def _palette(b):
     from yibin_lobby import _brushed, _glazing
     _glazing(b, 'room_dine_door', FLOOR)
@@ -52,7 +94,7 @@ def _palette(b):
     _brushed(b, 'room_dine_inox', '#b9bdc1', .198, .88, FLOOR)
     for name, color, rough, metal in (
             ('frame', '#222832', .318, .45),
-            ('trim', '#d5d6ce', .236, .38),
+            ('trim', '#d1d0c6', .22, .58),
             ('porcelain', '#f4efe2', .169, 0.),
             ('number', '#145ba6', .23, .06),
             ('mint', '#259373', .39, .04),
@@ -72,7 +114,7 @@ def _palette(b):
     for name, color, scale, rough in (
             ('maple', '#efbd70', (1.7, 40., 39.), .221),
             ('slat', '#ac7150', (37., 1.5, 13.), .297),
-            ('marble', '#dfd9ce', (1.5, 1.5, 17.), .31),
+            ('marble', '#c9c3bb', None, .21),
             ('quartz', '#e4e0d8', (293., 293., 293.), .244)):
         m = b.define('room_dine_'+name, color, rough)
         if not getattr(m, 'node_tree', None) or m.get('dining_finish'):
@@ -83,6 +125,9 @@ def _palette(b):
         p = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
         point = g.node('TexCoord', -1880, 180, '表面米制坐标').outputs['Object']
         per_part = g.node('NewGeometry', -1860, 630).outputs['Random Per Island']
+        if name == 'marble':
+            _polished_stone(g, p, m, point, per_part)
+            continue
         shift = g.vec('SCALE', (11., 3., 7.), per_part, -1580, 560)
         coord = g.vec('ADD', point, shift, -1370, 340)
         coord = g.vec('MULTIPLY', coord, scale, -1160, 340)
@@ -196,8 +241,8 @@ def _back_support(r, x, y, sign):
     for i in range(-1, n+1):
         a = max(0, i)*pi/(2*n)
         for u, v in ((-.018, -.022), (.018, -.022), (.018, .022), (-.018, .022)):
-            points.append((x+u, y+sign*(.697+(.165+v)*cos(a)),
-                           .008 if i < 0 else .517+(.367+v)*sin(a)))
+            points.append((x+u, y+sign*(BACK_Y+(.165+v)*cos(a)),
+                           .008 if i < 0 else .517+(BACK_Z-.517+v)*sin(a)))
     faces = []
     for i in range(0, 4*(n+1), 4):
         for j in range(4):
@@ -210,44 +255,62 @@ def _back_support(r, x, y, sign):
 
 
 def _table(r, x, y):
-    """Four separate seats welded to a central frame, visible in Y23/682."""
+    """Y05 image 4 and Y23/682. One centre post, paired seats and a book rack."""
     dark = 'room_dine_frame'
-    _board(r, x, y, .756, 1.414, .735, .049)
-    r.box(x, y, .686, 1.182, .066, .078, dark)
-    for s in (-1, 1):
-        u = x+s*.378
-        r.box(u, y, .402, .063, .067, .572, dark)
-        r.box(u, y, .129, .058, 1.242, .059, dark)
-        if not r.lod:
-            r.box(u, y, .7, .044, .654, .05, dark)
-            for side in (-1, 1):
-                r.rod((x+s*.522, y+side*.142, .624), (x+s*.522, y+side*.142, .726), .012, dark, 6)
+    _board(r, x, y, .756, 1.414, TABLE_DEPTH, .037)
+    # The tabletop load passes through the middle rail to the two crossbars.
+    r.box(x, y, .697, 1.104, .058, .050, dark)
+    r.box(x, y, .531, .063, .067, .318, dark)
+    r.box(x, y, .384, .059, 2*SEAT_Y+.054, .057, dark)
+    if not r.lod:
+        # Under-table wire rack. Turn each side up to meet the underside.
         for side in (-1, 1):
-            v = y+side*.603
-            _board(r, u, v, .449, .47, .357, .035)
-            r.box(u, v, .253, .052, .058, .31, dark)
-            r.box(u, v, .392, .415, .049, .048, dark)
+            p = y+side*.153
+            r.rod((x-.496, p, .617), (x+.496, p, .617), .012, dark, 8)
+            for s in (-1, 1):
+                last = x+s*.496, p, .617
+                for j in range(1, 5):
+                    a = j*pi/8
+                    nxt = x+s*(.496+.059*sin(a)), p, .676-.059*cos(a)
+                    r.rod(last, nxt, .012, dark, 8)
+                    last = nxt
+                r.rod(last, (last[0], p, .722), .012, dark, 8)
+        for s in (-1, 1):
+            r.box(x+s*.496, y, .617, .023, .306, .024, dark)
+            r.box(x+s*.49, y, .705, .054, .505, .034, dark)
+    for side in (-1, 1):
+        v = y+side*SEAT_Y
+        r.box(x, v, .39, 1.34, .052, .05, dark)
+        for s in (-1, 1):
+            u = x+s*.378
+            _board(r, u, v, .449, .47, .357, .019)
             edge = x+s*.653
             _back_support(r, edge, y, side)
-            r.box(edge, y+side*.737, .387, .036, .255, .049, dark)
-            r.box(edge, y+side*.863, .014, .087, .091, .028, dark)
+            outer = BACK_Y+.165
+            r.box(edge, y+side*(outer+SEAT_Y)*.5, .39, .036, outer-SEAT_Y, .049, dark)
+            r.box(edge, y+side*outer, .014, .059, .062, .028, dark)
             if not r.lod:
-                r.box(edge-s*.062, v, .389, .104, .045, .043, dark)
-    for side in (-1, 1):
-        v = y+side*.697
+                for hand in (-1, 1):
+                    r.box(u+hand*.144, v, .403, .037, .274, .024, dark)
+        # The middle upright ends at the crossbar. Only the outer feet
+        # continue down to the floor. No toe posts under the seats.
+        v = y+side*BACK_Y
+        r.rod((x-.668, v, BACK_Z), (x+.668, v, BACK_Z), .044, 'room_dine_maple', 10 if r.lod else 24)
+        r.box(x, y+side*(BACK_Y+SEAT_Y)*.5, .388, .035, BACK_Y-SEAT_Y+.04, .04, dark)
+        r.box(x, v, (.39+BACK_Z)*.5, .032, .038, BACK_Z-.39, dark)
         if not r.lod:
-            r.rod((x-.53, y+side*.142, .624), (x+.53, y+side*.142, .624), .012, dark, 6)
-        r.rod((x-.663, v, .884), (x+.663, v, .884), .049, 'room_dine_maple', 8 if r.lod else 16)
-        if not r.lod:
-            for u in (-.649, 0., .649):
-                r.rod((x+u-.018, v, .884), (x+u+.018, v, .884), .052, dark, 12)
+            for u in (-.653, 0., .653):
+                r.rod((x+u-.021, v, BACK_Z), (x+u+.021, v, BACK_Z), .047, dark, 16)
+            for z in (.377, .399):
+                r.rod((x, y+side*(SEAT_Y+.025), z), (x, y+side*(SEAT_Y+.030), z),
+                      .006, 'room_dine_inox', 6)
 
 
 def _plant(r, x, y, rng):
     r.rod((x, y, 0), (x, y, .409), .151, 'room_dine_porcelain', 10, .211)
     r.rod((x, y, .408), (x, y, .413), .195, 'soil', 10)
     if r.lod:
-        r.b.sphere(r.pt(x, y, .667), (.297, .301, .34), 'room_dine_leaf', n=7, rings=4)
+        r.b.sphere(r.pt(x, y, .667), (.266, .314, .34), 'room_dine_leaf', n=7, rings=4)
         return
     for i in range(30):
         a = i*2.4
@@ -255,6 +318,12 @@ def _plant(r, x, y, rng):
         rise = .47+i*.018
         length = rng.uniform(.135, .228)
         u, v = cos(a), sin(a)
+        # A leaf of the last planter reached through the new tabletop.
+        # Turn the long fronds along the aisle, away from both hard sides.
+        clear = .267 if x*u < 0 else .41
+        if abs(u)*(radius+length) > clear:
+            u *= clear/(abs(u)*(radius+length))
+            v = (1 if v >= 0 else -1)*(1-u*u)**.5
         p = x+radius*u, y+radius*v, rise
         r.rod((x+.027*u, y+.027*v, .403), p, .004, 'room_dine_leaf', 4)
         shape = ((0., 0., 0.), (.38, .06, .048), (.46, 0., .023), (.38, -.06, .056),
@@ -484,11 +553,12 @@ def build(b, width, pitch, ground, inner):
     _columns(r)
     _service(r)
     for s in (-1, 1):
-        for x in (4.76, 6.96, 10.42, 12.65):
-            for j in range(5):
-                _table(r, s*x, 1.84+2.17*j)
+        for x in TABLE_X:
+            for y in TABLE_Y:
+                _table(r, s*x, y)
     if not r.lod:
-        for x, y in ((4.76, 6.18), (-6.96, 4.01), (10.42, 10.52), (-12.65, 8.35)):
+        for sign, column, row in ((1, 0, 2), (-1, 1, 1), (1, 2, 4), (-1, 3, 3)):
+            x, y = sign*TABLE_X[column], TABLE_Y[row]
             _bowl(r, x+.292, y+.19, .756)
             for s in (-1, 1):
                 r.b.box(r.pt(x+.452+s*.009, y+.168, .759), (.006, .239, .006), 'wood', -.18)
