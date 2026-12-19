@@ -112,10 +112,12 @@ def skylight(b,w,d,h):
     _ring(b,r-(.19 if light else .21),r+.23,h+.03,h+.15,'yb_frame',ring_n,
           omit=(0,) if light else ())
     if b.lod<2:
-        from yibin_lobby import _glazing
-        _glazing(b,'yb_glasscap',h)
-        glass = 'yb_glasscap'
+        from yibin_atrium_detail import drum, lantern_glass
+        glass = lantern_glass(b,h)
+        drum(b,r,h)
     else:
+        from yibin_atrium_detail import web_drum
+        web_drum(b,r,h)
         # The alpha is also honoured in a direct Blender preview of LOD 2.
         # The GLB compactor recognises the glass_room0 prefix.
         glass = 'glass_room0_library'
@@ -154,7 +156,7 @@ def skylight(b,w,d,h):
     for i in range(n):
         a = tau*i/n
         major = i%4==0
-        width,depth = (.097,.268) if major else (.061,.153)
+        width,depth = (.117,.268) if major else (.075 if i%2==0 else .059,.153)
         for j in range(_rib_start(i),5):
             # Miter to the horizontal rings and stop behind the central boss.
             inner,outer = r*j/5,r*(j+1)/5
@@ -169,17 +171,14 @@ def skylight(b,w,d,h):
             if j:
                 # A splice plate below the joint meets the ring and rafter web.
                 z = low-(.267 if major else .195)
-                b.box(_polar(a,inner,z),(.278,.194,.025),'steel',a)
+                b.box(_polar(a,inner,z),(.242,.153,.025),'steel',a)
                 if major and not b.lod:
                     for dr in (-.092,.092):
                         b.cylinder(_polar(a,inner+dr,z-.018),.018,.023,'silver',n=6)
         if i%2==0:
-            # Paired bearing plates on the open drum and recessed dark vents.
+            # Paired bearing plates above the uppermost reveal.
             b.box(_polar(a,r-.239,h-.111),(.071,.306,.461),'silver',a)
             b.box(_polar(a,r-.32,h-.137),(.184,.258,.047),'steel',a)
-            b.box(_polar(a,r-.227,h-.544),(.035,.689,.168),'yb_frame',a)
-            for dz in (-.045,.025):
-                b.box(_polar(a,r-.255,h-.544+dz),(.039,.647,.016),'yb_fins',a)
 
 
 def _veneer(m, grain):
@@ -190,13 +189,20 @@ def _veneer(m, grain):
     if not p or p.inputs['Base Color'].is_linked:
         return
     g = Graph(m.node_tree)
-    pos = g.node('TexCoord',-1590,410,'弧面木饰板').outputs['Object']
-    stock = g.vec('MULTIPLY',pos,(1.78,1.78,1.12),-1360,410)
+    pos = g.node('TexCoord',-2010,410,'弧面木饰板').outputs['Object']
+    # Each disconnected leaf is cut from a different part of the same
+    # veneer sheet. Keep the grain continuous across its bent facets.
+    cut = g.node('NewGeometry',-2220,855,'分板取样').outputs['Random Per Island']
+    offset = g.vec('SCALE',(3.17,5.9,2.68),cut,-1960,827)
+    origin = g.vec('ADD',pos,offset,-1640,532)
+    stock = g.vec('MULTIPLY',origin,(.79,.79,.49),-1390,489)
     oak = _scan(g,'white_oak_veneer_diff_1k.jpg',stock,510,box=True)
     if oak is None:
         fiber = g.vec('MULTIPLY',stock,(16.,16.,.48),-1150,230)
         oak = g.noise(fiber,7.2,2.5,-930,330,'细木纹')
-    variation = g.remap(oak,.12,.41,.64,1.28,-695,480)
+    tint = g.remap(cut,0.,1.,.87,1.11,-1070,841,'木皮色差')
+    detail = g.remap(oak,.104,.36,.59,1.39,-870,478)
+    variation = g.op('MULTIPLY',detail,tint,-668,548)
     tone = g.mix(m.diffuse_color,variation,grain,-461,478,'MULTIPLY')
     # A rag leaves broader marks than the grain in the underlying veneer.
     polish = g.noise(stock,3.85,3.3,-1030,104,'清漆抛光')
@@ -213,13 +219,15 @@ def _veneer(m, grain):
 def _palette(b):
     emission = {'lib_halo':.029,'lib_line':1.85,'lib_cove':.51,
                 'lib_recess':.35, 'lib_warm':.44}
+    web = b.lod==2
     for name,colour,rough in (
-        ('lib_honey','#efc57e',.46), ('lib_maple','#c8935e',.43),
-        ('lib_ash','#dcb78d',.42), ('lib_pearl','#f4efdf',.29),
+        ('lib_honey','#efc57e' if web else '#b69848',.46), ('lib_maple','#c8935e',.43),
+        ('lib_ash','#dcb78d' if web else '#efd18b',.42), ('lib_pearl','#f4efdf',.29),
         ('lib_fabric','#414f55',.8), ('lib_blue','#103779',.4),
         ('lib_halo','#fff6e8',.37), ('lib_line','#fff4d9',.28),
         ('lib_cove','#ffd7ab',.38), ('lib_bronze','#997046',.29),
-        ('lib_beech','#cbad87',.36), ('lib_inlay','#9c805d',.35),
+        ('lib_beech','#cbad87' if web else '#bd8a58',.36),
+        ('lib_inlay','#9c805d' if web else '#855d3a',.35),
         ('lib_recess','#ffe1b5',.35), ('lib_warm','#ffdfbd',.37),
         ('lib_plaster','#b8babf',.79), ('lib_shadow','#696562',.64),
     ):
@@ -228,11 +236,12 @@ def _palette(b):
             p = m.node_tree.nodes.get('Principled BSDF')
             p.inputs['Emission Color'].default_value = m.diffuse_color
             p.inputs['Emission Strength'].default_value = emission[name]
-    for name,colour,rough in (('lib_grey','#818994',.269),
-                              ('lib_white','#e5edf4',.235),
-                              ('lib_step','#888382',.27),
-                              ('lib_taupe','#b4a693',.29),
-                              ('lib_fawn','#b9ad9d',.28)):
+    # Polished stone reflects the plinths in both Y30 and Y33.
+    for name,colour,rough in (('lib_grey','#59636b' if web else '#4b5863',.225 if web else .109),
+                              ('lib_white','#deebef',.225 if web else .112),
+                              ('lib_step','#77716e',.211),
+                              ('lib_taupe','#c3b8a7',.223),
+                              ('lib_fawn','#cbc1b5',.218)):
         if b.lod<2:
             from yibin_lobby import _mineral
             _mineral(b,name,colour,rough,aisle_y=0)
@@ -241,30 +250,21 @@ def _palette(b):
     if b.lod<2:
         from yibin_lobby import _glazing
         _glazing(b,'room_lobby_door_library',GROUND)
-        for mat,amount in (('lib_honey',.28),('lib_beech',.51),('lib_inlay',.65)):
+        b.define('lib_guard','#e4e8e8',.215,.66)
+        from yibin_atrium_detail import finishes
+        finishes(b)
+        for mat,amount in (('lib_honey',.58),('lib_ash',.53),
+                           ('lib_beech',.71),('lib_inlay',.72)):
             _veneer(b.mat(mat),amount)
 
 
 def _hall(b,w,d,floors,roof):
     """Finish the entrance approach and the ground-floor curtain wall returns."""
     g,z = floors[:2]
-    # A polished field with white square inlays. Structural stone beneath the
-    # 4 mm joints remains visible at grazing angles.
+    from yibin_atrium_detail import foot, pavement
     x1,y1 = w/2-.57,d/2-.57
     y0 = -d/2+1.11
-    for a,c,p,q in ((-WALL,x1,y0,-RADIUS),(-WALL,x1,RADIUS,y1),
-                    (-WALL,-RADIUS,-RADIUS,RADIUS),(RADIUS,x1,-RADIUS,RADIUS)):
-        _block(b,a,c,p,q,.19,g,'lib_grey')
-    rng = Random(1105)
-    for i in range(-13,13):
-        for j in range(-13,13):
-            white = rng.random() < (.33 if abs(i)+abs(j)<15 else .16)
-            x,y = i*.8,j*.8
-            mat = 'lib_white' if white else 'lib_grey'
-            if b.lod==2:
-                b.face([(x,y,g),(x+.8,y,g),(x+.8,y+.8,g),(x,y+.8,g)],mat)
-            else:
-                _block(b,x+.002,x+.798,y+.002,y+.798,.19,g,mat)
+    pavement(b,-WALL,x1,y0,y1,g)
     # The upper galleries meet the opaque backs of the existing furnished
     # window bays. First-floor glazing looks directly into the reading lounge.
     _block(b,-WALL-.24,-WALL,y0,y1,g,roof,'yb_marble')
@@ -290,8 +290,12 @@ def _hall(b,w,d,floors,roof):
     for x in (-14.4,14.4):
         for y in (-8.,8.):
             column(b,x,y,.77,g,z-.89,'yb_strata')
+            if b.lod<2:
+                foot(b,x,y,.77,g)
     for y in (-22.,-11.,0.,11.,22.):
         column(b,23.5,y,.69,g,z-.89,'yb_marble')
+        if b.lod<2:
+            foot(b,23.5,y,.69,g)
     if b.lod<2:
         from yibin_library_foyer import entrance_bay
         entrance_bay(b,g,z-.89)
@@ -308,13 +312,13 @@ def _soffit(b, level, z, n):
     """
     r = RADIUS
     low = z-.89
+    plaster = 'lib_soffit'+str((level+1)%3)
     _ring(b,r-.003,r+.011,low-.031,z-.754,'lib_shadow',n)
     _ring(b,r-.038,r+.023,z-.786,z-.756,'lib_beech',n)
     _ring(b,r+.019,r+.115,low-.043,low,'lib_shadow',n)
-    _ring(b,r+.219,r+.235,low-.069,low,'lib_shadow',n)
-    _ring(b,r+.235,r+.763,low-.068,low,'lib_plaster',n)
+    from yibin_atrium_detail import soffit_panels
+    soffit_panels(b,level,r,low,n,plaster)
     _ring(b,r+.764,r+.777,low-.057,low,'lib_shadow',n)
-    _ring(b,r+.778,r+1.61,low-.068,low,'lib_plaster',n)
     # Adjacent lenses share a clip. Interpolate estimated fitting tolerances
     # between supports, leaving the beam and the plaster datum alone.
     rng = Random(6217+level)
@@ -337,7 +341,8 @@ def _soffit(b, level, z, n):
             height = low+dz+(end_z-dz)*t
             if j<steps:
                 trim.append([_polar(phi,radius+x,height+h) for x,h in (
-                    (.112,-.047),(.133,-.047),(.133,-.039),(.112,-.039))])
+                    (.104,-.049),(.129,-.049),(.134,-.044),
+                    (.134,-.039),(.113,-.039),(.104,-.044))])
             # Independent saw cuts leave 1–3 mm either side of the 10 mm web.
             if j==0 or j==steps:
                 phi += (1 if j==0 else -1)*rng.uniform(.006,.008)/(radius+.1715)
@@ -347,16 +352,88 @@ def _soffit(b, level, z, n):
         # The retaining flange laps both ends and bears against the lens.
         depth = .018-dz
         b.box(_polar(a,r+.1715+dr,low-depth/2),(.088,.010,depth),'lib_shadow',a)
-        b.box(_polar(a,r+.1715+dr,low-depth-.001),(.088,.021,.002),'steel',a)
-        if k%2==0:
-            b.box(_polar(a,r+.929,low-.069),(1.369,.006,.004),'lib_shadow',a)
-    _sweep(b,trim,'silver')
-    # Flush linear supply slots sit towards the outer edge, above the
-    # gallery. The width of the central overhead aperture stays unchanged.
-    for i in range(12):
-        a = tau*(i+.5)/12
-        for j in range(3):
-            b.box(_polar(a,r+1.31+j*.048,low-.07),(.027,.772,.006),'lib_shadow',a)
+        centre = r+.1715+dr
+        width = .064 if k%5==level%5 else .027
+        b.box(_polar(a,centre,low-depth-.002),(.092,width,.004),'lib_brush',a)
+        # The fixing on the recessed side supports the folded extrusion.
+        b.box(_polar(a,r+.061,low-.046),(.086,width+.012,.006),'lib_brush',a)
+        if not b.lod:
+            b.cylinder(_polar(a,r+.055,low-.051),.006,.004,'lib_reveal',6)
+        # The longer clips at each splice have a second fixing. Fold the
+        # end up behind the outer lip so the slot has a visible back wall.
+        b.box(_polar(a,centre+.045,low-.0315),(.006,width,.028),'lib_reveal',a)
+        b.box(_polar(a,centre+.049,low-.047),(.014,width,.004),'lib_brush',a)
+        if not b.lod and width>.06:
+            for side in (-1,1):
+                x,y,z = _polar(a,centre,low-depth-.007)
+                b.cylinder((x-.019*side*sin(a),y+.019*side*cos(a),z),
+                           .006,.006,'steel',6)
+    _sweep(b,trim,'lib_brush')
+    # Recess the second return behind the diffuser. Only its chamfer and
+    # a fine dark line are visible from near the centre of the atrium.
+    profile = ((.213,-.071),(.235,-.071),(.235,0.),(.219,0.),
+               (.219,-.051),(.21,-.051),(.21,-.068))
+    _sweep(b,[[_polar(i*tau/n,r+x,low+h) for x,h in profile]
+              for i in range(n)],'lib_brush')
+
+
+def _guard(b,z,n,gap):
+    """Curved opaque leaves with a pale head and stainless rail, Y30 00:23."""
+    r = RADIUS
+    # The landing ends in two half-width leaves. Keep the joint backing
+    # between panels and the exit clear across its full original width.
+    cuts = ([EXIT[1],*range(EXIT[1]+2,160+EXIT[0],4),160+EXIT[0]] if gap
+            else range(2,163,4))
+    rng = Random(7107+round(z*100))
+    # Share each saw cut between adjoining leaves. Recess the backing by
+    # 5 to 14 mm, and ease only the exposed arris, keeping the exit square.
+    cuts_by_angle = {k%160:(rng.uniform(.0035,.007)/r,rng.uniform(.005,.014))
+                     for k in cuts[:-1]}
+    for lo,hi in pairwise(cuts):
+        a,c = lo*PITCH,hi*PITCH
+        left = gap and lo==cuts[0]
+        right = gap and hi==cuts[-1]
+        joint,depth = cuts_by_angle[lo%160]
+        start = a if left else a+joint
+        end = c if right else c-cuts_by_angle[hi%160][0]
+        bevel = .004
+        def section(phi,inset=0.):
+            return [_polar(phi,r+u,z+h) for u,h in (
+                (-.034+inset,-.72),(.11,-.72),(.11,.815),
+                (-.04+inset,.815),(-.04+inset,-.714))]
+        sections = [section(start,bevel)]
+        sections.append(section(start+bevel/r))
+        sections.extend(section(i*tau/n) for i in range(lo*n//160+1,hi*n//160))
+        sections.extend((section(end-bevel/r),section(end,bevel)))
+        _sweep(b,sections,'lib_honey',False)
+        if not left:
+            _sweep(b,[[_polar(phi,r+u,z+h) for u,h in (
+                (-.04+depth,-.72),(.104,-.72),(.104,.815),(-.04+depth,.815))]
+                for phi in (a-joint,a+joint)],'yb_stacks',False)
+
+    # The upper return catches light from the lantern. The lower and upper
+    # shadow lines continue around the entire ring, stopping at the opening.
+    _ring(b,r-.045,r+.11,z-.755,z-.72,'lib_inlay',n,gap)
+    _ring(b,r-.033,r+.106,z+.815,z+.828,'yb_stacks',n,gap)
+    start,end = (gap[1],gap[0]+n+1) if gap else (0,n)
+    def trim(profile,mat):
+        _sweep(b,[[_polar(tau*i/n,r+u,z+h) for u,h in profile]
+                  for i in range(start,end)],mat,not gap)
+    trim(((-.04,.828),(.11,.828),(.11,.979),(-.059,.979)),'lib_ash')
+    trim(((-.064,.979),(.12,.979),(.12,.993),(.113,1.001),
+          (-.058,1.001),(-.064,.995)),'lib_beech')
+    sides = 12 if not b.lod else 8
+    trim([(-.009+.032*cos(j*tau/sides),1.094+.032*sin(j*tau/sides))
+          for j in range(sides)],'lib_guard')
+    for i in range(80):
+        if gap and EXIT[0]<2*i<EXIT[1]:
+            continue
+        a = i*tau/80
+        if gap and 2*i in EXIT:
+            a += (-1 if 2*i==EXIT[0] else 1)*.052/r
+        b.cylinder(_polar(a,r-.009,z+1.038),.018,.074,'lib_guard',8 if not b.lod else 6)
+        if not b.lod:
+            b.cylinder(_polar(a,r-.009,z+1.006),.037,.010,'lib_guard',10,.032)
 
 
 def _gallery(b,level,z):
@@ -364,29 +441,27 @@ def _gallery(b,level,z):
     # within 0.1 px of its arc. Match the trim to the lens between joints.
     n = (320,160,40)[b.lod]
     gap = tuple(i*n//160 for i in EXIT) if level==2 else None
-    # The structural beam also forms the dark reveal beneath the honey fascia.
-    _ring(b,RADIUS,(RIM,RIM),z-.89,z,'lib_grey',n)
-    _ring(b,RADIUS-.04,RADIUS+.11,z-.755,z+.98,'lib_honey',n,gap)
+    # A continuous slab. Each swept section starts with its underside,
+    # as does a box. Assign a separate finish without overlapping polygons.
+    floor = 'lib_grey' if b.lod==2 else 'lib_gallery'
+    if b.lod<2:
+        name = 'lib_soffit'+str((level+1)%3)
+        soffit = b.slots.setdefault(name,len(b.slots))
+    start = len(b.indices)
+    _ring(b,RADIUS,(RIM,RIM),z-.89,z,floor,n)
+    if b.lod<2:
+        b.indices[start::4] = [soffit]*n
+    if b.lod==2:
+        _ring(b,RADIUS-.04,RADIUS+.11,z-.755,z+.98,'lib_honey',n,gap)
     if gap:
         # Retain the fascia under the open landing, below walking level.
         _ring(b,RADIUS-.04,RADIUS+.11,z-.755,z-.003,'lib_honey',n,
               (gap[1],gap[0]+n))
     if b.lod<2:
-        # Cut panel joints stop short of the lighter top return. Set them
-        # between the upright shoes of the handrail and off the landing.
-        _ring(b,RADIUS-.047,RADIUS+.116,z+.98,z+1.001,'lib_beech',n,gap)
-        _ring(b,RADIUS-.045,RADIUS-.035,z-.754,z-.72,'lib_inlay',n,gap)
-        for k in range(2,160,4):
-            if gap and EXIT[0]<k<EXIT[1]:
-                continue
-            a = k*PITCH
-            b.box(_polar(a,RADIUS-.044,z+.125),(.01,.005,1.69),'lib_beech',a)
-        _ring(b,RADIUS+.004,RADIUS+.068,z+1.06,z+1.12,'silver',n,gap)
+        _guard(b,z,n,gap)
         _soffit(b,level,z,n)
-        for i in range(40):
-            if gap and EXIT[0]<4*i<EXIT[1]:
-                continue
-            b.cylinder(_polar(tau*i/40,RADIUS+.034,z+1.021),.019,.108,'silver',6)
+        from yibin_atrium_detail import gallery_fittings
+        gallery_fittings(b,level,z,RADIUS)
     # Outer strips are flush with the inner slab. Leave a physical opening
     # for the returning stair above the second floor.
     x0,x1,y0,y1 = SHAFT
@@ -397,7 +472,9 @@ def _gallery(b,level,z):
         strips.extend(((RIM,WALL,-RIM,y0),(RIM,WALL,y1,RIM),
                        (RIM,x0,y0,y1),(x1,WALL,y0,y1)))
     for a,c,p,q in strips:
-        _block(b,a,c,p,q,z-.89,z,'lib_grey')
+        _block(b,a,c,p,q,z-.89,z,floor)
+        if b.lod<2:
+            b.indices[-6] = soffit
     if level==2 and b.lod<2:
         for i in range(-2,3):
             for j in range(4):
@@ -408,20 +485,66 @@ def _gallery(b,level,z):
 
 # The exposed plywood edges are inferred. A narrow dark bed below the
 # overhanging cap continues around the turn towards the second-floor ring.
-_STAIR_CAP = ((-.012,.977),(.132,.977),(.136,.981),(.136,1.014),
-              (.126,1.024),(-.006,1.024),(-.016,1.014),(-.016,.981))
-_STAIR_BED = ((.005,.963),(.115,.963),(.115,.977),(.005,.977))
-_STAIR_FOOT = ((.002,-.306),(.118,-.306),(.126,-.298),(.126,-.277),
-               (-.006,-.277),(-.006,-.298))
+_STAIR_CAP = ((-.014,.958),(.134,.958),(.14,.964),(.14,1.014),
+              (.13,1.024),(-.01,1.024),(-.02,1.014),(-.02,.964))
+_STAIR_BED = ((.009,.935),(.111,.935),(.111,.958),(.009,.958))
+_STAIR_FOOT = ((.002,-.306),(.118,-.306),(.128,-.296),(.128,-.252),
+               (-.008,-.252),(-.008,-.296))
 
 
-def _stair_panels(b,edge,route,turn):
+def _flare(a):
+    """Splay just the lowest flight. The walk line and both landings stay put.
+
+    About five tile widths across the first step in the overhead view at
+    03:08.5. The original half-width returns at the first landing with a
+    zero tangent at both ends. Use the same outline at all three LODs.
+    """
+    t = max(0.,min(1.,(a-80*PITCH)/(10*PITCH)))
+    return .35*t*t*(3-2*t)
+
+
+def _side(a,edge):
+    return edge+(_flare(a) if edge>9. else -_flare(a))
+
+
+# A folded metal lip sits inside the shadow line below the cap. The
+# opposite cheek uses the same extrusion facing the other way.
+_STAIR_LIP = ((-.012,.938),(.009,.938),(.009,.952),(-.012,.952),
+              (-.014,.95),(-.014,.94))
+
+
+def _fair_route(route):
+    """Roll the capping and grip gently into the two horizontal landings.
+
+    A quadratic fillet is tangent to the slope and the landing. Only the
+    side and grip profiles follow it. All stone walking surfaces stay flat.
+    """
+    f = .57
+    result = [route[0]]
+    joints = {}
+    for i,(a,z) in enumerate(route[1:-1],1):
+        before,after = route[i-1][1],route[i+1][1]
+        bend = (before==z)!=(z==after)
+        if bend or i%14 in (3,7):
+            joints[a] = bend
+        if not bend:
+            result.append((a,z))
+            continue
+        for t in (-f,-f/2,0.,f/2,f):
+            offset = abs(t)*((before if t<0 else after)-z)
+            fillet = ((after-z)-(z-before))*(f-abs(t))**2/(4*f)
+            result.append((a-t*PITCH,z+offset+fillet))
+    result.append(route[-1])
+    return result,joints
+
+
+def _stair_panels(b,edge,route,turn,joints):
     """Separate the sloped leaves from the level ones at each pitch change."""
-    face = ((.007,-.277),(.113,-.277),(.12,-.270),(.12,.959),
-            (.116,.963),(.004,.963),(0.,.959),(0.,-.270))
+    face = ((.007,-.252),(.113,-.252),(.12,-.245),(.12,.929),
+            (.114,.935),(.006,.935),(0.,.929),(0.,-.245))
 
     def sweep(points,profile,mat):
-        sections = [[_polar(a,edge+u,z+h) for u,h in profile]
+        sections = [[_polar(a,_side(a,edge)+u,z+h) for u,h in profile]
                     for a,z in reversed(points)]
         if turn and points[-1]==route[-1] and profile is not face:
             # Shared 45-degree cut with the radial return across the head.
@@ -429,50 +552,109 @@ def _stair_panels(b,edge,route,turn):
         _sweep(b,sections,mat,False)
 
     def inset(p,q,d):
-        # Follow the actual slope on each side of a 6 or 10 mm mitre.
-        f = d/((edge+.06)*PITCH)
+        f = d/((_side(p[0],edge)+.06)*abs(q[0]-p[0]))
         return p[0]+(q[0]-p[0])*f,p[1]+(q[1]-p[1])*f
 
     def leaf(points):
         sweep(points,face,'lib_honey')
         sweep(points,_STAIR_BED,'yb_stacks')
         sweep(points,_STAIR_CAP,'lib_ash')
+        sweep(points,_STAIR_FOOT,'lib_inlay')
+        sweep(points,_STAIR_LIP,'lib_trim')
+        sweep(points,[(.12-u,h) for u,h in reversed(_STAIR_LIP)],'lib_trim')
 
     cuts = [route[0]]
-    for i in range(1,len(route)-1):
-        p = route[i]
-        bend = (p[1]==route[i-1][1]) != (p[1]==route[i+1][1])
-        # Three panels per ten risers and a single leaf per landing.
-        if bend or i%14 in (3,7):
-            d = .005 if bend else .003
-            left = inset(p,route[i-1],d)
-            right = inset(p,route[i+1],d)
-            cuts.append(left)
-            leaf(cuts)
-            sweep([left,p,right],((.005,-.277),(.115,-.277),(.115,1.02),
-                                  (.005,1.02)),'yb_stacks')
-            cuts = [right]
-        else:
+    for i,p in enumerate(route[1:-1],1):
+        if p[0] not in joints:
             cuts.append(p)
+            continue
+        bend = joints[p[0]]
+        d = .012 if bend else .005
+        left = inset(p,route[i-1],d)
+        right = inset(p,route[i+1],d)
+        cuts.append(left)
+        leaf(cuts)
+        cuts = [right]
+        # A backed shadow joint between ordinary leaves. At a change of
+        # slope a metal splice takes up the mitre and laps the end grain.
+        join = [left,p,right]
+        top = .958 if bend else 1.02
+        sweep(join,((.008,-.252),(.112,-.252),(.112,top),(.008,top)),'yb_stacks')
+        sweep(join,_STAIR_FOOT,'lib_trim' if bend else 'lib_inlay')
+        if bend:
+            sweep(join,_STAIR_CAP,'lib_trim')
+            strip = [inset(p,route[i-1],.0085),p,inset(p,route[i+1],.0085)]
+            for u,v in ((-.003,.008),(.112,.123)):
+                sweep(strip,((u,-.252),(v,-.252),(v,.936),(u,.936)),'lib_trim')
+
     cuts.append(route[-1])
     leaf(cuts)
-    sweep(route,_STAIR_FOOT,'lib_inlay')
+    # Fold a short shoe over the exposed end at the foot of the stair.
+    a,z = route[0]
+    x,y,_ = _polar(a,_side(a,edge)+.06,z)
+    b.box((x-.004*sin(a),y+.004*cos(a),z+.054),(.126,.008,.108),'lib_trim',a)
+    for side in (-1,1):
+        u,v,_ = _polar(a,_side(a,edge)+.06+.055*side,z)
+        b.box((u-.002*sin(a),v+.002*cos(a),z+.52),(.009,.004,.824),'lib_trim',a)
 
 
-def _grip(b,centres):
+def _grip(b,centres,mat='yb_brown'):
     """One continuous tube, including the change of slope at each landing."""
     from mathutils import Vector
     pts = [Vector(p) for p in centres]
     tangents = [(c-a).normalized() for a,c in pairwise(pts)]
     sections = []
-    n = 12 if not b.lod else 9
+    n = 20 if not b.lod else 12
     up = Vector((0,0,1))
     for i,p in enumerate(pts):
         axis = (tangents[max(0,i-1)]+tangents[min(i,len(tangents)-1)]).normalized()
         u = axis.cross(up).normalized()
         v = u.cross(axis)
         sections.append([p+.037*(u*cos(j*tau/n)+v*sin(j*tau/n)) for j in range(n)])
-    _sweep(b,sections,'yb_brown',False)
+    _sweep(b,sections,mat,False)
+
+
+def _bracket(b,edge,sign,a,z):
+    """Brushed saddle, countersunk rosette and the arm below a timber grip."""
+    r = _side(a,edge)+(.12 if sign>0 else 0.)
+    def pt(d,h=0.):
+        return _polar(a,r+sign*d,z+.802+h)
+    n = 16 if not b.lod else 12
+    b.rod(pt(-.003),pt(.004),.045,'lib_shadow',n)
+    b.rod(pt(.004),pt(.011),.043,'lib_brush',n,.038)
+    b.rod(pt(.011),pt(.068),.014,'lib_guard',8)
+    b.rod(pt(.065,-.008),pt(.065,.041),.014,'lib_guard',8)
+    b.rod(pt(.065,.038),pt(.065,.054),.018,'lib_brush',9,.029)
+    if not b.lod:
+        for h in (-.027,.027):
+            b.rod(pt(.011,h),pt(.013,h),.005,'steel',8)
+
+
+def _elbow(b,edge,sign,p,q):
+    """Return each exposed rail into the cheek, keeping its ends snag-free."""
+    a,z = p
+    angle,rise = q[0]-a,q[1]-z
+    u = edge+(.12 if sign>0 else 0.)
+    depth = .065
+    t0 = .21
+    wall = _side(a+angle*t0,u)
+    def mount(d):
+        return _polar(a+angle*t0,wall+sign*d,z+rise*t0+.884)
+    b.rod(mount(-.003),mount(.008),.044,'lib_brush',12,.042)
+    points = []
+    for j in range(8):
+        phi = j*pi/14
+        t = t0+depth*(1-cos(phi))/(wall*PITCH)
+        theta = a+angle*t
+        r = _side(theta,u)+sign*depth*sin(phi)
+        points.append(_polar(theta,r,z+rise*t+.884))
+    _grip(b,points,'lib_brush')
+    # A sleeve covers the cut between the timber grip and the metal bend.
+    from mathutils import Vector
+    end = Vector(points[-1])
+    tangent = (end-Vector(points[-2])).normalized()
+    b.rod(end-.011*tangent,end+.019*tangent,.042,'lib_trim',12)
+    return points[-1]
 
 
 def _stair(b,z0,z1):
@@ -487,21 +669,30 @@ def _stair(b,z0,z1):
         c = (start-i-1)*PITCH
         h = z+up*(z1-z0)/30
         path.append((c,h))
+        inside,outside = r-_flare(a),t+_flare(a)
+        next_inside,next_outside = r-_flare(c),t+_flare(c)
         if up:
-            b.face([_polar(a,r,z),_polar(a,r,h),_polar(a,t,h),_polar(a,t,z)],'lib_step')
-        outer = t if i<38 else RADIUS
-        b.face([_polar(a,r,h),_polar(c,r,h),_polar(c,outer,h),_polar(a,outer,h)],'lib_step')
-        b.face([_polar(a,outer,z-.27),_polar(c,outer,h-.27),
-                _polar(c,r,h-.27),_polar(a,r,z-.27)],'yb_marble')
+            b.face([_polar(a,inside,z),_polar(a,inside,h),_polar(a,outside,h),_polar(a,outside,z)],'lib_step')
+        outer = outside if i<38 else RADIUS
+        end = next_outside if i<38 else RADIUS
+        b.face([_polar(a,inside,h),_polar(c,next_inside,h),_polar(c,end,h),_polar(a,outer,h)],'lib_step')
+        b.face([_polar(a,outer,z-.27),_polar(c,end,h-.27),
+                _polar(c,next_inside,h-.27),_polar(a,inside,z-.27)],'yb_marble')
         if b.lod<2 and i in (10,24,38,40):
             # Transverse closing strips between the flat soffit panels.
             b.box(_polar(a,(r+outer)/2,z-.273),(outer-r-.24,.018,.006),'yb_edge',a)
         if b.lod<2 and up:
             # Stone nosing, two fine antislip grooves and a recessed riser joint.
             for offset in (.026,.042):
-                b.box(_polar(a-offset/9,(r+t)/2,h+.001), (t-r-.26,.007,.003),'yb_edge',a)
-            b.box(_polar(a,(r+t)/2,h-.021),(t-r-.236,.026,.04),'lib_step',a)
-            b.box(_polar(a,(r+t)/2,h-.046),(t-r-.236,.009,.009),'yb_fins',a)
+                b.box(_polar(a-offset/9,(r+t)/2,h+.001), (outside-inside-.26,.007,.003),'yb_edge',a)
+            b.box(_polar(a,(r+t)/2,h-.021),(outside-inside-.236,.026,.04),'lib_step',a)
+            b.box(_polar(a,(r+t)/2,h-.046),(outside-inside-.236,.009,.009),'yb_fins',a)
+            b.box(_polar(a+.014/9,(r+t)/2,h-.009),(outside-inside-.24,.002,.011),'lib_guard',a)
+            if i in (4,9,18):
+                # Small pale caution inserts on the vertical riser, 02:28.5.
+                # Their lettering is too small to identify in either clip.
+                b.box(_polar(a+.0015/9,(r+t)/2,z+.067),(.253,.003,.074),'lib_pearl',a)
+                b.box(_polar(a+.0035/9,(r+t)/2,z+.077),(.191,.001,.021),'lib_blue',a)
     # The upper landing exits sideways. Continue the inner cheek around the
     # head of the stair while leaving the outer side open to the gallery.
     angle = lo*PITCH
@@ -512,31 +703,36 @@ def _stair(b,z0,z1):
     for edge,route in ((r,path),(t-.12,path[:39])):
         if b.lod==2:
             profile = ((0.,-.28),(.12,-.28),(.12,1.),(0.,1.))
-            _sweep(b,[[_polar(a,edge+u,z+h) for u,h in profile]
+            _sweep(b,[[_polar(a,_side(a,edge)+u,z+h) for u,h in profile]
                       for a,z in reversed(route)],'lib_honey',False)
             continue
-        _stair_panels(b,edge,route,joint if edge==r else None)
+        smooth,joints = _fair_route(route)
+        _stair_panels(b,edge,smooth,joint if edge==r else None,joints)
+        sign = 1 if edge==r else -1
         radius = edge+.185 if edge==r else edge-.065
-        for i,(a,z) in enumerate(route[:-1]):
-            if i%4==0:
-                anchor = _polar(a,radius,z+.802)
-                b.rod(_polar(a,radius,z+.86),anchor,.014,'steel',7)
-                b.rod(anchor,_polar(a,edge+.06,z+.802),.014,'steel',7)
-        rail = [_polar(a,radius,z+.884) for a,z in route]
-        b.rod(rail[0],_polar(route[0][0],edge+.06,z0+.884),.037,'yb_brown',9)
+        for i in (2,6,9,12,16,20,23,26,30,34,37,40):
+            if i<len(route)-1:
+                _bracket(b,edge,sign,*route[i])
+        rail = [_polar(a,_side(a,radius),z+.884) for a,z in smooth]
+        rail[0] = _elbow(b,edge,sign,*route[:2])
         if edge==r:
             # A quarter turn instead of disconnected ends over the top step.
             rail.pop()
             for j in range(7):
                 phi = j*pi/12
                 rail.append(joint(radius+.1*(1-cos(phi)),.165-.1*sin(phi),.884))
-            rail.append(joint(RADIUS-.096,.065,.884))
+            # The return rail bends into its end plate on the transverse panel.
+            stop = RADIUS-.096
+            for j in range(8):
+                phi = j*pi/14
+                rail.append(joint(stop-.065*(1-sin(phi)),.065*cos(phi),.884))
             for u in (r+.83,RADIUS-.64):
+                b.rod(joint(u,-.002,.802),joint(u,.009,.802),.043,'lib_brush',12,.038)
                 b.rod(joint(u,.065,.862),joint(u,.065,.802),.014,'steel',7)
                 b.rod(joint(u,.065,.802),joint(u,0,.802),.014,'steel',7)
-            b.rod(rail[-1],joint(RADIUS-.096,-.06,.884),.037,'yb_brown',9)
+            b.rod(joint(stop,-.003,.884),joint(stop,.008,.884),.044,'lib_brush',12,.042)
         else:
-            b.rod(rail[-1],_polar(route[-1][0],edge+.06,z1+.884),.037,'yb_brown',9)
+            rail[-1] = _elbow(b,edge,sign,route[-1],route[-2])
         _grip(b,rail)
     if b.lod==2:
         b.box(_polar(angle,(r+RADIUS)/2,z1+.36),(RADIUS-r,.125,1.28),'lib_honey',angle)
@@ -546,17 +742,18 @@ def _stair(b,z0,z1):
     # Match both the height and the depth of the gallery fascia at its end.
     end = RADIUS-.04
     sections = [[joint(u,v,h) for u,h in (
-        (r,-.277),(end,-.72),(end,.94),(r,.963))] for v in (-.12,0.)]
+        (r,-.252),(end,-.72),(end,.912),(r,.935))] for v in (-.12,0.)]
     _sweep(b,sections,'lib_honey',False)
     for profile,mat,drop in ((_STAIR_CAP,'lib_ash',.023),(_STAIR_BED,'yb_stacks',.023),
-                             (_STAIR_FOOT,'lib_inlay',.443)):
+                             (_STAIR_FOOT,'lib_inlay',.468),(_STAIR_LIP,'lib_trim',.023),
+                             ([(.12-u,h) for u,h in reversed(_STAIR_LIP)],'lib_trim',.023)):
         _sweep(b,[[joint(r+.12-v,-v,h) for v,h in profile],
                   [joint(end,-v,h-drop) for v,h in profile]],mat,False)
     # Fill the short gap between the outer cheek and the gallery wall
     # on the flight side, keeping the whole landing open to the aisle.
     a = hi*PITCH
     x,y,_ = _polar(a,(t+end)/2,0)
-    for low,top,mat in ((-.27,.963,'lib_honey'),(.963,.977,'yb_stacks'),(.977,1.001,'lib_ash')):
+    for low,top,mat in ((-.27,.935,'lib_honey'),(.935,.958,'yb_stacks'),(.958,1.001,'lib_ash')):
         b.box((x-.06*sin(a),y+.06*cos(a),z1+(low+top)/2),(end-t,.12,top-low),mat,a)
 
 
@@ -728,8 +925,8 @@ def _initial(b,x,y,z,letter):
 def _cog_finishes(b):
     """Own materials so the sign finish and lighting never change the shelves."""
     from lookdev import Graph
-    for name,colour in (('lib_cog_face','#d3b898'),('lib_cog_letter','#c5a682'),
-                        ('lib_cog_edge','#996943')):
+    for name,colour in (('lib_cog_face','#bc9063'),('lib_cog_letter','#99663d'),
+                        ('lib_cog_edge','#784522')):
         _veneer(b.define(name,colour,.36),.88)
     b.define('lib_cog_trim','#b18c69',.293,.56)
     b.define('lib_cog_liner','#fff2dc',.39)
@@ -798,6 +995,35 @@ def _cog_case(b,x,y,z,teeth):
     b.rod((x,y-.165,z),(x,y-.158,z),.383,'lib_cog_liner',n)
 
 
+def _cog_plinth(b,x,y):
+    """Low stepped bases and the two feet visible in Y30 at 00:11."""
+    def board(width,depth,base,top,bevel,mat):
+        # Chamfer the four corners and both edges of the projecting lip.
+        # The lower arris makes a short overhang above the rubber strip.
+        rows = []
+        for z,d in ((base,bevel),(base+bevel,0),(top-bevel,0),(top,bevel)):
+            a,c = width/2-d,depth/2-d
+            k = .022-d*.586
+            rows.append([(x+u,y+v,GROUND+z) for u,v in (
+                (-a+k,-c),(a-k,-c),(a,-c+k),(a,c-k),
+                (a-k,c),(-a+k,c),(-a,c-k),(-a,-c+k))])
+        # Reverse the vertical path so the cut faces point outwards.
+        _sweep(b,rows[::-1],mat,False)
+
+    b.box((x,y,GROUND+.007),(1.06,.58,.014),'yb_rubber')
+    board(1.112,.633,.014,.042,.004,'lib_cog_edge')
+    b.box((x,y,GROUND+.046),(1.073,.591,.008),'lib_cog_trim')
+    board(1.102,.625,.050,.079,.005,'lib_cog_edge')
+    for s in (-1,1):
+        # Each 52 mm pad fits the 58 mm flat cut from the tooth below.
+        u = x+s*.1145
+        b.box((u,y,GROUND+.09),(.134,.48,.022),'lib_cog_edge')
+        b.box((u,y,GROUND+.1055),(.052,.437,.009),'yb_rubber')
+        for t in (-1,1):
+            b.cylinder((u,y+t*.268,GROUND+.0805),.018,.003,'lib_cog_trim',12)
+            b.cylinder((u,y+t*.268,GROUND+.0845),.011,.005,'steel',6)
+
+
 def _cogs(b):
     """Y30 at 00:11 shows four separate light boxes on low plinths."""
     if b.lod<2:
@@ -812,9 +1038,7 @@ def _cogs(b):
                 (.28,.49),(.305,.484),(.35,.481))
             for offset,r in offsets:
                 a = (i+offset+.5)*tau/12
-                # Flat bearing surfaces on the two teeth over the saddles.
-                h = sin(a)*r
-                teeth.append((cos(a)*r,h if b.lod==2 else max(h,-.58)))
+                teeth.append((cos(a)*r,sin(a)*r))
         if b.lod==2:
             _raised(b,x,y-.226,z,teeth,.452,'lib_beech')
             b.rod((x,y-.241,z),(x,y-.226,z),.432,'lib_bronze',24)
@@ -822,20 +1046,17 @@ def _cogs(b):
             _initial(b,x,y,z,letter)
             b.box((x,y,GROUND+.057),(1.09,.61,.114),'lib_maple')
             continue
-        _cog_case(b,x,y,z,teeth)
+        # Cut the actual chord at the bearing plane. Clamping its end
+        # vertices alone leaves only 14 mm of contact over each saddle.
+        outline = []
+        for (u,h),(v,k) in pairwise(teeth+[teeth[0]]):
+            if h>=-.58:
+                outline.append((u,h))
+            if (h<-.58)!=(k<-.58):
+                outline.append((u+(v-u)*(-.58-h)/(k-h),-.58))
+        _cog_case(b,x,y,z,outline)
         _initial(b,x,y,z,letter)
-        # Full-width contact strip on the stone. The recessed dark line is
-        # now material between two layers, with no daylight under the plinth.
-        b.box((x,y,GROUND+.003),(1.058,.578,.006),'yb_rubber')
-        b.box((x,y,GROUND+.022),(1.068,.592,.032),'lib_cog_face')
-        b.box((x,y,GROUND+.041),(1.078,.601,.006),'lib_cog_trim')
-        b.box((x,y,GROUND+.055),(1.09,.61,.022),'lib_cog_edge')
-        for s in (-1,1):
-            u = x+s*.152
-            b.box((u,y,GROUND+.084),(.166,.478,.036),'lib_cog_edge')
-            b.box((u,y,GROUND+.106),(.158,.472,.008),'yb_rubber')
-            for t in (-1,1):
-                b.cylinder((u,y+t*.265,GROUND+.068),.012,.004,'steel',12)
+        _cog_plinth(b,x,y)
 
 
 def _plants(b):
@@ -921,10 +1142,10 @@ def _display_rail(b):
         shaped = g.vec('MULTIPLY',xyz,(.93,1.,2.36),-1520,120)
         grain = g.noise(shaped,13.2,3.5,-1170,4,'远景明暗')
         silhouette = g.noise(xyz,5.4,2.6,-1170,320,'天际线')
-        sky = g.remap(g.op('ADD',z.outputs['Z'],silhouette,-940,511),2.56,2.58,0.,1.,-692,510)
-        field = g.mix((.021,.042,.034,1.),(.41,.427,.402,1.),
+        sky = g.remap(g.op('ADD',z.outputs['Z'],silhouette,-940,511),2.43,2.47,0.,1.,-692,510)
+        field = g.mix((.078,.11,.072,1.),(.649,.586,.482,1.),
                       g.remap(grain,.33,.71,.0,1.,-904,-42),-645,40)
-        tone = g.mix(field,(.178,.289,.409,1.),sky,-401,311)
+        tone = g.mix(field,(.357,.559,.744,1.),sky,-401,311)
         g.set(bsdf.inputs['Base Color'],tone)
         g.set(bsdf.inputs['Coat Weight'],.23)
     for s in (-1,1):
@@ -971,6 +1192,8 @@ def _entrance(b,labels):
                 b.box((x,-14.631,h),(.548,.495,.503),'lib_ash')
                 b.box((x+.199,-14.891,h),(.078,.03,.16),'yb_rubber')
         _display_rail(b)
+        from yibin_atrium_detail import hall_items
+        hall_items(b,z)
 
 
 def _lounge(b):
@@ -1029,6 +1252,10 @@ def _stacks(b,floors,roof,labels):
                 b.box((x,y,z+.745),(4.17,1.05,.067),'lib_maple')
                 for sign in (-1,1):
                     b.box((x+sign*1.87,y,z+.36),(.052,.985,.72),'yb_frame')
+                # build_library_upper_stacks supplies two rows of detailed
+                # chairs at LOD 0. Only the film mesh needs the simpler set.
+                if not b.lod:
+                    continue
                 for j in range(4):
                     u = x+(j-1.5)*.96
                     b.box((u,y-.931,z+.44),(.47,.473,.076),'lib_ash')
@@ -1064,4 +1291,6 @@ def build(b,w,d,h):
     _lounge(b)
     _exhibition(b,floors[1],floors[2]-.89)
     _stacks(b,floors,roof,labels)
+    import yibin_interiors_ext as interiors_ext
+    interiors_ext.build_library_upper_stacks(b,w,d,floors,roof_soffit=roof)
     _lettering(b,labels)

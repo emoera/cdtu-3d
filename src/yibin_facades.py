@@ -9,8 +9,11 @@ from random import Random
 
 import yibin_rooms as rooms
 import yibin_court
+import yibin_hall_detail
 import yibin_infills
 import yibin_refectory
+import yibin_buildings_detail as detail
+import yibin_interiors_ext as interiors_ext
 
 KINDS = ('tongbo','pengbo','teaching','waterside','lab','office','dorm',
          'apartment','canteen','gym','bridge','service','activity','rotunda')
@@ -111,10 +114,8 @@ def _frame(f, u, z, width, height, depth, glass, rng, dark=False):
             x = ux+s*(step-.045)*.5
             f.line((x,depth+.03,high), (x,depth+.032+lean,low), .025, m)
         f.box(ux, depth+.031+lean, low, step, .049, .047, m)
-    elif chance < .36:
-        f.sheet(ux, depth+.011, z-.005, step-.044, height-.04, 'cdtuf_curtain')
-        for x in _centers(step-.1, 6):
-            f.sheet(ux+x, depth+.014, z, .018, height-.05, 'steel')
+    elif chance < .38:
+        detail.dorm_drape(f, ux, depth + .018, z - .005, step - .04, height - .04, rng, allow_rack=False)
 
 
 def _compressor(f, u, z, depth):
@@ -415,8 +416,35 @@ def _portal(f, u, w, h, recess):
                 f.box(u+s*.46*w,-recess+.202,1.85-.138*a,.44,.033,.023,'silver')
 
 
+def _walk_portal(f, u, span, level, recess, *, vestibule=False):
+    """Leave a real 2.3 m passage between the retracted glazed doors."""
+    opening = 2.30
+    top = 2.82
+    sill = .12 if vestibule else 0.
+    for sign in (-1, 1):
+        x = u+sign*(span+opening)/4
+        w = (span-opening)/2
+        z = (top+sill)/2
+        f.sheet(x, -recess, z, w, top-sill, 'ybi_vitrine_glass')
+        f.grid(x, -recess+.04, z, w, top-sill, max(1, round(w/1.3)) if vestibule else 1, 1, 'frame')
+        if vestibule:
+            # Park the two moving leaves over their respective fixed panels.
+            leaf = u + sign*opening*.75
+            f.sheet(leaf, -recess+.115, z, opening/2, top-sill-.07, 'ybi_vitrine_glass')
+            f.grid(leaf, -recess+.135, z, opening/2, top-sill-.09, 1, 1, 'frame', .048)
+            f.box(leaf, -recess+.133, 1.39, opening/2, .018, .06, 'silver')
+        else:
+            f.box(u+sign*(opening/2+.14), -recess+.115, 1.24, .034, .046, .61, 'silver')
+    f.sheet(u, -recess, (top+level)/2, span, level-top, 'ybi_vitrine_glass')
+    f.grid(u, -recess+.04, (top+level)/2, span, level-top, 4, 1, 'frame')
+    if vestibule:
+        f.box(u, -recess+.06, top, span, .25, .14, 'frame')
+    else:
+        f.box(u, -recess/2, .05, span, recess, .10, 'stone')
+
+
 def _arcade(f, side, level, depth, axis, gap, entrance, rng, glazed=False, dining=0.,
-            cut=None, soffit='cdtuf_ceiling'):
+            *, occupied=False, west=False, lobby=0., cut=None, soffit='cdtuf_ceiling'):
     """Set-back glazing and colonnade. Keep a passage to the internal court."""
     length = f.length-depth*2
     if length < 1:
@@ -450,6 +478,21 @@ def _arcade(f, side, level, depth, axis, gap, entrance, rng, glazed=False, dinin
         if side==0 and gap and abs(u)<gap*.52:
             continue
         if cut and abs(u-cut[0])<cut[1]*.5:
+            continue
+        if not side and lobby and abs(u) < lobby/2:
+            if i == count//2:
+                _walk_portal(f, u, span, level, depth, vestibule=True)
+            else:
+                rng.random()  # retain the same glazing sequence beyond this lobby
+                f.sheet(u, -depth, level/2, span, level, 'ybi_vitrine_glass')
+                f.grid(u, -depth+.046, level/2, span, level, 4, 2, 'frame')
+            continue
+        if occupied and side != 2:
+            if side == 0 and entrance and i == count//2 + int(west):
+                _walk_portal(f, u, span, level, depth)
+            else:
+                f.sheet(u, -depth, level/2, span, level, 'ybi_vitrine_glass')
+                f.grid(u, -depth+.046, level/2, span, level, 4, 2, 'frame')
             continue
         if side==0 and entrance and i==(count//2 + (1 if gap else 0)):
             _portal(f,u,span-.05,level-.04,depth-.075)
@@ -1124,6 +1167,7 @@ def _lake_entrances(f, w, h):
         f.box((a+c)*.5,-1.215,(SOFFIT-SILL)*.5,c-a,2.56,SOFFIT+SILL,'cdtuf_panel')
     f.box(0,out-.18,-SILL*.5,w*.94,.36,SILL,'cdtuf_panel')
     _lake_cladding(f,w,west,east)
+    detail.activity_soffit(f,w,h,west,east)
 
 
 def _auditorium_envelope(b,w,d,back,roof):
@@ -1171,12 +1215,15 @@ def _activity(b,w,d,h):
     front.box(0,-1.28,h-.058,w,2.63,.139,'white')
     _activity_aperture(f,w,h)
     _water_stairs(site)
-    # Y03 plans 002/003 give about 8.7 m outside diameter. Keep most of
-    # the drum recessed, exposing only the curved return seen in 027.
-    drum = -w*.5+3.38
-    b.cylinder((drum,-d*.385,SILL+h*.62),4.29,h*.62,'cdtuf_louver',n=80)
-    for i in range(14):
-        b.cylinder((drum,-d*.385,SILL+h*(.34+i*.042)),4.35,.068,'cdtuf_bronze',n=80)
+    # Y03 plans 002/003 & fig 013: 8-tier shingled terracotta-crimson stair drum
+    # with terrace-level frameless glass balustrade and stainless-steel rail.
+    detail.activity_stair_drum(b, w, d, h)
+    # Y08 fig 08: West-wing recessed cutout lettering 'STUDENT ACTIVITY CENTER'.
+    detail.activity_west_signage(b, w, d, h)
+    # Y03 figs 029/030: 2F lakeside walnut cafe terrace w/ burgundy umbrellas & pergola beams.
+    detail.activity_cafe_terrace(b, w, d, h)
+    # Y03 figs 014/018: Lakefront foyer diagrid ceiling, bronze stair & social steps.
+    interiors_ext.build_activity_foyer_ext(b, w, d, h)
     for k,g in enumerate(_sides(b,w,d)[1:]):
         g.box(0,.059,h*.423,g.length*.71,.18,h*.61,'glass_dark')
         g.grid(0,.174,h*.423,g.length*.71,h*.61,max(3,round(g.length*.51)),4,'steel')
@@ -1249,14 +1296,37 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
     upper_core = min(core_limit,6.47) if roomed else inset
     lower_core = min(core_limit,ground+4.914) if roomed else ground
     dining = yibin_refectory.opening(b,kind,w,d,h,floors,hole,entrance,ground)
-    if arcaded:
-        _ring(b,w-2*lower_core,d-2*lower_core,inner,0,pitch,
-              'room_paint' if roomed else 'cdtuf_shadow',gap or dining or cut)
-        if dining:
-            yibin_refectory.build(b,dining,pitch,ground,inner)
-        _ring(b,w,d,inner,pitch-.072,pitch+.031,soffit)
-    _ring(b,w-2*upper_core,d-2*upper_core,inner,z0,h,
-          'room_paint' if roomed else 'cdtuf_soffit')
+    hall = kind == 'office' and (w, d, h) == yibin_court.SIZE and floors == 2
+    # Keep the double-height office lobby void at every detail level.
+    lobby_gap = min(18., w * .44) if kind == 'office' and floors == 6 else 0.
+    s05 = kind == 'canteen' and hole is None and (w, d, h) == (88, 48, 13.8)
+    if hall:
+        # The upper courtyard is the second-storey datum. No intermediate slab
+        # or office infill crosses this double-height space (Y03, plans 002/003).
+        yibin_hall_detail.build(b)
+    elif arcaded:
+        # On S05 Phase-2 Canteen, keep the ground/2F dining
+        # hall open in front of the rear service zone so build_s05_canteen_interior
+        # is visible & walkable through the glazed arcade.
+        if s05:
+            # The stair slab belongs to the interior. Cap the service block at
+            # 2F so it cannot protrude through the lower north-east terrace.
+            b.box((0., 19.14, pitch), (w - 2 * inset, 9.4, 2*pitch), 'cdtuf_soffit')
+        else:
+            _ring(b,w-2*lower_core,d-2*lower_core,inner,0,pitch,
+                  'room_paint' if roomed else 'cdtuf_shadow',gap or dining or lobby_gap or cut)
+            if dining:
+                yibin_refectory.build(b,dining,pitch,ground,inner)
+            _ring(b,w,d,inner,pitch-.072,pitch+.031,soffit,lobby_gap)
+    if not (s05 or hall):
+        if lobby_gap:
+            _ring(b,w-2*upper_core,d-2*upper_core,inner,z0,min(h,pitch*2.),
+                  'cdtuf_soffit',lobby_gap)
+            if h > pitch * 2.:
+                _ring(b,w-2*upper_core,d-2*upper_core,inner,pitch*2.,h,'cdtuf_soffit')
+        else:
+            _ring(b,w-2*upper_core,d-2*upper_core,inner,z0,h,
+                  'room_paint' if roomed else 'cdtuf_soffit')
     if roomed:
         for j in range(floors):
             base = pitch*j
@@ -1279,12 +1349,15 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
         _gallery(b,hole,pitch,floors,gallery,gap,north_court=north,cut=cut)
     for i,f in enumerate(sides):
         rng = Random(f'{seed}|{i}')
-        if kind=='office' and (w,d,h)==yibin_court.SIZE and floors==2 and i==3:
+        if hall and i==3:
             yibin_court.build(b,f)
             continue
         if arcaded:
             _arcade(f,i,pitch,ground,main,gap,entrance,rng,roomed,dining,
-                    _face_cut(cut,i,w),soffit)
+                    occupied=hall or s05, west=hall, lobby=lobby_gap,
+                    cut=_face_cut(cut,i,w), soffit=soffit)
+        if s05:
+            continue  # staggered upper envelope wraps all four arcades together
         n = floors-int(arcaded)
         if roomed:
             rooms.floor_zone(f,i,0,pitch,lower_core-ground,seed,
@@ -1326,11 +1399,36 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
                 _mech_box(f,w,floors,pitch)
             if i==0 and not arcaded and entrance and w>6:
                 _porch(f,0,min(4.9,w*.56),pitch)
-    _roof(b,w,d,h,hole,seed,kind)
+    if s05:
+        import yibin_canteen_envelope
+        yibin_canteen_envelope.build(b, pitch, h)
+    else:
+        _roof(b,w,d,h,hole,seed,kind)
     if roomed and main:
         rooms.roof_services(sides,h,hole,seed)
-    if kind=='dorm':
+    if kind=='office' and floors==6:
+        detail.yuebin_detail(b,sides,w,d,h,floors,pitch,seed,portal=_walk_portal)
+        interiors_ext.build_yuebin_lobby_and_offices(b,w,d,h,floors,hole)
+    elif kind=='canteen':
+        detail.canteen_detail(b,sides,w,d,h,floors,pitch,hole,dining,seed)
+        if s05:
+            interiors_ext.build_s05_canteen_interior(b,w,d,h,floors)
+    elif kind=='teaching' and floors==2 and w<=25:
+        detail.annex_teaching_detail(b,sides,w,d,h,floors,pitch)
+    elif kind=='dorm':
+        has_infills = (round(w,2), round(d,2)) in yibin_infills.FRONTS and floors==6 and abs(h-24.8)<.001
+        detail.dorm_detail(b,sides,w,d,h,floors,pitch,seed,has_infills)
+        interiors_ext.build_residential_foyer_and_rooms(b,sides,kind,w,d,h,floors,pitch,seed,has_infills)
         _residence_roof(b,w,d,h,seed)
+    # S05 has its own service drops outside the retained pedestrian strip.
+    if not s05 and kind in ('tongbo','pengbo','waterside','teaching','lab','office','canteen'):
+        interiors_ext.build_teaching_lab_ext(b,sides,kind,w,d,h,floors,pitch,hole,seed)
+    if kind in ('tongbo','pengbo'):
+        detail.academic_courtyard_and_facade_detail(b,sides,kind,w,d,h,floors,pitch,hole,seed)
+        interiors_ext.build_academic_coffered_lobby(b,sides,kind,w,d,h,pitch,hole)
+    elif kind=='waterside':
+        detail.zhonghong_detail(b,sides,w,d,h,floors,pitch,hole,seed)
+        interiors_ext.build_zhonghong_lakeside_lab(b,sides,w,d,h,floors,pitch,hole,seed)
 
 
 def _circle_mesh(b, w, d, h, z, mat, count):
@@ -1343,29 +1441,7 @@ def _circle_mesh(b, w, d, h, z, mat, count):
 
 def _rotunda(b,w,d,h):
     """Low curved annex on the athletic-field side of Pengbing."""
-    n = 64 if b.lod==0 else 40
-    _circle_mesh(b,w-.64,d-.64,h*.95,0,'plaster',n)
-    _circle_mesh(b,w-.38,d-.38,h*.19,.23*h,'glass_dark',n)
-    _circle_mesh(b,w,d,.21,h*.62,'white',n)
-    _circle_mesh(b,w-.09,d-.09,.19,h-.27,'cdtuf_roof',n)
-    _circle_mesh(b,w,d,.092,h-.076,'frame',n)
-    for i in range(n):
-        a = i*2*pi/n
-        t = a-pi*.5
-        x, y = (w/2-.08)*cos(a), (d/2-.08)*sin(a)
-        length = pi*((d*cos(a))**2+(w*sin(a))**2)**.5/n
-        b.box((x,y,h*.822),(length*1.025,.18,h*.333),'cdtuf_louver',t)
-        if b.lod<2:
-            b.box((x+.116*cos(a),y+.116*sin(a),h*.822),
-                  (.044,.099,h*.336),'cdtuf_bronze',t)
-        if i%2==0:
-            b.box((x-.04*cos(a),y-.04*sin(a),h*.309),(.186,.34,.255*h),'plaster',t)
-    # Screened mechanical well inset from the curved parapet.
-    for i in (-1,0,1):
-        b.box((i*1.66,0,h+.26),(1.18,2.44,.56),'cdtuf_zinc')
-        if not b.lod:
-            for s in (-1,1):
-                b.cylinder((i*1.66,s*.58,h+.55),.441,.045,'frame',n=12)
+    detail.rotunda_detail(b,w,d,h)
 
 
 def _workshop(b,w,d,h):
@@ -1557,6 +1633,8 @@ def _tower(b,w,d,h,floors,seed,entrance):
                         f.sheet(c,1.188,(i+.5)*pitch,.83,1.32,'glass_dark')
         if not k and entrance:
             _porch(f,0,4.27,pitch)
+    detail.apartment_detail(b,_sides(b,w,d),w,d,h,floors,pitch,high,seed)
+    interiors_ext.build_residential_foyer_and_rooms(b,_sides(b,w,d),'apartment',w,d,h,floors,pitch,seed,False)
     _roof(b,w,d,h,None,seed,'apartment')
     if not high:
         for f in _sides(b,w,d):
@@ -1758,3 +1836,4 @@ def _residence_roof(b,w,d,h,seed):
     if not b.lod:
         for x in _centers(w-.95,round(w/3.076)):
             b.box((x,0,h+.041),(.021,d-.81,.01),'steel')
+    detail.dorm_roof_detail(b,w,d,h,seed)

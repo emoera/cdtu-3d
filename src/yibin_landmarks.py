@@ -11,14 +11,14 @@ from random import Random
 _FACE = ('yb_lime', 'yb_lime', 'yb_ivory', 'yb_lime', 'yb_sand')
 _GLASS = ('glass_yb_blue', 'glass_yb_tea', 'glass_yb_blue', 'glass_yb_smoke')
 _PALETTE = {
-    'yb_lime': ('#e2ded2', .60, 0),
-    'yb_ivory': ('#ece9df', .64, 0),
-    'yb_sand': ('#d4cfc1', .65, 0),
+    'yb_lime': ('#ccc7bd', .63, 0),
+    'yb_ivory': ('#d2cfc7', .64, 0),
+    'yb_sand': ('#c4bfb6', .65, 0),
     'yb_marble': ('#f0ece4', .30, .03),
     'yb_shadow': ('#8e8779', .68, 0),
     'yb_clay': ('#b96337', .54, .03),
     'yb_copper': ('#db8a56', .32, .47),
-    'yb_brass': ('#efad3e', .184, .802),
+    'yb_brass': ('#f0c265', .216, .781),
     'yb_oxide': ('#452d26', .71, .24),
     'yb_brown': ('#503e32', .51, .15),
     'glass_yb_blue': ('#264755', .13, .35),
@@ -92,7 +92,7 @@ def _travertine(b):
     g.set(xyz.inputs[0],pos)
     stone=g.vec('MULTIPLY',pos,(.48,.67,2.27),-1800,480)
     bands=g.noise(stone,1.48,5.2,-1530,560,'矿脉与晶粒')
-    face=g.mix((.562,.543,.496,1),(.936,.925,.883,1),
+    face=g.mix((.414,.397,.367,1),(.799,.773,.719,1),
                g.remap(bands,.239,.766,.01,1,-1290,590),-969,600)
     stain=g.vec('MULTIPLY',pos,(3.32,2.87,.46),-1790,20)
     drips=g.noise(stain,2.45,4,-1520,-90,'檐口雨痕')
@@ -400,7 +400,34 @@ def _ribbon(side,a,b,z0,z1,step=1.33,recess=.22,tint='glass_yb_blue',
             side.box(x,recess-.591,z0+.083,2.731,.858,.043,'yb_rubber')
 
 
-def _tiles(side,a,b,z0,rows,pitch,course,rng,phase=0,margin=1.6):
+def _clerestory(side,lo,hi,bot,top,pitch):
+    """Shallow silver casements at the head of the front wall.
+
+    The crossbars and the light field stop two half-bays short of the
+    corners. Four rows read much paler than the recessed openings below
+    in the 00:54.5 view of 7314646841587502363. The fixing depth and
+    secondary steel are estimates. All panes still back onto a real room.
+    """
+    mid=(lo+hi)*.5
+    full=side.b.lod<2
+    if full:
+        # Keep the upper panes close to the outer face so that the screen
+        # overhead does not cut off the reflected sky at pedestrian eye level.
+        mat='yb_coat0' if abs(mid)<pitch*8 else 'yb_coat1'
+        _pane(side,lo,hi,bot,top,.033,mat,.0035*sin(.64*mid+bot))
+        side.box(mid,.114,bot+.018,hi-lo,.295,.036,'silver')
+        side.box(mid,.214,top-.025,hi-lo,.431,.050,'yb_fins')
+        for x in (lo,hi):
+            side.box(x,.127,(bot+top)/2,.054,.282,top-bot,'yb_fins')
+        side.box(mid,.192,(bot+top)/2,.052,.409,top-bot,'yb_frame')
+        if hi-lo>pitch*.66:
+            side.box(mid+.036,.014,(bot+top)/2,.019,.045,top-bot,'silver')
+    else:
+        _pane(side,lo,hi,bot+.012,top-.012,.033,'glass_yb_pale')
+        side.panel(mid-.0235,mid+.0235,bot,top,.004,'yb_frame',.011)
+
+
+def _tiles(side,a,b,z0,rows,pitch,course,rng,phase=0,margin=1.6,upper=0):
     """Ceramic rainscreen running in front of separate, inset clerestories."""
     if b<=a+.1 or rows<1:
         return
@@ -437,7 +464,9 @@ def _tiles(side,a,b,z0,rows,pitch,course,rng,phase=0,margin=1.6):
                 if front and not is_gate:
                     side.box((x0+x1)*.5,-.021,bot+.016,x1-x0,.073,.025,'yb_sand')
             lo,hi=max(start,x+pitch*1.089),min(finish,x+2*pitch)
-            if hi>lo+.07 and front:
+            if hi>lo+.07 and j>=rows-upper and lo>=start+pitch*.83 and hi<=finish-pitch*.83:
+                _clerestory(side,lo,hi,bot,top,pitch)
+            elif hi>lo+.07 and front:
                 mid=(lo+hi)*.5
                 depth=.277 if is_gate else .482
                 light=rng.random()
@@ -834,8 +863,8 @@ def library(b, w=54.0, d=58.0, h=40.2, floors=7):
     z1,z2,z3,z4 = 17.5*u,21*u,38*u,41.5*u
     def fill(s,x0,x1,z0,z1,mat='yb_lime'):
         s.extents(x0,x1,.137,z0,z1,.278,mat)
-    def fascia(s,x0,x1,z0,z1,rows,phase=0,margin=2.1):
-        _tiles(s,x0,x1,z0,rows,pitch,(z1-z0)/rows,rng,phase,margin)
+    def fascia(s,x0,x1,z0,z1,rows,phase=0,margin=2.1,upper=0):
+        _tiles(s,x0,x1,z0,rows,pitch,(z1-z0)/rows,rng,phase,margin,upper)
     f = _Side(b,(0,-back))
     left = _Side(b,(a,0),-pi/2)
     right = _Side(b,(c,0),pi/2)
@@ -884,7 +913,7 @@ def library(b, w=54.0, d=58.0, h=40.2, floors=7):
     fascia(f,a,a+11.85,z3,z4,4,1,.82)
     _ribbon(f,a+11.85,c,z3,z4,1.32,2.04,lit=True)
     fill(f,a,c,z4,z4+1.5*u)
-    fascia(f,a,c,z4+1.5*u,h-2*u,15,0,4.65)
+    fascia(f,a,c,z4+1.5*u,h-2*u,15,0,4.65,upper=4)
     fill(f,a,c,h-2*u,h)
     for bot,top in ((z1,z2),(z3,z4)):
         for z in (bot,top):
@@ -1076,7 +1105,7 @@ def _slab(b,x,width,h,tone):
     for z,inset in ((.361,.021),(.378,0),(h-.021,0),(h,.021)):
         u=width/2-inset
         v=.961-inset
-        r=.021
+        r=.009
         rings.extend([(x+px,py,z) for px,py in
                       ((-u+r,-v),(u-r,-v),(u,-v+r),(u,v-r),
                        (u-r,v),(-u+r,v),(-u,v-r),(-u,-v+r))])
@@ -1289,8 +1318,7 @@ def gate(b, w=62, d=10, h=6.0):
     b.box((0,0,.18),(sw+.06,2.04,.36),'yb_sand')
     b.box((0,0,1.25),(sw-.20,1.79,1.77),'yb_shadow')
     for i in range(8):
-        tone='yb_ivory' if i in (1,5) else 'yb_strata'
-        _slab(b,(i-3.5)*sw/8,sw/8-.017,height,tone)
+        _slab(b,(i-3.5)*sw/8,sw/8-.009,height,'yb_strata')
     f = _Side(b,(0,-.962))
     for i,strokes in enumerate(_NAME):
         _brush(f,(i-2.5)*sw/8,1.28,1.24,strokes,bevel=True)

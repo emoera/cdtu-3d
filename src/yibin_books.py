@@ -108,6 +108,10 @@ def _group(b, base, slot, rng, level):
     # Y30 at 00:16.5 shows slim volumes among larger course books. Build
     # each shoe on the X axis first, then fit the whole row between uprights.
     height = rng.uniform(.212,.332)
+    if b.lod<2:
+        # Different trims for the thin handbooks and larger course books.
+        # Keep the same physical size on the flat copies of each title.
+        height += -.021 if slot in _PAPER else .014 if slot in _TINT else 0.
     width = height*rng.uniform(.584,.768)
     t = .011+.043*rng.random()**1.55
     angle = rng.uniform(-.246,.246)
@@ -273,12 +277,17 @@ def _contents(b, a, base, wing):
     # Exclude titles already exhibited in the preceding bay. Different
     # wings have independent sequences, and flat copies keep their cover.
     titles = Random(710+wing)
+    layout = Random(1605+wing)
     previous = set()
     styles = [set() for _ in range(8)]
     for i in range(_BAYS):
         deck = [slot for slot in range(64) if slot not in previous]
         titles.shuffle(deck)
         previous.clear()
+        # Subtle runs of related jackets carry across more than one tier.
+        # Keep their random stream independent of the cut sizes and rests.
+        family_bias = layout.choice((_RED,_TINT,_PAPER,_BAND))
+        rows = []
         for level in range(8):
             if b.lod==2:
                 count = 2 if rng.random()<.32 else 1
@@ -294,6 +303,8 @@ def _contents(b, a, base, wing):
             for _ in range(count):
                 gaps.append(rng.uniform(.48,1.52)**2)
                 family = titles.choices((_RED,_BAND,_TINT,_PAPER),weights)[0]
+                if b.lod<2 and layout.random()<.39:
+                    family = family_bias
                 slot = min(deck,key=lambda s: (s%11 in nearby,s not in family))
                 deck.remove(slot)
                 styles[level].add(slot%11)
@@ -302,6 +313,19 @@ def _contents(b, a, base, wing):
                 _group(b,base+_DECK+level*_STEP,slot,rng,level)
                 cuts.append(len(b.v))
             gaps.append(titles.uniform(.48,1.52)**2)
+            rows.append((cuts,gaps))
+        if b.lod<2:
+            # Break the regular pairs on the upper tiers. Shift the entire
+            # book and stand before fitting either row to the curved case.
+            for (low,gaps),(high,spaces) in pairwise(rows[5:]):
+                if len(low)==len(high)==3 and layout.random()<.56:
+                    start = low.pop(-2)
+                    stop = low[-1]
+                    b.v[start:stop] = [(x,y,z+_STEP) for x,y,z in b.v[start:stop]]
+                    high.insert(0,start)
+                    low[-1] = start
+                    spaces.insert(0,gaps.pop(-2))
+        for cuts,gaps in rows:
             _spread(b,a+i*_PITCH,i,cuts,gaps)
 
 
@@ -352,32 +376,39 @@ def exhibition(b, z, ceiling):
 
 
 def row(b,x,y,base,seed):
-    """Pairs of opposed rows. Each group shares a text block behind the spines."""
+    """Opposing groups of closely packed spines on a common paper core."""
     _jacket(b)
-    rng=Random(seed)
+    rng = Random(seed)
     for sign in (-1,1):
-        for j in range(5):
-            center=x+1.029*(j-2)
-            length=rng.uniform(.716,1.006)
-            size=rng.uniform(.211,.307)
-            count=round(length/rng.uniform(.023,.039))
-            b.box((center,y+.129*sign,base+(size-.015)*.5),
-                  (length,.226,size-.015),'lib_textblock')
-            # Join all exposed spines of a group in a strip. Only these
-            # reading-side faces need lettering, both sides remain solid.
+        # Keep the five runs inside the two steel uprights. Some have been
+        # pushed up to an end stop and some still have room for returns.
+        stops = [-2.57]+[1.028*(i-1.5)+rng.uniform(-.09,.09) for i in range(4)]+[2.57]
+        for lo,hi in pairwise(stops):
+            length = (hi-lo)*rng.uniform(.71,.983)
+            center = x+lo+.5*length+(hi-lo-length)*rng.uniform(.05,.95)
+            size = rng.uniform(.216,.301)
+            count = round(length/rng.uniform(.023,.04))
+            b.box((center,y+.129*sign,base+(size-.026)*.5),
+                  (length,.226,size-.026),'lib_textblock')
+            # Physically different bindings, with occasional consecutive
+            # copies of a title. Normalise the widths to the available run.
+            copies = []
             for i in range(count):
-                w=length/count*.49
-                a=center+(i-(count-1)*.5)*length/count
-                top=base+size+rng.uniform(-.014,.017)
-                thick=.244+rng.uniform(.003,.021)
-                left=a+w*sign
-                right=a-w*sign
-                near=y+sign*thick
-                far=y+sign*.019
-                p=[(left,near,base),(right,near,base),(right,near,top),(left,near,top)]
-                _quad(b,p,rng.randrange(64),True)
-                # Close the top and both exposed ends. In the film LOD use
-                # a continuous block beneath the strip to avoid internal walls.
+                if not i or rng.random()>.23:
+                    binding = (rng.uniform(.62,1.48),size+rng.uniform(-.025,.024),
+                               rng.randrange(64))
+                copies.append(binding)
+            unit = length/sum(w for w,h,slot in copies)
+            cursor = center+.5*length*sign
+            for i,(w,h,slot) in enumerate(copies):
+                left = cursor
+                right = cursor-w*unit*sign
+                cursor = right
+                top = base+h
+                near = y+sign*rng.uniform(.246,.269)
+                far = y+sign*.019
+                p = [(left,near,base),(right,near,base),(right,near,top),(left,near,top)]
+                _quad(b,p,slot,True)
                 b.face([p[3],p[2],(right,far,top),(left,far,top)],'lib_textblock')
                 if i==0 or not b.lod:
                     b.face([(left,far,base),p[0],p[3],(left,far,top)],'yb_stacks')

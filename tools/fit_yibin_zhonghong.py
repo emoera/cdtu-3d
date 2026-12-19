@@ -53,7 +53,8 @@ LINES = (
      (685, 502, 644, 748), (315, 423, 250, 715), (924, 248, 897, 346),
      (471, 395, 458, 458), (329, 449, 304, 540), (403, 504, 385, 589)],
 )
-# Lower silhouette picks and sign centres were excluded from the fit.
+# Lower silhouette picks and sign centres were excluded from the camera fit.
+# They guided the model layout. Leaves partly obscure the two bed corners.
 BED = [(730, 858), (954, 924)]
 SEAT = (620, 835)
 FOREGROUND = [(1300, 902), (1300, 1140), (0, 1140)]
@@ -128,6 +129,11 @@ def describe():
     wall = np.linalg.norm(project(p, WALL[:, :3])-WALL[:, 3:], axis=1)
     lines = line_errors(p)
     bed = np.array([intersect(p, uv) for uv in BED])
+    x0, x1, _, y1, _ = hall.BEDS[1]
+    x, y, length, width, _, along = hall.BLOCKS[0]
+    dx, dy = (length/2, width/2) if along else (width/2, length/2)
+    model = np.array([(x1, y1, 0.), (x0, y1, 0.), (x+dx, y+dy, 0.)])
+    floor_errors = np.linalg.norm(project(p, model)-[*BED, SEAT], axis=1)
     edge = np.array([intersect(p, uv)[:2] for uv in FOREGROUND])
     # Where the rightmost image column meets the paving. The build moves
     # the planting edge slightly further out to make room for its coping.
@@ -149,6 +155,7 @@ def describe():
         'forecourt_edge_xy_m': edge,
         'right_edge_x_per_y_and_intercept_m': [slope, edge[0, 0]-slope*edge[0, 1]],
         'bed_near_edge_xy_m': bed[:, :2], 'seat_end_xy_m': intersect(p, SEAT)[:2],
+        'model_bed_corners_and_seat_end_error_px': floor_errors,
         'a_disc_on_y7.30_m': intersect(p, A_SIGN, 1, 7.30),
         'b_disc_on_x21.60_m': intersect(p, B_SIGN, 0, 21.60),
         'sensitivity_h_f_eyeXYZ_bedXY': variations,

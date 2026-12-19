@@ -56,14 +56,26 @@ class _Frame:
 
 def _paint(b):
     for name,color in [
-        ('sprint','ad4f43'),('sprintborder','974638'),('apron','526e63'),
-        ('west','457563'),('east','527eaa'),('netball','cc8888'),
-        ('key','bb684b'),('turf1','437d3b'),('turf2','619749'),
+        ('sprint','ad4f43'),('sprintborder','974638'),('apron','4ba399'),
+        ('west','457563'),('east','3a9ae8'),('netball','cc8888'),
+        ('key','bb684b'),('east_key','dc5a38'),('hoop_green','2b9a5b'),
+        ('turf1','437d3b'),('turf2','619749'),
         ('fence','29413a'),('seats','275281'),('seats2','325f92'),
         ('membrane','ece7d9'),('roof','e2e2dc'),('glassroof','8399a5'),
-        ('timber','b68247'),('surround','757b72'),('chairs','e0dbb6')]:
-        metal=.48 if name in ['fence','roof','glassroof'] else .01
-        b.define('ys_'+name,'#'+color,.42 if metal>.2 else .76,metal)
+        ('timber','b68247'),('surround','757b72'),('chairs','e0dbb6'),
+        ('sand','d4c29a'),('board','1e252c'),('canopy_glass','9ab5c2'),
+        ('pad_blue','24547d'),('cable','b6bcc0'),
+        ('bollard_red','b83228'),('wood_hood','a96c3b'),('rib_white','f0efeb')]:
+        metal=.84 if name=='cable' else .48 if name in ['fence','roof','glassroof','bollard_red','hoop_green'] else .28 if name in ['board','canopy_glass','rib_white'] else .01
+        rough=.92 if name=='sand' else .24 if name in ['cable','canopy_glass'] else .56 if name=='wood_hood' else .42 if metal>.2 else .76
+        b.define('ys_'+name,'#'+color,rough,metal)
+    for name,color in [('led_amber','e5a336'),('led_red','cf3b32')]:
+        m=b.define('ys_'+name,'#'+color,.32,.05)
+        if getattr(m,'node_tree',None):
+            p=next((n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED'),None)
+            if p:
+                p.inputs['Emission Color'].default_value=m.diffuse_color
+                p.inputs['Emission Strength'].default_value=.55
 
 
 def _line(b,x0,y0,x1,y1,z=MARK,width=.072,mat='white'):
@@ -97,8 +109,32 @@ def _net(b,width,top,depth):
     for s in (-1,1):
         b.cylinder((s*width/2,0,top*.5),.038,top,'frame',n=8)
         b.box((s*width/2,0,.112),(.19,.59,.146),'steel')
+        # Post cap, baseplate and tension ratchet hardware.
+        b.cylinder((s*width/2,0,top+.025),.046,.042,'silver',n=8)
+        if b.lod<2:
+            b.box((s*width/2,0,GROUND+.012),(.24,.24,.024),'steel')
+            if s==1:
+                # Net tension winch drum and crank handle.
+                b.rod((s*width/2,0,top*.68),(s*(width/2+.09),0,top*.68),.032,'silver',n=8)
+                b.rod((s*(width/2+.09),0,top*.68),(s*(width/2+.09),.12,top*.68-.04),.012,'frame',n=6)
     b.box((0,0,top),(width,.022,.049),'white')
     if b.lod<2:
+        # Top steel tension wire and tennis centre anchor strap.
+        b.rod((-width/2,0,top+.012),(width/2,0,top+.012),.006,'ys_cable',n=5)
+        if depth>.85:
+            b.box((0,0,top-depth*.5),(.048,.026,depth),'white')
+            b.cylinder((0,0,GROUND+.012),.035,.024,'silver',n=8)
+            # Umpire high-chair stand beside tennis net post.
+            ux = width/2 + 1.05
+            for s in (-1,1):
+                b.rod((ux-.24,s*.28,GROUND),(ux-.14,s*.22,1.82),.019,'silver',n=6)
+                b.rod((ux+.28,s*.28,GROUND),(ux+.18,s*.22,1.82),.019,'silver',n=6)
+            for k in range(5):
+                z = .34 + k*.32
+                b.box((ux-.20+k*.015,0,z),(.06,.52,.025),'steel')
+            b.box((ux+.02,0,1.84),(.46,.52,.05),'ys_seats2')
+            b.box((ux+.22,0,2.14),(.05,.52,.56),'ys_seats2')
+            b.box((ux-.22,0,2.12),(.18,.48,.03),'white')
         for j in range(7):
             b.box((0,0,top-depth*(j+1)/7),(width,.006,.007),'frame')
         n=ceil(width/(.108 if not b.lod else .226))
@@ -114,13 +150,31 @@ def _fence(b,x0,y0,x1,y1,h=4.25,gate=False):
         _fence(f,0,0,length/2-1.15,0,h)
         _fence(f,length/2+1.15,0,length,0,h)
         f.box((length/2,0,2.55),(2.42,.071,.069),'ys_fence')
+        if b.lod<2:
+            # Hinged double-leaf court entrance gate frame (partially ajar).
+            for s in (-1,1):
+                gx = length/2 + s*1.12
+                f.box((gx,0,1.28),(.085,.085,2.56),'ys_fence')
+                f.rod((gx,0,.22),(gx-s*.72,.38,.22),.024,'ys_fence',n=6)
+                f.rod((gx,0,2.38),(gx-s*.72,.38,2.38),.024,'ys_fence',n=6)
+                f.rod((gx-s*.72,.38,.22),(gx-s*.72,.38,2.38),.024,'ys_fence',n=6)
         return
+    # Low concrete kick-curb footing along fence base.
+    f.box((length/2,0,GROUND+.045),(length,.16,.14),'concrete')
     n=ceil(length/3.6)
     for i in range(n+1):
-        f.box((length*i/n,0,h/2),(.077,.077,h),'ys_fence')
+        px = length*i/n
+        f.box((px,0,h/2),(.077,.077,h),'ys_fence')
+        if b.lod<2:
+            f.box((px,0,h+.03),(.102,.102,.042),'steel')
     for z in (.199,h*.49,h):
         f.box((length/2,0,z),(length,.053,.059),'ys_fence')
     if b.lod==2:return
+    # Diagonal corner tension braces on end bays.
+    if n>=2:
+        bay = length/n
+        f.rod((0,0,.22),(bay,0,h*.49),.022,'ys_fence',n=6)
+        f.rod((length,0,.22),(length-bay,0,h*.49),.022,'ys_fence',n=6)
     # Open diamond mesh built as thin clipped strips. No alpha or camera plane.
     spacing=.151 if not b.lod else .319
     for s in (-1,1):
@@ -147,16 +201,82 @@ def _lamp(b,x,y,angle,height=14.2):
     f.cylinder((0,0,.34),.301,.68,'concrete')
     f.cylinder((0,0,height*.5),.166,height,'silver',n=10,r2=.085)
     f.cylinder((0,0,height+.37),.015,1.03,'steel',n=6)
+    if b.lod<2:
+        # Base electrical junction box and anchor flange.
+        f.box((0,.20,1.15),(.24,.14,.36),'frame')
+        f.cylinder((0,0,.70),.24,.04,'steel',n=10)
     for n,z in [(3,height-.137),(2,height-.751)]:
         f.box((0,0,z),(.593*n,.091,.081),'frame')
         for i in range(n):
             dx=(i-(n-1)*.5)*.572
             f.rod((dx,0,z),(dx,-.249,z-.201),.133,'steel',n=8,r2=.216)
             f.rod((dx,-.25,z-.202),(dx,-.281,z-.233),.196,'light',n=8)
+            if b.lod<2:
+                # Top anti-glare visor hood and rear heatsink fins.
+                f.box((dx,-.26,z-.06),(.44,.22,.03),'frame')
+                f.box((dx,.10,z-.04),(.34,.12,.22),'steel')
+    if b.lod<2 and height>17.:
+        # Stadium floodlight maintenance catwalk and guardrail cage.
+        wz = height - 1.38
+        f.box((0,.28,wz),(2.25,.82,.06),'steel')
+        for sx in (-1.08,0.,1.08):
+            f.box((sx,.66,wz+.54),(.04,.04,1.08),'silver')
+        f.box((0,.66,wz+1.06),(2.22,.04,.04),'silver')
+        f.box((0,.66,wz+.54),(2.22,.04,.04),'silver')
     if not b.lod:
         for i in range(4, int(height/.46)):
             x=.17*(-1)**i
             f.box((x,0,.45*i),(.241,.026,.025),'steel')
+
+
+def _dugout(b,x,y,angle,length=6.4):
+    """Covered players' team dugout with polycarbonate roof and 2-row bench."""
+    f=_Frame(b,x,y,GROUND,angle)
+    depth = 1.65
+    h = 2.18
+    f.box((0,0,.04),(length+.3,depth+.3,.08),'concrete')
+    posts = max(3, round(length/1.9))
+    for i in range(posts):
+        u = (i/(posts-1)-.5)*length
+        f.box((u,depth*.44,h*.5),(.065,.065,h),'frame')
+        f.rod((u,depth*.44,h),(u,-depth*.48,h+.16),.052,'frame',n=6)
+    # Sloped translucent polycarbonate roof and rear wind screen.
+    f.mesh([(-length*.52,-depth*.52,h+.18),(length*.52,-depth*.52,h+.18),
+            (length*.52,depth*.52,h),(-length*.52,depth*.52,h)],
+           [(0,1,2,3)],'ys_canopy_glass')
+    f.box((0,depth*.46,h*.52),(length,.025,h*.86),'ys_canopy_glass')
+    # Team bench seat & backrest.
+    f.box((0,.16,.46),(length-.3,.42,.055),'ys_seats2')
+    f.box((0,.36,.78),(length-.3,.05,.32),'ys_seats2')
+    for i in range(posts):
+        u = (i/(posts-1)-.5)*(length-.5)
+        f.box((u,.16,.23),(.05,.38,.44),'steel')
+
+
+def _scoreboard(b):
+    """Elevated outdoor LED stadium scoreboard / timing gantry in south D-zone."""
+    f=_Frame(b,0,-63.2,GROUND,0)
+    bw, bh = 8.4, 3.6
+    base_z = 3.2
+    for s in (-1,1):
+        px = s*3.15
+        f.box((px,0,.22),(.85,.85,.44),'concrete')
+        f.cylinder((px,0,(base_z+bh*.5)*.5),.19,base_z+bh*.5,'steel',n=10)
+    f.box((0,0,base_z+bh*.5),(bw,.46,bh),'ys_board')
+    f.box((0,0,base_z+bh+.12),(bw+.28,.56,.18),'silver')
+    # Anti-glare top sun visor hood & front LED display matrix strips.
+    f.box((0,.36,base_z+bh+.02),(bw+.14,.42,.08),'ys_board')
+    f.box((0,.25,base_z+bh*.72),(bw-.8,.04,.65),'ys_led_amber')
+    for s in (-1,1):
+        f.box((s*2.35,.25,base_z+bh*.34),(2.4,.04,1.05),'ys_led_red')
+    f.box((0,.25,base_z+bh*.34),(1.5,.04,.85),'ys_led_amber')
+    if b.lod<2:
+        # Thin bezel dividers framing LED display modules + rear service rail.
+        for sx in (-1.05,1.05):
+            f.box((sx,.27,base_z+bh*.34),(.08,.04,1.18),'ys_board')
+        f.box((0,.27,base_z+bh*.54),(bw-.4,.04,.08),'ys_board')
+        f.box((0,-.42,base_z-.05),(bw-.6,.55,.06),'steel')
+        f.box((0,-.68,base_z+.50),(bw-.6,.04,.04),'silver')
 
 
 def _basketball(b,west=False,half=False):
@@ -164,14 +284,15 @@ def _basketball(b,west=False,half=False):
     _quad(b,0,(low+high)/2,15,high-low,INLAY,'ys_west' if west else 'ys_east')
     for s in [-1,1]:
         _line(b,s*7.5,low,s*7.5,high)
+    key_mat = 'ys_key' if west else 'ys_east_key'
     if not half:
-        b.cylinder((0,0,KEY-.0005),1.805,.001,'ys_key',n=36)
+        b.cylinder((0,0,KEY-.0005),1.805,.001,key_mat,n=36)
         _arc(b,0,0,1.8)
         _line(b,-7.5,0,7.5,0,MARK+.0002)
     for s in ([1] if half else [-1,1]):
         f=_Frame(b,angle=0 if s>0 else pi)
         _line(f,-7.5,14,7.5,14,MARK)
-        _quad(f,0,11.099,4.9,5.8,KEY,'ys_key')
+        _quad(f,0,11.099,4.9,5.8,KEY,key_mat)
         _line(f,-2.45,8.2,2.45,8.2)
         _arc(f,0,8.2,1.8,MARK,begin=pi,end=TAU)
         _arc(f,0,12.425,1.3,MARK,begin=pi,end=TAU)
@@ -184,6 +305,22 @@ def _basketball(b,west=False,half=False):
                 for y in [9.23,10.17,11.004,12.251]:
                     _line(f,side*2.45,y,side*2.56,y,MARK,.05)
         props.build(_Frame(f,0,14.64,GROUND),'hoop',seed=1)
+        if b.lod<2:
+            # Protective stanchion foam wrap collar (emerald-green stanchion housing on NE courts).
+            pad_mat = 'ys_pad_blue' if west else 'ys_hoop_green'
+            f.box((0,14.10,GROUND+.96),(.52,.38,1.76),pad_mat)
+            if not west:
+                f.box((0,14.68,GROUND+1.52),(.32,.36,2.86),'ys_hoop_green')
+                f.rod((0,14.64,GROUND+2.72),(0,13.42,GROUND+3.16),.095,'ys_hoop_green',n=8)
+            f.box((0,14.74,GROUND+.02),(1.08,1.76,.04),'steel')
+    if not half and b.lod<2:
+        # Courtside flip/digital score stand & players' slatted rest bench.
+        b.box((8.65,0,GROUND+.56),(.48,1.35,.04),'ys_board')
+        b.box((8.65,0,GROUND+.28),(.42,1.25,.52),'frame')
+        for dy in (-2.4,2.4):
+            b.box((8.72,dy,GROUND+.43),(.42,2.1,.055),'ys_timber')
+            for s in (-1,1):
+                b.box((8.72,dy+s*.78,GROUND+.21),(.38,.08,.42),'steel')
 
 
 def _eastern_courts(b):
@@ -296,6 +433,9 @@ def _soccer(b):
     _enclose(b,51.82,81.44,5.65)
     for y in (-32.6,0,32.6):
         _lamp(b,25.18,y,pi/2)
+    if b.lod<2:
+        for y in (-9.5,9.5):
+            _dugout(b,24.4,y,-pi/2,length=4.4)
 
 
 def _track_shell(b,r,z,mat):
@@ -357,6 +497,11 @@ def _stand(b):
     b.box((-52.515,0,(deck-.1)/2),(3.55,24.1,deck-.1),'plaster')
     b.box((-52.515,0,deck-.05),(3.55,24.15,.1),'white')
     _guard(b,(-50.82,-12,deck),(-50.82,12,deck),.91)
+    if b.lod<2:
+        # Press / timing desk console and low toe-kick plate on central platform.
+        b.box((-51.35,0,deck+.46),(.62,7.4,.92),'plaster')
+        b.box((-51.35,0,deck+.94),(.78,7.6,.06),'ys_timber')
+        b.box((-50.82,0,deck+.07),(.05,24.0,.14),'steel')
     _seat_row(b,-50.12,0,floor,46,'ys_seats2')
     for s in (-1,1):
         _guard(b,(-50.82,12*s,deck),(-54.25,12*s,deck))
@@ -430,6 +575,17 @@ def _stadium(b):
         for sign,start in [(-1,pi),(1,0)]:
             _arc(b,0,sign*half,r,MARK,.103 if i==0 else .058,start,start+pi)
             _line(b,sign*r,-half,sign*r,half,MARK,.103 if i==0 else .058)
+    if b.lod<2:
+        # Raised aluminium inner track kerb edging around the 400 m lane-1 rim.
+        kr = 36.42
+        for sign in (-1,1):
+            b.box((sign*kr,0,GROUND+.025),(.065,2*half,.05),'white')
+            segs = 28 if b.lod==0 else 16
+            start = 0 if sign==1 else pi
+            for k in range(segs):
+                a0, a1 = start + pi*k/segs, start + pi*(k+1)/segs
+                b.rod((kr*cos(a0), sign*half+kr*sin(a0), GROUND+.025),
+                      (kr*cos(a1), sign*half+kr*sin(a1), GROUND+.025), .028, 'white', n=5)
     for s in [-1,1]:
         _line(b,36.5*s,half*s,46.26*s,half*s,MARK+.0002,.111)
         # 400 m staggered starts on the bend, outer lanes first.
@@ -442,10 +598,29 @@ def _stadium(b):
             y=s*(half-1.85)
             x=s*(37.11+1.22*i)
             _line(b,x-.294,y,x+.294,y,MARK+.0002,.147,'ys_chairs')
+            if b.lod<2:
+                # Painted lane number block (1-8) and starting block indicator.
+                ny = s*(half-3.15)
+                _quad(b,x,ny,.52,.66,MARK+.0003,'white')
+                _quad(b,x,ny,.32,.46,MARK+.0005,'ys_sprint')
+    # Long-jump / triple-jump runway and sand pit inside south-east D-zone apron.
+    # Strictly outside the football pitch (y < -52.5) and inside track r=36.5.
+    _quad(b,15.8,-57.2,1.34,11.0,INLAY+.0008,'ys_sprint')
+    _line(b,15.13,-57.2,15.13,-62.7,MARK+.0003,.055)
+    _line(b,16.47,-57.2,16.47,-62.7,MARK+.0003,.055)
+    _quad(b,15.8,-62.5,1.22,.22,MARK+.0004,'white')  # wooden take-off board
+    # Concrete curb-rimmed sandbox (9.0 m x 2.8 m).
+    b.box((15.8,-67.6,GROUND+.03),(3.16,9.36,.10),'concrete')
+    b.box((15.8,-67.6,GROUND+.045),(2.78,8.96,.09),'ys_sand')
     # Two concrete pads seen inside the northern bend.
     for s in [-1,1]:
         points=[(s*x,y,INLAY) for x,y in [(2.51,59.4),(22.32,59.4),(13.54,69.71),(6.12,72.5)]]
         b.face(points if s==1 else points[::-1],'ys_surround')
+    # Stadium LED scoreboard gantry and covered players' team dugouts.
+    _scoreboard(b)
+    if b.lod<2:
+        for y in (-12.5,12.5):
+            _dugout(b,35.1,y,-pi/2,length=6.8)
     _stand(b)
     for y in (-43.1,43.1):
         _lamp(b,-48.16,y,-pi*.5,19.15)
@@ -501,15 +676,41 @@ def _tent(b):
             x,y,z=rib(i,j)
             column_top=z+.075
             b.cylinder((x,y,(GROUND+column_top)/2),.145,column_top-GROUND,'white',n=10)
+            b.cylinder((x,y,GROUND+.16),.24,.32,'concrete',n=10)
             for side in (-1,1):
                 end=rib(i+side*across//2,j)
                 b.rod((x,y,z-1.56),end,.079,'white',n=6)
+                if b.lod<2:
+                    # Tension steel cable tie & turnbuckle connecting fork tip to column collar.
+                    b.rod((x,y,z-2.35),end,.014,'ys_cable',n=5)
+                    mid = ((x+end[0])*.5,(y+end[1])*.5,(z-2.35+end[2])*.5)
+                    b.cylinder(mid,.028,.22,'silver',n=6)
         if b.lod<2:
             for j in range(ny):
                 b.rod(rib(i,j),rib(i,j+1),.091,'white',n=6)
+            # Transverse membrane ridge/valley clamping ribs & underside court pendants.
+            for j in range(2,ny,max(2,ny//6)):
+                p0, p1 = roof(bay*across,j), roof((bay+1)*across,j)
+                pm = roof(i,j)
+                b.rod((p0[0],p0[1],p0[2]+.02),(pm[0],pm[1],pm[2]+.02),.026,'silver',n=5)
+                b.rod((pm[0],pm[1],pm[2]+.02),(p1[0],p1[1],p1[2]+.02),.026,'silver',n=5)
+            for j in (along//2, along+along//2):
+                x,y,z = rib(i,j)
+                b.rod((x,y,z),(x,y,z-.65),.016,'steel',n=5)
+                b.box((x,y,z-.68),(.52,.34,.08),'frame')
+                b.box((x,y,z-.72),(.46,.28,.02),'light')
     for i in (0,nx):
         for j in range(ny):
             b.rod(rib(i,j),rib(i,j+1),.086,'white',n=6)
+        if b.lod<2:
+            # Perimeter tension guy-cables anchored to ground concrete blocks.
+            sx = -1 if i==0 else 1
+            for j in (0,along,ny):
+                x,y,z = rib(i,j)
+                ax, ay = x + sx*1.95, y
+                b.box((ax,ay,GROUND+.18),(.52,.52,.36),'concrete')
+                b.rod((ax,ay,GROUND+.34),(x,y,z),.018,'ys_cable',n=6)
+                b.cylinder((ax,ay,GROUND+.38),.045,.12,'silver',n=6)
 
 
 # Y03, plan 005, gives the design height of the three-storey training centre.
@@ -535,15 +736,26 @@ def _hall_end(wall,road):
     # narrow upper lights. Keep the observed SE street elevation intact.
     def jamb(a, c, sill, inset, depth, centre=False):
         if road:
-            strip(a,c,sill,HALL_HEIGHT,inset,depth,'white')
+            strip(a,c,sill,HALL_HEIGHT,inset,depth,'ys_rib_white')
+            if wall.lod<2 and c-a>.45:
+                # Vertical ribbed metal cladding seams on the outward-canted white end box.
+                n_ribs = max(2, round((c-a)/(.46 if wall.lod==0 else .82)))
+                for r_i in range(1, n_ribs):
+                    rx = a + (c-a)*r_i/n_ribs
+                    strip(rx-.022,rx+.022,max(sill,2.2),HALL_HEIGHT,inset-.048,.052,'ys_rib_white')
             return
-        strip(a,c,sill,9.04,inset,depth,'white')
-        strip(a,c,11.99,HALL_HEIGHT,inset,depth,'white')
+        strip(a,c,sill,9.04,inset,depth,'ys_rib_white')
+        strip(a,c,11.99,HALL_HEIGHT,inset,depth,'ys_rib_white')
+        if wall.lod<2 and c-a>.45:
+            n_ribs = max(2, round((c-a)/(.52 if wall.lod==0 else .92)))
+            for r_i in range(1, n_ribs):
+                rx = a + (c-a)*r_i/n_ribs
+                strip(rx-.022,rx+.022,12.05,HALL_HEIGHT,inset-.046,.050,'ys_rib_white')
         if not centre:
             strip(a,c,11.99,16.12,.555,.046,'s01_lining')
         if not centre and c-a>1.52:
             mid=(a+c)*.5
-            strip(mid-.38,mid+.38,9.04,11.99,inset,depth,'white')
+            strip(mid-.38,mid+.38,9.04,11.99,inset,depth,'ys_rib_white')
         if wall.lod<2:
             strip(a,c,9.02,9.18,.233,.31,'frame')
             strip(a,c,11.78,12.01,.233,.31,'frame')
@@ -574,6 +786,18 @@ def _hall_end(wall,road):
                       .275+.33*(HALL_HEIGHT-z-1.25),.04,'glass_light',END_RAKE-.33)
                 strip(centre-.163,centre+.163,z+1.25,z+1.33,.19,.213,'frame')
     jamb(start,25.5,GROUND,0,.62)
+    # Rounded swooping bottom soffit overhang & recessed dark-glass ground plinth (Y08/Y44).
+    if wall.lod<2:
+        # Four-step curved underside apron curving smoothly from the raked bottom edge back
+        # toward the recessed ground-floor plinth across the middle hover span.
+        x_lo, x_hi = -14.2, 17.8
+        for k, (z0, z1, d_in) in enumerate(((1.31, 1.56, .18), (1.56, 1.88, .08), (1.88, 2.24, .01))):
+            strip(x_lo, x_hi, z0, z1, d_in, .34, 'ys_rib_white')
+        # Recessed dark-glass ground plinth wall & dark steel sill base beneath the swooping soffit.
+        wall.box(((x_lo+x_hi)*.5, END_RAKE*(HALL_HEIGHT-1.3)+.58, .66), (x_hi-x_lo-.4, .18, 1.28), 'glass_dark')
+        wall.box(((x_lo+x_hi)*.5, END_RAKE*(HALL_HEIGHT-1.3)+.52, .12), (x_hi-x_lo, .26, .18), 'frame')
+        for mx in range(-12, 18, 3):
+            wall.box((mx, END_RAKE*(HALL_HEIGHT-1.3)+.52, .68), (.075, .14, 1.26), 'frame')
     if road:
         # Lettering on the SE return, next to the southwest glazed corner.
         # Match the normal of the cladding and keep the back of each letter
@@ -598,11 +822,25 @@ def _hall_glazing(wall, side):
         points=[(s*span(GROUND),GROUND),(s*(outer(GROUND)-.57),GROUND),
                 (s*(outer(lintel)-.57),lintel),(s*span(lintel),lintel)]
         _panel(wall,points if s>0 else points[::-1],.052,4.38,'ys_copper')
+        if wall.lod<2:
+            # Deep warm-wood cantilevered hood cheek lining & inclined structural end columns (Y08).
+            # Columns sit strictly at |x| > 27.6, clear of check_glazing probes (j in -12..2).
+            wpts=[(s*(span(GROUND)+.04),GROUND),(s*(span(GROUND)+.34),GROUND),
+                  (s*(span(lintel)+.34),lintel),(s*(span(lintel)+.04),lintel)]
+            _panel(wall,wpts if s>0 else wpts[::-1],.02,3.95,'ys_wood_hood')
+            col_x0 = s*(span(GROUND)-.62)
+            col_x1 = s*(span(lintel)-.62)
+            wall.rod((col_x0, 1.75, GROUND), (col_x1, 1.75, lintel), .22, 'ys_rib_white', n=10)
+            wall.cylinder((col_x0, 1.75, GROUND+.16), .30, .32, 'steel', n=10)
     skin(wall, side, span, GROUND, glazing(wall))
     _panel(wall,[(-outer(lintel)+.57,lintel),(outer(lintel)-.57,lintel),
                  (32.91,22.52),(-32.91,22.52)],.052,2.37,'ys_copper')
+    if wall.lod<2:
+        # Warm-wood cantilevered top hood soffit plate & recessed soffit downlights above lintel.
+        _panel(wall,[(-span(lintel),lintel-.14),(span(lintel),lintel-.14),
+                     (span(lintel),lintel+.04),(-span(lintel),lintel+.04)],.03,3.88,'ys_wood_hood')
     # Recessed vertical doors below the projecting canopy.
-    wall.box((0,1.98,4.245),(11.25,3.36,.256),'ys_copper')
+    wall.box((0,1.98,4.245),(11.25,3.36,.256),'ys_wood_hood')
     wall.box((0,3.32,2.1),(9.3,.185,4.11),'glass_dark')
     for j in range(-4,5):
         wall.box((j*1.15,3.18,2.1),(.092,.126,4.11),'frame')
@@ -622,6 +860,21 @@ def _hall(b, *, study_2022=False):
     for side in (-1,1):
         _hall_end(_Frame(b,33.5*side,0,0,side*pi/2),road=side==1)
         _hall_glazing(_Frame(b,0,-side*25.5,0,0 if side==1 else pi),side)
+    # Red steel safety bollards & minimalist vertical walkway light posts outside S01 (Y08/Y44).
+    # Placed strictly outside |y| >= 27.1 and x >= 34.8 (100% clear of check_glazing probes).
+    if b.lod<2:
+        for j in range(-9, 10):
+            by = j * 2.35
+            b.cylinder((34.9, by, GROUND+.42), .068, .84, 'ys_bollard_red', n=10)
+            b.cylinder((34.9, by, GROUND+.72), .072, .08, 'silver', n=10)
+            if j % 4 == 0:
+                b.box((35.5, by, GROUND+.56), (.11, .11, 1.12), 'frame')
+                b.box((35.5, by, GROUND+1.04), (.09, .09, .14), 'light')
+        for s in (-1, 1):
+            for j in range(-6, 7):
+                bx = j * 2.6
+                b.cylinder((bx, s*27.2, GROUND+.42), .068, .84, 'ys_bollard_red', n=10)
+                b.cylinder((bx, s*27.2, GROUND+.72), .072, .08, 'silver', n=10)
     # Narrow grids behind the glazed eaves, and a seam offset to the SE.
     b.box((0,0,22.251),(66.1,44.74,.378),'ys_roof')
     for s in (-1,1):

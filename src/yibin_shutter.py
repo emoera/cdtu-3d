@@ -18,7 +18,9 @@ def install(scene, shutter=.32):
     if not 0 <= shutter <= 1:
         raise ValueError("Expected a shutter duration between 0 and 1 frame")
 
-    tree = scene.compositing_node_group
+    tree = getattr(scene, 'compositing_node_group', None)
+    if tree is None:
+        return None
     nodes = tree.nodes
     layers = next(n for n in nodes if n.bl_idname == "CompositorNodeRLayers")
     layer = scene.view_layers.get(layers.layer) or scene.view_layers[0]

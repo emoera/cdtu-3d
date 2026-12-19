@@ -35,6 +35,11 @@ def _bedroom(f, x, sill, w, h, rng, screened):
             f.box(u, -0.30, sill + h / 2, 0.052, 0.075, h, 'frame')
         for z in (sill + h * 0.795, sill + h - 0.036):
             f.box(gx, -0.298, z, gw, 0.078, 0.062, 'frame')
+        # Diversified recessed curtains and indoor drying silhouettes behind
+        # the glazing (never crossing the mullion or using cdtuf_cloth).
+        if rng.random() < 0.36:
+            from yibin_buildings_detail import dorm_drape
+            dorm_drape(f, gx, -0.345, sill + h * 0.56, gw * 0.90, h * 0.62, rng, allow_rack=True)
     if not screened:
         u = left + panel / 2
         z = sill + h * 0.71

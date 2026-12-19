@@ -41,6 +41,22 @@ def _screen(b, line, y, roof, side):
             x = x0+(x1-x0)*j/n
             rise = z0+(z1-z0)*j/n-.125
             b.box((x, y, roof+rise/2), (.08, .15, rise), 'frame')
+            # Semi-transparent dark-charcoal perforated steel mesh sub-frames &
+            # diagonal structural wind bracing on the north/roadside screen (Y03 figs 009/011).
+            if side > 0 and j + 1 <= n:
+                x_next = x0 + (x1 - x0) * (j + 1) / n
+                r_next = z0 + (z1 - z0) * (j + 1) / n - .135
+                xm = (x + x_next) * .5
+                rm = min(rise, r_next)
+                if not b.lod and rm > 1.2:
+                    b.box((xm, y + .035, roof + rm * .5), (.024, .035, rm - .08), 'cdtuf_stage_screen')
+                    if j % 3 == 0:
+                        b.rod((x, y - .04, roof + .14), (x_next, y - .04, roof + rm - .14), .024, 'frame', n=5)
+                        b.rod((x_next, y - .04, roof + .14), (x, y - .04, roof + rm - .14), .024, 'frame', n=5)
+        # Dramatic sloping diagonal step-down top-chord return flange on north/roadside screen.
+        if side > 0 and abs(z1 - z0) > .5:
+            b.rod((x0, y + .11, roof + z0 - .07), (x1, y + .11, roof + z1 - .07), .068, 'frame', n=6)
+            b.rod((x0, y + .11, roof + z0 - .42), (x1, y + .11, roof + z1 - .42), .036, 'cdtuf_stage_screen', n=6)
     right, high = line[-1]
     b.box((right, y, roof+(high-.125)/2), (.08, .15, high-.125), 'frame')
     if b.lod == 2:
@@ -80,3 +96,9 @@ def build(b, w, d, roof):
             b.box((x, y, roof+(rise-.125)/2), (.106, .09, rise-.125), 'frame')
             if not b.lod and x > 0 and j % 3 == 1:
                 b.rod((x, y, roof+rise-.17), (.394*w, y, roof+3.97), .043, 'frame', n=6)
+        # Fine perforated horizontal mesh transoms on both open end bays (strictly inside rise).
+        if b.lod < 2:
+            rows = 9 if b.lod == 0 else 5
+            for r_i in range(1, rows):
+                rz = roof + (rise - .18) * r_i / rows
+                b.box((x, (front + rear) * .5, rz), (.035, run - .18, .032), 'cdtuf_stage_screen')

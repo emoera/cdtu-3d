@@ -628,12 +628,33 @@ def _tower_plant(b,w,d,high,ident):
         for s in (-1,1):
             for j in range(2 if s==1 else 3):
                 _flue(b,s*(w*.5-2.62-j*1.687),y,1.684+.463*(j%2),j!=1)
+        # Rooftop domestic stainless water tank on steel I-beam cradle + elevator
+        # machine room penthouse with louver vents and service safety rail.
+        tx = (.28 if ident=='S11' else -.28)*w
+        b.box((tx,y+.65,.12),(4.8,3.2,.24),'yroof_base')
+        b.box((tx,y+.65,1.42),(4.2,2.6,2.36),'yroof_tin')
+        b.box((tx,y+.65,2.64),(4.35,2.75,.11),'yroof_cap')
+        for k in range(-2,3):
+            b.box((tx+k*.82,y-.66,1.42),(.045,.06,2.30),'yroof_zinc')
+        # Elevated elevator machine room penthouse beside central duct.
+        mx = (-.04 if ident=='S11' else .04)*w
+        b.box((mx,d*.20,1.72),(6.4,4.8,3.44),'yroof_ivory')
+        b.box((mx,d*.20,3.48),(6.65,5.05,.16),'yroof_screed')
+        _louvers(_Frame(b,mx,d*.20),0,-2.42,2.15,3.2,.95)
+        b.box((mx,d*.20-2.46,1.08),(1.28,.08,2.16),'frame')
     else:
         _bank_screen(b,w,d,None,'apartment',lambda *args:False)
         _duct(_Frame(b,-6.55,y),13.812,.711)
         _light(_Frame(b,8.82,y+.314),7.644,3.616,1.417)
         for j in range(3):
             _flue(b,-17.738+j*1.347,-.17,1.791-.228*(j%2),True)
+        # S10 rooftop water-tank cabinet and elevator-machine penthouse.
+        b.box((-9.8,d*.18,.12),(4.4,3.0,.24),'yroof_base')
+        b.box((-9.8,d*.18,1.32),(3.8,2.4,2.16),'yroof_tin')
+        b.box((-9.8,d*.18,2.44),(3.96,2.56,.10),'yroof_cap')
+        b.box((1.2,d*.18,1.58),(5.8,4.4,3.16),'yroof_ivory')
+        b.box((1.2,d*.18,3.20),(6.05,4.65,.15),'yroof_screed')
+        _louvers(_Frame(b,1.2,d*.18),0,-2.22,1.98,2.8,.86)
 
 
 def _north_fan(b,top):
@@ -726,6 +747,9 @@ def _individual(b,part,blocked):
         _duct(_Frame(b,4.334,-16.339),11.392,.786)
         for i in range(2):
             _flue(b,12.087+i*1.456,-16.026,1.528+.298*i,True)
+        # Additional louvered HVAC equipment enclosure screen & access rail on Yuebin.
+        _screen(_Frame(b,-13.5,-13.2),7.2,1.82,'yroof_tin')
+        _screen(_Frame(b,8.2,-13.6),9.4,1.68,'yroof_cap')
     elif kind=='waterside':
         if hole:
             _service_side(_Frame(b,-.25*w,d*.5-.49*min((w-hole[0])/2,(d-hole[1])/2)))
@@ -736,25 +760,22 @@ def _individual(b,part,blocked):
             _bank_screen(b,w,d,None,kind,blocked,False)
         elif '南端' in part['name']:
             _flashing_walk(_Frame(b,1.584,-1.537),13.37,.789)
-    elif kind=='canteen':
+    elif kind=='canteen' and hole:
         _bank_screen(b,w,d,hole,kind,blocked,False)
-        if hole:
-            # The central rectangle in the overview cannot distinguish a
-            # skylight from an open court at this scale. Keep the court open.
-            for i in range(3):
-                x = -31.22+3.129*i
-                _duct(_Frame(b,x,.998,angle=.5*pi),24.909,.879)
-                _flue(b,x,-14.353,2.19-.16*i,True)
-            _light(_Frame(b,-13.61,-21.173),8.26,3.793,1.186)
-            _duct(_Frame(b,1.63,27.461),29.284,.768)
-        else:
-            _light(_Frame(b,-11.41,2.869),16.623,4.231,.871)
-            _light(_Frame(b,23.96,-6.291,angle=pi/2),13.15,3.134,1.195)
-            _duct(_Frame(b,6.661,-8.135),27.057,.936)
-            for x in (-35.912,34.208):
-                _duct(_Frame(b,x,1.058,angle=.5*pi),31.256,.689)
-                for i in range(4):
-                    _flue(b,x+2.797,-8.883+3.698*i,2.037+.277*(i%2),True)
+        # The central rectangle in the overview cannot distinguish a
+        # skylight from an open court at this scale. Keep the court open.
+        for i in range(3):
+            x = -31.22+3.129*i
+            _duct(_Frame(b,x,.998,angle=.5*pi),24.909,.879)
+            _flue(b,x,-14.353,2.19-.16*i,True)
+        _light(_Frame(b,-13.61,-21.173),8.26,3.793,1.186)
+        _duct(_Frame(b,1.63,27.461),29.284,.768)
+        # Commercial kitchen electrostatic exhaust plenums & grease risers.
+        for sx in (-19.5,-8.5,10.5):
+            b.box((sx,22.8,.12),(4.4,2.8,.24),'yroof_base')
+            b.box((sx,22.8,1.15),(3.9,2.3,1.86),'yroof_duct')
+            _louvers(_Frame(b,sx,22.8),0,-1.18,1.15,3.1,1.18)
+            _flue(b,sx+1.3,23.9,2.85,True)
     elif ident=='S06':
         _light(_Frame(b,8.345,.021),16.933,6.183,.623)
         _light(_Frame(b,-11.419,.04),9.271,5.358,.503)
@@ -823,6 +844,31 @@ def _fan_grilles(b,w,d,hole,kind,seed):
                 b.box((x+k*.078,y,z+.008),(.014,.742-.021*k*k,.017),'yroof_tin')
 
 
+def _s05_roofs(deck, h, rng):
+    """Upper plant deck and the separate two-storey return, in one Kit."""
+    import yibin_canteen_envelope as hall
+    main = _Frame(deck,(hall.WEST+hall.EAST)/2,(hall.FRONT+hall.BACK)/2)
+    lower = _Frame(deck,z=hall.LOW-h-hall.RIM)
+    _flats(main,rng,hall.EAST-hall.WEST,hall.BACK-hall.FRONT,None,'canteen','S05')
+    _flats(_Frame(lower,(hall.EAST+44.)/2),rng,44.-hall.EAST,48.,None,'canteen','S05')
+    hall.plant(deck)
+    # Low outlets set back from the visible edge, leaving the corner fins clear.
+    for x in (18.5,30.6):
+        lower.box((x,14.54,.172),(5.69,3.12,.328),'yroof_base')
+        lower.box((x,14.54,.586),(5.12,2.64,.556),'yroof_grille')
+        lower.box((x,14.54,.917),(5.52,3.04,.118),'yroof_hood')
+    if deck.lod < 2:
+        _duct(_Frame(lower,24.42,11.75),15.42,.46)
+        _flashing_walk(_Frame(lower,25.82,17.76),31.11)
+        for y in (-23.59,23.59):
+            lower.box((26.39,y,.082),(34.52,.226,.133),'yroof_zinc')
+        lower.box((43.57,0,.082),(.226,47.,.133),'yroof_zinc')
+        _duct(_Frame(deck,-46.95,1.35,angle=pi/2),12.1,.541)
+        _flashing_walk(_Frame(deck,-22.46,-18.38),44.82)
+        _louvers(deck,-26.1,-6.78,1.49,4.01,1.046)
+        _louvers(deck,-37.1,-6.78,1.49,2.79,1.046)
+
+
 def build(plan,col,lod):
     """Append Yibin roof finishes in the same metric frame as tools/build.py."""
     if lod<2:
@@ -847,7 +893,10 @@ def build(plan,col,lod):
         deck = _Frame(box)
         rng = Random('Yibin sheet '+part['name'])
         blocked = _blocked(plan,part)
-        if crown:
+        s05 = kind == 'canteen' and part['id'] == 'S05'
+        if s05:
+            _s05_roofs(deck,h,rng)
+        elif crown:
             if kind == 'gym':
                 _span_roof(deck,w,d)
             else:
@@ -862,7 +911,7 @@ def build(plan,col,lod):
             lower = (kind,w,d) in (('waterside',36.,15.4),
                                     ('dorm',22.,25.),('dorm',15.5,20.))
             _flats(_Frame(deck,z=-.009 if lower else 0.),rng,w,d,hole,kind,part['id'])
-        if lod < 2 and not crown and kind not in ('bridge','library'):
+        if lod < 2 and not s05 and not crown and kind not in ('bridge','library'):
             if not main:
                 _perimeter(deck,w,d,hole,kind,blocked)
             _existing_core(deck,w,d,hole,blocked)
@@ -878,7 +927,7 @@ def build(plan,col,lod):
                 for s in ((-1,1) if '湖侧' in part['name'] else (1,)):
                     _mast(deck,s*(w/2-1.69),shore*(d/2-.86),
                           rng.uniform(2.02,2.65),blocked)
-        if lod<2:
+        if lod<2 and not s05:
             _west_service(deck,part)
             _individual(deck,part,blocked)
         o = box.flush()
