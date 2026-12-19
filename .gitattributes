@@ -1,0 +1,3 @@
+# The dressing generator fingerprints the plan bytes on each platform.
+data/pidu/site.json text eol=lf
+data/pidu/dressing.json text eol=lf
