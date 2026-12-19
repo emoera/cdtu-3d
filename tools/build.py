@@ -15,6 +15,8 @@ pa.add_argument('--out',type=Path)
 pa.add_argument('--campus',choices=('yibin','pidu'),default='yibin')
 pa.add_argument('--save',action='store_true')
 pa.add_argument('--glb',action='store_true')
+pa.add_argument('--traffic', choices=('live','original'), default='live',
+                help='Use the shared simulation, or reproduce the earlier film and static road props.')
 pa.add_argument('--hour',type=float,default=10.1)
 pa.add_argument('--render',default='')
 pa.add_argument('--width',type=int,default=3840)
@@ -190,10 +192,30 @@ for row,(kind,x,y,z,a,s,level,seed) in enumerate(plan['props']):
 for o in list(storage.objects):bpy.data.objects.remove(o,do_unlink=True)
 bpy.data.collections.remove(storage)
 bpy.context.view_layer.update()
+if pidu:
+    import pidu_ground_detail
+    report('校内路缘地被',pidu_ground_detail.build(sc,plan,cols[6],lod))
+    import pidu_canopy
+    report('郫都乔木',pidu_canopy.build(sc,plan,cols[5],lod))
+else:
+    import town_streets
+    report('大学城路缘和路灯',town_streets.build(sc,plan,cols[9],lod))
 report('Prototypes',len(cache),'objects',len(sc.objects))
-if args.glb:
+# Preserve all parked vehicles. Only the 62 low road stand-ins in the previous
+# Yibin layout are replaced, after stable IDs have been assigned to the props.
+def install_traffic():
+    if args.traffic != 'live':
+        return None
+    if not pidu:
+        for ob in list(sc.objects):
+            if (ob.name.startswith('car · ') and ob.location.z < .13) or ob.name == '校外公路 · 静帧车流':
+                bpy.data.objects.remove(ob, do_unlink=True)
+    import mobility_blender
+    return mobility_blender.install(sc, args.campus, web)
+
+if args.glb and web:
     import web_export
-    web_export.export(str(args.out/f'CDTU-{code}.glb'))
+    web_export.export(str(args.out/f'CDTU-{code}.glb'), traffic=install_traffic())
     report('GLB saved')
 if not web:
     camera.install(sc)
@@ -216,10 +238,16 @@ if not web:
         import yibin_wind
         report('风动',yibin_wind.install(sc))
         if args.quality=='movie':
-            import yibin_traffic
-            yibin_traffic.animate(sc,plan)
+            if args.traffic == 'original':
+                import yibin_traffic
+                yibin_traffic.animate(sc,plan)
             import yibin_shutter
             yibin_shutter.install(sc)
+    traffic = install_traffic()
+    if args.glb:
+        import web_export
+        sc.frame_set(sc.frame_start)
+        web_export.export(str(args.out/f'CDTU-{code}.glb'), traffic=traffic)
     sc.frame_set(271)
     for area in (bpy.context.screen.areas if bpy.context.screen else ()):
         if area.type=='VIEW_3D':
@@ -228,11 +256,16 @@ if not web:
             space.shading.color_type='MATERIAL'
     txt=bpy.data.texts.new('读我 · README')
     txt.write(f'成都工业学院{name}校区 | CDTU {code}\nBlender · 米制 · +X 东 +Y 北 +Z 高\nNumpad 0 切换电影相机，Shift + 反引号进入漫游。按时间线标记选镜头。\n工程含公开数据与推定，不能用于测绘。建筑层数为估计。\nhttps://github.com/emoera/cdtu-3d\n'+sc['attribution']+'\n'+sc['dem'])
-    if not pidu:
+    if 'cover' in sc:
         txt.write('\n'+sc['cover']+'\n光照与实拍扫描材质来自 Poly Haven，按 CC0 发布。')
         bpy.data.texts.new('材质 · Poly Haven.json').write((ROOT/'assets/realism/sources.json').read_text())
+    if pidu:
+        bpy.data.texts.new('郫都 · 城区图层与依据.md').write((ROOT/'docs/pidu/urban-context.md').read_text())
+        txt.write('\n院落、展厅与主轴广场的未核准雕塑区有意留空。教室、车间、宿舍布置为示意。')
     bpy.data.texts.new('分翼资料 · Inventory.csv').write((directory/'inventory.csv').read_text())
     bpy.data.texts.new('许可 · Noto OFL 1.1').write((ROOT/'assets/fonts/OFL.txt').read_text())
+    if traffic:
+        txt.write('\n车辆沿现有路面按模拟时刻表行驶。动画为可编辑的位移、转向和车轮旋转关键帧。')
     if args.save:
         bpy.ops.file.pack_all()
         for f in bpy.data.fonts:
@@ -240,9 +273,9 @@ if not web:
                 f.filepath='//assets/fonts/'+Path(f.filepath).name
         for image in bpy.data.images:
             if image.packed_file:
-                asset_name=Path(image.filepath_raw).name
+                asset_name=Path(image.filepath_raw).name or image.name
                 asset_folder=next((d for d in ('realism','stationery','botany')
-                                   if (ROOT/'assets'/d/asset_name).is_file()),'botany')
+                                   if (ROOT/'assets'/d/asset_name).is_file()),'generated')
                 image.filepath_raw=f'//assets/{asset_folder}/{asset_name}'
                 for item in image.packed_files:
                     item.filepath=image.filepath_raw

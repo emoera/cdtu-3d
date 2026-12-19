@@ -21,8 +21,29 @@ assert scene.camera and scene.camera.animation_data
 assert (scene.frame_start, scene.frame_end, scene.render.fps, scene.render.fps_base)==(1,END,24,1.)
 assert len(scene.timeline_markers)==len(SHOTS)
 assert (scene.render.resolution_x,scene.render.resolution_y,scene.render.resolution_percentage)==(3840,2160,100)
-assert len(scene.collection.children)==10
-assert all(m.vertices and m.polygons for m in bpy.data.meshes)
+traffic = bpy.data.texts.get('路面交通 · 路径与停让.json')
+assert len(scene.collection.children)==10+bool(traffic)
+if traffic:
+    collection=scene.collection.children['11 · 路面交通（模拟）']
+    lanes=json.loads(traffic.as_string())['lanes']
+    assert len(collection.children)==len(lanes)
+    for lane in lanes:
+        for actor in lane['actors']:
+            obj=collection.all_objects.get(actor['name'])
+            assert obj and obj.animation_data and obj.animation_data.action
+# Blender 4 uses a vertex domain where Blender 5 has editable PointClouds.
+stands=set()
+for obj in scene.objects:
+    if not obj.get('stand_count') or (obj.type=='MESH' and obj.data.polygons):
+        continue
+    points=obj.data.points if obj.type=='POINTCLOUD' else obj.data.vertices
+    assert len(points)==obj['stand_count']>0
+    assert any(mod.type=='NODES' and mod.node_group and
+               any(node.bl_idname=='GeometryNodeInstanceOnPoints' for node in mod.node_group.nodes)
+               for mod in obj.modifiers), obj.name
+    stands.add(obj.data)
+for mesh in bpy.data.meshes:
+    assert mesh.vertices and (mesh.polygons or mesh in stands), mesh.name
 assert any(t.as_string().strip()==(root/'data'/campus/'inventory.csv').read_text().strip() for t in bpy.data.texts)
 for i in bpy.data.images:
     if i.source=='FILE':assert i.packed_file and min(i.size)>0, i.name

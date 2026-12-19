@@ -96,6 +96,10 @@ def _compact(path, data, scene):
         for mat in data.get("materials", []):
             yibin_web.glazing(mat)
     for mat in data.get('materials',[]):
+        if mat.get('name','').startswith('yb_autoglass_'):
+            mat.update(alphaMode='BLEND', doubleSided=True)
+            pbr=mat.setdefault('pbrMetallicRoughness',{})
+            pbr.update(baseColorFactor=[.058,.091,.117,.62], metallicFactor=.42, roughnessFactor=.113)
         if mat.get('name','').startswith('glass_room'):
             idx=int(mat['name'][len('glass_room')])
             mat.update(alphaMode='BLEND',doubleSided=True)
@@ -165,7 +169,7 @@ def _compact(path, data, scene):
     return saved
 
 
-def export(path):
+def export(path, *, traffic=None):
     """Write to a temporary sibling first. Return compact statistics for build logs."""
     dest = Path(bpy.path.abspath(str(path))).expanduser().resolve()
     if dest.suffix.lower() != ".glb":
@@ -202,7 +206,18 @@ def export(path):
                 raise RuntimeError(f"Blender glTF exporter stopped with {result}")
             contents = _read_manifest(tmp)
             labels = _check_references(contents, scene)
+        if traffic:
+            world = contents["scenes"][contents.get("scene", 0)]
+            names = {node.get("name") for node in contents["nodes"]}
+            for lane in traffic["lanes"]:
+                for vehicle in lane["actors"]:
+                    key = vehicle["name"]
+                    if key not in names or key+"_body" not in names:
+                        raise ValueError("Missing vehicle assembly " + key)
+            world.setdefault("extras", {})["cdtuTraffic"] = traffic
         saved = _compact(tmp, contents, scene)
+        if traffic and "cdtuTraffic" not in _read_manifest(tmp)["scenes"][0].get("extras", {}):
+            raise ValueError("The GLB did not preserve the simulation clock")
         tmp.replace(dest)
     stats = {
         "bytes": dest.stat().st_size, "labels": labels, "uv_bytes_saved": saved,
