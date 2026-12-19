@@ -74,6 +74,9 @@ else:
     yibin_outskirts.build(plan,cols[9],lod)
     import yibin_roadside
     yibin_roadside.build(plan,cols[9],lod)
+    import yibin_street_fixtures
+    report('室外消火栓',yibin_street_fixtures.place(plan))
+    report('减速带模块',yibin_street_fixtures.bumps(plan,cols[9],lod))
     if not web:
         import yibin_weather_light as cloud_light
         cloud_light.rootbeds(plan,cols[6],lod)

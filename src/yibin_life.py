@@ -696,6 +696,7 @@ def _fixtures(plan,col,lod):
             col.objects.link(o)
         else:
             label = '校园生活 · '+{'bike':'单车','scooter':'电动车','bin':'分类桶',
+                                 'yibin_bin':'不锈钢分类桶',
                                  'bench':'长椅','rack':'车架'}[kind]
             b = Kit(label, col, lod=max(1,lod),uv=lod != 2)
             if kind in ('bike','scooter') and lod < 2:
@@ -721,7 +722,9 @@ def _fixtures(plan,col,lod):
     place('rack',24.53,-36.61,0)
     place('bench',-31.84,-32.34,0)
     place('bench',-29.40,-32.34,0,1)
-    place('bin',-27.11,-32.42,3)
+    # Stainless bin with a cigarette tray, after a Dec 2026 photo of the
+    # bin beside the library (sizes estimated, see props._yibin_bin).
+    place('yibin_bin',-27.11,-32.42,3)
     place('bin',15.41,-238.29,-45)
     place('bench',-17.86,-241.33,59,1)
     place('bin',-15.97,-242.89,59)

@@ -6,7 +6,7 @@ from random import Random
 
 TAU = 2*pi
 KINDS = ['bike', 'scooter', 'car', 'lamp', 'bench', 'bin', 'notice',
-         'hoop', 'goal', 'bollard', 'rack', 'shelter']
+         'hoop', 'goal', 'bollard', 'rack', 'shelter', 'hydrant', 'yibin_bin']
 
 # All paint is modelled opaque, including the reflective laminate on vehicles.
 # This keeps the mesh predictable when shared between Cycles and glTF clients.
@@ -444,10 +444,82 @@ def _shelter(b, seed):
             b.box(((i-11.5)*.25,0,2.773),(.035,2.715,.021),'steel')
 
 
+def _hydrant(b, seed):
+    """Above-ground street fire hydrant, as beside the road in front of the
+    Yibin gymnasium (reference 02). Proportions follow the common Chinese
+    SS100/65 pattern; every size here is an estimate, not a measurement.
+    Two 65 mm side outlets, one 100 mm outlet facing -Y."""
+    red = _paint(b, 'b3261e', .38, .12)
+    cap = _paint(b, 'c9c6bd', .42, .55)
+    n = 16 if b.lod < 2 else 8
+    b.cylinder((0, 0, .02), .16, .04, 'concrete', n=n)        # cast plinth
+    b.cylinder((0, 0, .055), .125, .03, red, n=n)             # base flange
+    b.cylinder((0, 0, .41), .085, .71, red, n=n, r2=.078)     # barrel
+    b.cylinder((0, 0, .655), .112, .045, red, n=n)            # outlet collar
+    b.cylinder((0, 0, .79), .092, .19, red, n=n, r2=.082)     # bonnet
+    b.sphere((0, 0, .885), (.082, .082, .05), red, n=n, rings=4)
+    b.cylinder((0, 0, .945), .026, .07, red, n=8)             # operating nut
+    for sx in (-1, 1):
+        b.rod((sx*.07, 0, .58), (sx*.16, 0, .58), .036, red, n=n//2)
+        b.rod((sx*.16, 0, .58), (sx*.19, 0, .58), .046, cap, n=n//2)
+    b.rod((0, -.07, .5), (0, -.17, .5), .055, red, n=n//2)
+    b.rod((0, -.17, .5), (0, -.205, .5), .066, cap, n=n//2)
+    if b.lod < 2:
+        for sx in (-1, 1):  # cap chains
+            b.rod((sx*.19, 0, .55), (sx*.08, -.04, .64), .004, 'steel', n=4)
+        for k in range(6):  # flange bolts
+            a = k*TAU/6
+            b.cylinder((.108*cos(a), .108*sin(a), .075), .009, .012, 'steel', n=6)
+
+
+def _yibin_bin(b, seed):
+    """Stainless two-way sorting bin with a cigarette tray, after the bin by
+    the library (reference 06). Overall about 1.0 x 0.42 x 0.95 m, estimated
+    from the photo; not measured. Front faces -Y."""
+    w, d, h = 1.0, .42, .95
+    steel = _paint(b, 'b9bcbc', .27, .82)
+    label = _paint(b, 'e9eaea', .55, 0)
+    inner = 'black'
+    # Four square corner posts and a lid that overhangs front and back.
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            b.box((sx*(w/2-.02), sy*(d/2-.02), (h-.04)/2), (.035, .035, h-.04), steel)
+    b.box((0, 0, h-.02), (w+.03, d+.07, .04), steel)
+    if b.lod < 2:  # rolled front and back edges of the lid
+        for sy in (-1, 1):
+            b.rod((-(w+.03)/2, sy*(d+.07)/2, h-.02), ((w+.03)/2, sy*(d+.07)/2, h-.02), .02, steel, n=8)
+    for sx in (-1, 1):  # closed side panels
+        b.box((sx*(w/2-.008), 0, .49), (.012, d-.04, .8), steel)
+    b.box((0, 0, .09), (w-.04, d-.04, .02), steel)              # floor tray
+    b.box((0, 0, .7), (w-.04, d-.04, .02), steel)               # mid rail deck
+    b.box((0, 0, h-.07), (w-.04, d-.06, .03), inner)            # shadow below lid
+    for s in (-1, 1):
+        x = s*(w/4)
+        # Lower doors with a white printed panel and a small keyhole.
+        for sy in (-1, 1):
+            y = sy*(d/2-.006)
+            b.box((x, y, .395), (w/2-.05, .012, .58), steel)
+            b.box((x, y+sy*.004, .36), (w/2-.13, .006, .36), label)
+            if b.lod < 2:
+                b.cylinder((x - s*.17, y+sy*.008, .6), .01, .008, 'black', n=8)
+        # Upper throw openings: a dark slot behind a bevelled steel frame.
+        if s > 0:
+            b.box((x, -d/2+.01, .815), (w/2-.07, .02, .17), steel)
+            b.box((x, -d/2+.004, .815), (w/2-.13, .012, .11), inner)
+    # Cigarette tray box at the upper left, with three louvre slots.
+    tx = -w/4
+    b.box((tx, -d/2+.03, .815), (.2, .09, .2), steel)
+    if b.lod < 2:
+        for k in range(3):
+            b.box((tx, -d/2-.018, .86-.035*k), (.12, .012, .014), inner)
+    b.box((tx+.15, -d/2+.004, .815), (.08, .012, .17), steel)
+
+
 def build(b,kind,seed=0):
     """Construct one origin-centred prop. Place linked instances in the caller."""
     if kind in ('bike','scooter'):
         return _two_wheeler(b,seed,kind=='scooter')
     generators = {'car':_car,'lamp':_lamp,'bench':_bench,'bin':_bin,'notice':_notice,
-                  'hoop':_hoop,'goal':_goal,'bollard':_bollard,'rack':_rack,'shelter':_shelter}
+                  'hoop':_hoop,'goal':_goal,'bollard':_bollard,'rack':_rack,'shelter':_shelter,
+                  'hydrant':_hydrant,'yibin_bin':_yibin_bin}
     generators[kind](b,seed)
