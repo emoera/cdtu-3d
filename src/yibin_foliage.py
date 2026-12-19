@@ -187,12 +187,20 @@ class _Tree:
         else:
             grove_bole(self, leader, sizes, radius, 12)
         if not self.clipped and not self.fan:
-            # Stakes in the old sapling were part of its mesh. The ginkgo
-            # row already has independent support geometry in the landscape.
-            self.limb([UP * 1.48, UP * 1.55], [0.098, 0.094], 10)
+            # Stakes in the old sapling were part of its mesh. Vary height,
+            # azimuth and splay deterministically without shifting branch RNG.
+            srng = Random(self.seed + 7713)
+            tie_z = srng.uniform(1.32, 1.62)
+            self.limb([UP * (tie_z - 0.04), UP * (tie_z + 0.045)],
+                      [srng.uniform(0.092, 0.104), srng.uniform(0.089, 0.100)], 10)
+            phase0 = srng.uniform(0.0, tau)
             for i in range(3):
-                v = _dir(i * tau / 3 + 0.15)
-                self.limb([v * 0.93, UP * 1.68 + v * 0.069], [0.036, 0.028], 6)
+                v = _dir(phase0 + i * tau / 3 + srng.uniform(-0.24, 0.24))
+                splay = srng.uniform(0.74, 1.04)
+                over = srng.uniform(0.10, 0.24)
+                r0 = srng.uniform(0.030, 0.040)
+                self.limb([v * splay, UP * (tie_z + over) + v * srng.uniform(0.058, 0.082)],
+                          [r0, r0 * 0.76], 6)
         for i in range(n):
             t = i / (n - 1)
             az = phase + i * 2.39996 + u(-0.39, 0.39)

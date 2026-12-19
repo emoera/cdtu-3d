@@ -62,44 +62,52 @@ def materials(b):
 
 def blade(verts, faces, lod, x, y, z, a, h, width, reach, lean, droop):
     """One continuous leaf, with the two margins sharing a keel and tip."""
-    u, v = cos(a), sin(a)
-    roll = .64*sin(3*a)
+    # Vary azimuthal sweep, blade twist and arch exponent per blade using
+    # its world root coordinates to break stepped repetition along the bank.
+    seed_h = sin(17.3*x + 29.1*y + 3.7*a)
+    seed_c = cos(23.7*x - 19.4*y + 5.1*a)
+    a_eff = a + .14*seed_h
+    u, v = cos(a_eff), sin(a_eff)
+    roll = .58*sin(3*a_eff + .9*seed_c) + .18*seed_h
+    lean_y = lean * .42 * seed_c
+    # Keep arch smooth so consecutive edge segments stay well below 25 deg.
+    arch = .68 + .16*seed_c
     steps = STEPS[lod]
     for j in range(steps):
         t = j/steps
-        run = reach*(.12+.11*t+.77*t*t)
-        rib = Vector((x+u*run+lean*t, y+v*run, z+h*t-droop*t**3))
+        run = reach*(.10 + (1.-.10-arch)*t + arch*t*t)
+        rib = Vector((x+u*run+lean*t, y+v*run+lean_y*t, z+h*t-droop*t**3))
         # Turn the cross-section with the actual tangent, even where an
         # older leaf arches down. The sheath opens out towards the light.
-        speed = reach*(.11+1.54*t)
-        tangent = Vector((u*speed+lean, v*speed, h-3*droop*t*t)).normalized()
+        speed = reach*((1.-.10-arch) + 2*arch*t)
+        tangent = Vector((u*speed+lean, v*speed+lean_y, h-3*droop*t*t)).normalized()
         front = tangent.cross(Vector((-v, u, 0.))).normalized()
         lateral = front.cross(tangent)
         bend = roll*t
         side = lateral*cos(bend)+front*sin(bend)
         normal = tangent.cross(side)
-        w = width*(.39+.22*sin(pi*t))*(1.-t**4)
+        w = width*(.36+.24*sin(pi*t))*(1.-t**4)
         fold = w*(.35-.24*t)
         k = len(verts)
         verts.extend((rib-w*side+fold*normal, rib, rib+w*side+fold*normal))
         if j:
             faces.extend(((k-3, k-2, k+1, k), (k-2, k-1, k+2, k+1)))
     tip = len(verts)
-    verts.append((x+u*reach+lean, y+v*reach, z+h-droop))
+    verts.append((x+u*reach+lean, y+v*reach+lean_y, z+h-droop))
     faces.extend(((tip-3, tip-2, tip), (tip-2, tip-1, tip)))
 
 
 def _sprouts(b, rng, x, y, height):
     """Young shoots and a few spent blades between the established fans."""
     phase = rng.random()*tau
-    for i in range(rng.randint(4, 8)):
-        a = phase+i*2.4+rng.uniform(-.3, .3)
+    for i in range(rng.randint(3, 8)):
+        a = phase+i*2.4+rng.uniform(-.42, .42)
         u, v = cos(a), sin(a)
-        h = height*rng.uniform(.66, 1.2)
-        reach = h*rng.uniform(.21, 1.04)
-        w = rng.uniform(.0017, .0042)
+        h = height*rng.uniform(.54, 1.38)
+        reach = h*rng.uniform(.18, 1.08)
+        w = rng.uniform(.0016, .0044)
         shade = rng.choice(('life_rush', 'life_rush2', 'life_tip', 'life_tip', 'life_reed'))
-        points = [(x+u*(.012+run*reach)-v*side*w, y+v*(.012+run*reach)+u*side*w, z)
+        points = [(x+u*(.010+run*reach)-v*side*w, y+v*(.010+run*reach)+u*side*w, z)
                   for run, side, z in ((.06,-1,-.007),(.06,1,-.007),
                                        (.22,-.91,h*.35),(.22,.91,h*.35),
                                        (.52,-.58,h*.66-.064*reach),(.52,.58,h*.66-.064*reach),
@@ -132,21 +140,33 @@ def understorey(b, bank):
         rows = list(_sections(ring))
         points, faces = [], []
         for i, (x, y, nx, ny) in enumerate(rows):
-            width = 1.23+.24*cos(.94*x+1.36*y)+.08*sin(2.6*y)
+            width = (1.21 + .26*cos(.87*x+1.41*y) + .13*sin(2.13*x-1.79*y)
+                     + .07*cos(3.9*y+.5*x))
             for j in range(13):
                 depth = .308+width*j/12
                 a, c = x-nx*depth, y-ny*depth
-                vigour = .52+.26*sin(4.1*a+3*c)+.21*cos(6.4*c-2.4*a)
-                h = .006+.014*vigour+rng.uniform(-.004, .005)
+                # Multi-octave organic clumping breaks stair-stepped height bands.
+                macro = .48 + .25*sin(1.37*a+1.83*c) + .19*cos(2.61*c-1.94*a)
+                micro = .50 + .28*sin(5.31*a-4.17*c) + .22*cos(7.83*c+3.29*a)
+                vigour = max(0., min(1., .58*macro + .42*micro))
+                h = .005 + .016*vigour + rng.uniform(-.0045, .0055)
                 if i in (0,len(rows)-1) or j in (0,12):
                     h = -.004
                 k = len(points)
                 points.append((a, c, h))
                 if i and j:
                     faces.append((k-14, k-1, k, k-13))
-                if h > 0 and rng.random() < .08+.54*vigour:
-                    a += rng.uniform(-.045, .045)
-                    c += rng.uniform(-.045, .045)
-                    _sprouts(b, rng, a, c, .037+.064*vigour+rng.uniform(-.004,.020))
+                # Only sprout on interior cells; keep clear of retaining-wall coping.
+                if h > 0 and 1 <= j <= 11 and rng.random() < .05+.62*vigour**1.35:
+                    # Jitter strongly along the bank and modestly across depth so
+                    # clumps form organic drifts rather than rows.
+                    along = rng.uniform(-.072, .072)
+                    across = rng.uniform(-.042, .042) if j > 1 else rng.uniform(0., .048)
+                    px = a - ny*along - nx*across
+                    py = c + nx*along - ny*across
+                    # Occasional taller sedge stalk mixed with low shoots.
+                    tall = 1.48 if rng.random() < .16*vigour else 1.0
+                    _sprouts(b, rng, px, py,
+                             (.032 + .078*vigour + rng.uniform(-.005, .026)) * tall)
         if faces:
             b.mesh(points, faces, SOIL)

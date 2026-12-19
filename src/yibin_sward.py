@@ -61,18 +61,25 @@ def _verge(plan):
     for a, b in zip(path, path[1:]):
         length = dist(a, b)
         dx, dy = (b[0]-a[0])/length, (b[1]-a[1])/length
-        count = max(1, round(length/.269))
+        count = max(1, round(length/.275))
         for i in range(count):
             station = (i + .5)*length/count
             t = along + station
             if t < 5.3:
                 continue
-            width = 1.19 + .21*cos(.63*t) + .16*sin(.39*t)
+            # Multi-harmonic organic bed width breaks mechanical strip edges.
+            width = (1.16 + .24*cos(.57*t+.4) + .18*sin(.37*t-1.1)
+                     + .11*cos(1.31*t+.7))
+            # Occasional worn-turf gaps along the outer strip edge.
+            gap_wave = .5 + .5*sin(.83*t + 1.4*cos(.29*t))
             for row in range(5):
-                d = .331 + row*.263 + rng.uniform(-.039, .039)
+                # Staggered, jittered cross-offsets prevent linear row striping.
+                d = .325 + row*(.245 + .028*sin(.7*t+row)) + rng.uniform(-.068, .068)
                 if d > width:
                     break
-                f = station + .113*(row % 2) + rng.uniform(-.058, .058)
+                if row >= 3 and rng.random() > .48 + .44*gap_wave:
+                    continue
+                f = station + .135*((row * 7 + i) % 3 - 1)*.5 + rng.uniform(-.086, .086)
                 x, y = a[0]+f*dx+d*dy, a[1]+f*dy-d*dx
                 index = ground.ray_cast((x, y, 1.), DOWN)[2]
                 if index is None or surfaces[index]['label'] != '草地与市政退界':
@@ -86,7 +93,13 @@ def _verge(plan):
                 if any(dist((x, y), site) < .175 for site in planted):
                     continue
                 planted.append((x, y))
-                yield x, y, .98 + .066*sin(.45*t) + rng.uniform(-.05, .05)
+                # Soft edge taper and organic height clumps. Keep near-curb
+                # spread compact so foliage preserves the paving clearance.
+                taper = 1.0 - .14*max(0., (d - .72)/max(.3, width - .72))
+                spread = rng.uniform(.82, 1.04) if d < .50 else rng.uniform(.84, 1.18)
+                yield (x, y,
+                       taper*(.94 + .09*sin(.45*t + 1.7*d) + rng.uniform(-.09, .10)),
+                       spread)
         along += length
 
 
@@ -114,7 +127,7 @@ def plant(plan):
     collection = soil.users_collection[0]
     braces = list(_braces(plan))
     rng = Random(3151)
-    for x, y, height in _verge(plan):
+    for x, y, height, spread in _verge(plan):
         variant, angle = rng.randrange(9), rng.random()*tau
         # Five overlapping spheres cover the 0.246 m crown radius up to
         # 0.60 m. Draw the variant first to preserve all unrelated crowns.
@@ -127,7 +140,7 @@ def plant(plan):
         collection.objects.link(obj)
         obj.location = (x, y, 0.)
         obj.rotation_euler.z = angle
-        obj.scale.z = height
+        obj.scale = (spread, spread * rng.uniform(.91, 1.09), height)
 
 
 def finish(g, shader, pos, base, roots, edge, humus, blades):

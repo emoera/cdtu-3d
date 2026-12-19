@@ -83,7 +83,7 @@ def install(scene):
     if scene.objects[SUN].animation_data:
         soft_light(scene,sky)
     # Distinct atmospheric conditions for early and late flights.
-    tree=scene.compositing_node_group
+    tree=getattr(scene, 'compositing_node_group', None)
     if tree is None:return
     mix=next(n for n in tree.nodes if n.label=='远处空气散射')
     fac=next(s for s in mix.inputs if s.identifier=='Factor_Float')
@@ -225,12 +225,18 @@ def aeration(scene=None):
     # A sharp core at the measured impacts gives way to sparse moving
     # flecks. A dissipating wake can still disturb a reflection after the
     # last visible bubble has burst.
-    zone = g.mix(impact, spread, .29, -2930, -8910, label='落点覆盖率')
-    coverage = g.remap(rafts, .32, .65, .13, 1., -2930, -9150, '连片泡沫')
+    zone = g.mix(impact, spread, .46, -2930, -8910, label='落点覆盖率')
+    coverage = g.remap(rafts, .31, .645, .24, 1., -2930, -9150, '连片泡沫')
     porous = g.mix(froth, bubbles, .41, -2940, -9480)
-    white = g.remap(porous, .455, .623, 0., 1., -2690, -9470, '细碎泡沫')
+    white = g.remap(porous, .405, .578, 0., 1., -2690, -9470, '细碎泡沫')
     cap = g.op('MULTIPLY', white, coverage, -2420, -9300)
     cap = g.op('MULTIPLY', cap, zone, -2200, -9220)
+    # The opaque white plume is made up of air bubbles. It interrupts
+    # transmission through the ripples, even at a grazing camera angle.
+    cap = g.remap(cap, .003, .47, 0., .93, -1850, -9090, '泡沫散射')
+    clear = shader.inputs['Transmission Weight']
+    origin_weight = clear.links[0].from_socket if clear.is_linked else clear.default_value
+    g.set(clear,g.op('MULTIPLY',origin_weight,g.op('SUBTRACT',1.,cap,-1620,-9100),-1400,-9080))
     paint = shader.inputs['Base Color']
     original = paint.links[0].from_socket if paint.is_linked else paint.default_value[:]
     g.set(paint, g.mix(original, (.56, .72, .71, 1.), cap, -690, -9000, label='曝气白沫'))
@@ -242,11 +248,11 @@ def aeration(scene=None):
     g.set(shader.inputs['Coat Roughness'], g.remap(texture, 0., 1., .075, .219, -1030, -9570))
     g.set(shader.inputs['Coat Weight'], g.remap(texture, 0., 1., .44, .07, -1030, -9800))
     swell = g.bump(g.op('MULTIPLY', wave, live, -996, -8190),
-                   .88, .052, -740, -8200, '分簇落水与波列传播')
+                   .92, .079, -740, -8200, '分簇落水与波列传播')
     g.set(swell.node.inputs['Normal'], calm)
     chop = g.op('SUBTRACT', porous, .5, -2410, -10500)
     scatter = g.op('MULTIPLY', chop, rough, -2100, -10290)
-    local = g.bump(scatter, .91, .043, -410, -10220, '回溅扰动')
+    local = g.bump(scatter, .91, .062, -410, -10220, '回溅扰动')
     g.set(local.node.inputs['Normal'], swell)
     g.set(shader.inputs['Normal'], local)
     g.set(shader.inputs['Coat Normal'], local)

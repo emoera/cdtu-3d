@@ -12,17 +12,29 @@ LOW = {1280201971, 1280201972, 1280201977, 1280201979}
 COURTS = {1280201957, 1280201958, 1280201959, 1280201981}
 DORMS = {1280201961, 1280201962, 1280201963, 1280201964, 1280201965,
          1280204326, 1280204327, 1280204328}
+RESEARCH = {-1, -2, -4, -5, -6, -9, -10, -11}
+CDUT_LIBRARY = 1204450925
+CDUT_CORE = {
+    1204439349, 1204440118, 1204440794, 1204450919, 1204450920,
+    1204450921, 1204450922, 1204450923, 1204450925, 1204450926,
+    1204450927, 1204664877, 1230333629, 1230333636, 1231076668,
+    1238815339, 1280192432, 1280192433, 1280192434,
+}
 
 # Keep non-terrain finishes in a separate namespace. Variations represent
 # oxide, dust, different panes and how much light comes through each room.
 def palette(b):
     for key, hex_ in {
         'basalt':'#4c4b49', 'warm':'#998d7e', 'screed':'#958f81', 'flashing':'#696966',
-        'render':'#b6ac98', 'tile':'#39393b', 'moss':'#787961', 'dark':'#2a3032',
-        'oak':'#756352', 'rib':'#939186', 'soil':'#545444', 'parquet':'#c0b398',
+        'render':'#e2ddd1', 'tile':'#2e3540', 'moss':'#787961', 'dark':'#2a3032',
+        'oak':'#756352', 'rib':'#eeebe2', 'soil':'#545444', 'parquet':'#c0b398',
         'grass':'#586939', 'hedge':'#404e29', 'rill':'#344842', 'bank':'#546441',
+        # CDUT Art-Deco / Republican cream-white stone + deep navy window bays (Y73)
+        'cdut_stone':'#ecebe6', 'cdut_trim':'#f4f3ee', 'cdut_navy':'#26323e',
+        # SWU Research Institute New-Chinese / Republican academy (Y72)
+        'swu_stone':'#ecebe6', 'swu_coffee':'#4b3e38', 'swu_roof':'#3a3533',
     }.items():
-        b.define('precinct_'+key,hex_,.79)
+        b.define('precinct_'+key,hex_,.24 if key=='cdut_navy' else .79,.28 if key=='cdut_navy' else 0.0)
     for i,hex_ in enumerate(('#243036','#394342','#555c58','#303a3c','#72756c')):
         b.define('precinct_pane'+str(i),hex_,.23,.32)
 
@@ -33,7 +45,8 @@ def floors(ident,default):
     if ident in DORMS:return 6
     if ident==1280201960:return 2
     if ident in COURTS:return 5
-    return {-1:5,-2:4,-4:2,-5:3,-6:3,-9:3,-10:5,-11:4}.get(ident,default)
+    if ident==CDUT_LIBRARY:return 6
+    return {-1:6,-2:5,-4:3,-5:4,-6:4,-9:4,-10:6,-11:5}.get(ident,default)
 
 
 def _local(x,y,angle):
@@ -167,11 +180,30 @@ def _compound(b,g,base,bottom,h,n,wall,rng):
             _pitched(b,ctr,angle,l*.75,hypot(*[q-r for q,r in zip(a,f)])*.72,h+.03,'precinct_tile',3.05)
 
 
+def _hip_box(b, g, z, mat_roof, mat_trim, rise=3.1):
+    """Build a crisp four-sided hipped roof over a rectangular/polygonal footprint (SWU Y72)."""
+    if b.lod == 2:
+        return
+    cx = sum(q[0] for q in g) / len(g)
+    cy = sum(q[1] for q in g) / len(g)
+    n = len(g)
+    # Outward eave overhang + inward ridge inset scaled to footprint
+    eave = [(cx + (x - cx) * 1.045, cy + (y - cy) * 1.045) for x, y in g]
+    ridge = [(cx + (x - cx) * 0.52, cy + (y - cy) * 0.52) for x, y in g]
+    top = z + rise
+    for i in range(n):
+        j = (i + 1) % n
+        b.face([(*g[i], z), (*g[j], z), (*eave[j], z), (*eave[i], z)], mat_trim)
+        b.face([(*eave[i], z), (*eave[j], z), (*eave[j], z + 0.28), (*eave[i], z + 0.28)], mat_trim)
+        b.face([(*eave[i], z + 0.28), (*eave[j], z + 0.28), (*ridge[j], top), (*ridge[i], top)], mat_roof)
+    b.face([(*pt, top) for pt in ridge], mat_roof)
+
+
 def academic(b,ident,kind,g,roof,base,bottom,h,n):
     """Build a counter-clockwise surrounding block in world coordinates."""
     rng=Random(3278+ident)
     wall=rng.choice(('precinct_render','yo_chalk','yo_taupe','precinct_warm'))
-    if ident in DORMS:wall='precinct_render'
+    if ident in DORMS or ident in GABLES or ident in COURTS:wall='precinct_render'
     if ident in COURTS:
         _compound(b,g,base,bottom,h,n,wall,rng)
         return
@@ -181,11 +213,18 @@ def academic(b,ident,kind,g,roof,base,bottom,h,n):
     primary=lengths.index(longest)
     gable=ident in GABLES or ident==1280201960
     dorm=kind=='dormitory' or ident in DORMS
-    style=('dorm' if dorm else 'shed' if ident==1280201960 else 'glazed' if kind=='link'
+    research=ident in RESEARCH
+    cdut_b=ident in CDUT_CORE
+    library=ident==CDUT_LIBRARY
+    style=('dorm' if dorm else 'shed' if ident==1280201960 else 'glazed' if (kind=='link' or library)
            else 'brick' if ident in GABLES else rng.choice(('glazed','brick','stone')))
+    if research:
+        wall='precinct_swu_stone'
+    elif cdut_b:
+        wall='precinct_cdut_stone'
     top=rng.choice(('precinct_screed','precinct_flashing','precinct_moss','precinct_warm'))
-    if ident in DORMS or ident in LOW:top='precinct_screed'
-    if ident==-4:top='yo_paint'
+    if ident in DORMS or ident in LOW or library or cdut_b:top='precinct_screed'
+    if research:top='precinct_swu_roof'
     for tri in roof:
         b.face([(x,y,h) for x,y in tri],top)
         if kind=='link':b.face([(x,y,bottom) for x,y in reversed(tri)],'precinct_basalt')
@@ -196,6 +235,56 @@ def academic(b,ident,kind,g,roof,base,bottom,h,n):
         a=atan2(v-y,u-x)
         xy=((x+u)/2,(y+v)/2)
         end=l<longest*.59 and (gable or dorm)
+        if research and b.lod!=2 and l>4.5:
+            # SWU Y72 New-Chinese/Republican academy: cream-white stone + paired dark coffee-brown vertical mullions & top attic frieze
+            p=_local(*xy,a)
+            nb=max(2,round((l-1.4)/4.8))
+            dx=(l-1.4)/nb
+            for k in range(nb):
+                u0=-l*.5+0.7+(k+.5)*dx
+                # Dark coffee-brown vertical window-spandrel column framing paired bays
+                b.box(p(u0,-.08,(base+h)*.5),(dx*.66,.14,h-base-.9),'precinct_swu_coffee',a)
+                for fl in range(n):
+                    zf=base+fl*3.68
+                    b.face([p(u0-dx*.26,-.16,zf+.75),p(u0+dx*.26,-.16,zf+.75),
+                            p(u0+dx*.26,-.16,zf+2.85),p(u0-dx*.26,-.16,zf+2.85)],'precinct_pane0')
+            # Continuous dark coffee-brown top attic frieze beneath overhanging hipped eave
+            b.box(p(0,-.12,h-.55),(l+.2,.28,1.05),'precinct_swu_coffee',a)
+            # Protruding 2-storey cream-white classical stone portico (综合楼) on primary front of main blocks
+            if ident in (-1,-2) and i==primary and l>18.:
+                pw=min(16.5,l*.32)
+                b.box(p(0,-2.6,base+7.3),(pw+1.2,5.4,.62),'precinct_swu_stone',a)
+                b.box(p(0,-2.6,base+7.85),(pw+1.8,5.9,.38),'precinct_swu_coffee',a)
+                b.box(p(0,-3.2,base+.22),(pw+1.8,6.6,.44),'precinct_screed',a)
+                for s in (-1.0,-0.34,0.34,1.0):
+                    b.box(p(s*pw*.44,-4.7,base+3.65),(.68,.68,7.3),'precinct_swu_stone',a)
+            continue
+        if cdut_b and b.lod!=2 and l>4.5:
+            # CDUT Y73 Art-Deco / Republican cream-white stone + deep dark-navy vertical window bays + stepped stone pilasters
+            p=_local(*xy,a)
+            nb=max(2,round((l-1.6)/4.4))
+            dx=(l-1.6)/nb
+            for k in range(nb):
+                u0=-l*.5+0.8+(k+.5)*dx
+                b.face([p(u0-dx*.30,-.06,base+1.1),p(u0+dx*.30,-.06,base+1.1),
+                        p(u0+dx*.30,-.06,h-1.2),p(u0-dx*.30,-.06,h-1.2)],'precinct_cdut_navy')
+                # Horizontal stone floor spandrels inside dark-navy bay
+                for fl in range(1,n):
+                    zf=base+fl*3.68
+                    b.box(p(u0,-.10,zf),(dx*.64,.16,.46),'precinct_cdut_stone',a)
+            # Rhythmic vertical Art-Deco cream-white stone pilasters & stepped top cornice
+            for k in range(nb+1):
+                up=-l*.5+0.8+k*dx
+                b.box(p(up,-.16,(base+h)*.5),(.48,.34,h-base+.3),'precinct_cdut_trim',a)
+            b.box(p(0,-.26,h+.12),(l+.6,.58,.68),'precinct_cdut_trim',a)
+            b.box(p(0,-.18,base+.65),(l+.3,.36,1.3),'precinct_screed',a)
+            if library and i==primary:
+                # Grand Art-Deco stepped entrance portico on CDUT Library/Admin (1204450925)
+                pw=min(22.,l*.36)
+                b.box(p(0,-2.8,base+7.6),(pw+1.6,5.8,.78),'precinct_cdut_trim',a)
+                for s in (-1.0,-0.5,0.5,1.0):
+                    b.box(p(s*pw*.44,-5.0,base+3.8),(.78,.78,7.6),'precinct_cdut_stone',a)
+            continue
         _side(b,xy,a,l,base,h,n,wall,rng,'end' if end else style,
               i==primary or (l>.87*longest and not end),kind=='link')
         if not gable:
@@ -209,6 +298,32 @@ def academic(b,ident,kind,g,roof,base,bottom,h,n):
             steel=ident==1280201960
             _pitched(b,p(0,width/2,0)[:2],a,l,width,h,'yo_paint' if steel else 'precinct_tile',
                      1.05 if steel else 3.19)
+    # Rooftop landmark crowns for SWU (hipped brown-charcoal tiled roofs) & CDUT Library (4-tier Art-Deco clock/bell tower)
+    if research:
+        _hip_box(b, g, h, 'precinct_swu_roof', 'precinct_swu_stone', rise=3.2)
+    elif library:
+        # CDUT Y73 unmistakable 4-tier stepped pure-white stone Art-Deco central clock/bell tower + central dark slit + spire!
+        cx, cy = sum(q[0] for q in g) / len(g), sum(q[1] for q in g) / len(g)
+        (x0, y0), (x1, y1) = pairs[primary]
+        ang = atan2(y1 - y0, x1 - x0)
+        z_t = h
+        tiers = ((16.0, 16.0, 7.8), (12.4, 12.4, 7.2), (9.0, 9.0, 6.8), (5.8, 5.8, 5.2))
+        for tw, td, th in tiers:
+            b.box((cx, cy, z_t + th * 0.5), (tw, td, th), 'precinct_cdut_stone', ang)
+            b.box((cx, cy, z_t + th + 0.22), (tw + 0.9, td + 0.9, 0.44), 'precinct_cdut_trim', ang)
+            if b.lod != 2:
+                # Central dark-navy vertical glazed slit on all 4 sides of each tier
+                b.box((cx, cy, z_t + th * 0.5), (tw + 0.16, tw * 0.22, th * 0.86), 'precinct_cdut_navy', ang)
+                b.box((cx, cy, z_t + th * 0.5), (tw * 0.22, td + 0.16, th * 0.86), 'precinct_cdut_navy', ang)
+            z_t += th + 0.44
+        # Slender brushed-steel rooftop spire needle
+        b.cylinder((cx, cy, z_t + 4.8), 0.32, 9.6, 'yo_alloy', 6, 0.04)
+    elif cdut_b and b.lod != 2:
+        for i, ((x, y), (u, v)) in enumerate(pairs):
+            l = lengths[i]
+            if l < 1.0:
+                continue
+            b.box(((x + u) * 0.5, (y + v) * 0.5, h + 0.55), (l, 0.44, 1.1), 'precinct_cdut_stone', atan2(v - y, u - x))
 
 
 # Estimated academic paths. The endpoints meet the existing local streets
@@ -352,6 +467,14 @@ def yards(b,grade,exclude):
         _strip(b,path,9.35,.014+.001*i,'precinct_screed',grade)
         _strip(b,path,6.14,.031+.001*i,'precinct_basalt',grade)
     _garden(b,grade)
+    # Central plaza terrace & water mirror for SWU Yibin Research Institute.
+    if b.lod!=2:
+        px,py=616.,-48.
+        pz=grade(py)
+        b.box((px,py,pz+.11),(28.,22.,.22),'precinct_screed',-.36)
+        b.box((px,py,pz+.24),(14.,8.,.18),'precinct_warm',-.36)
+        b.box((px,py,pz+.30),(12.4,6.4,.12),'precinct_rill',-.36)
+        b.box((px,py,pz+2.2),(1.1,1.1,3.9),'yo_alloy',-.36)
     if b.lod==2:return trees
     _parking(b,grade)
     for track in (*LINKS,STREAM):

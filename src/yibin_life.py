@@ -755,3 +755,5 @@ def build(plan,col,lod):
     part('校徽花池',_badge)
     part('图书馆与亲水平台',_library)
     _fixtures(plan,col,lod)
+    import yibin_streetscape
+    yibin_streetscape.build(plan,col,lod)

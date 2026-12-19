@@ -124,10 +124,23 @@ class Grove(_Tree):
 
         grove_bole(self, base, widths, radius, 10)
         if kind == "sapling" or (kind == "shore_tree" and self.seed % 2):
-            self.limb([UP * 1.28, UP * 1.38], [0.098, 0.102], 9)
+            # Vary stake geometry per prototype using an isolated RNG stream so
+            # branch seeds and vertex counts (used by yibin_lakeside) stay intact.
+            from random import Random as _Random
+            srng = _Random(self.seed + 7713)
+            tie_z = srng.uniform(1.16, 1.52)
+            band_h = srng.uniform(0.085, 0.135)
+            self.limb([UP * (tie_z - band_h * 0.5), UP * (tie_z + band_h * 0.5)],
+                      [srng.uniform(0.091, 0.106), srng.uniform(0.093, 0.108)], 9)
+            base_phase = srng.uniform(0.0, tau)
             for i in range(3):
-                d = _dir(i * tau / 3 + 0.15)
-                self.limb([d * 0.802, UP * 1.42 + d * 0.067], [0.033, 0.024], 6)
+                d = _dir(base_phase + i * tau / 3 + srng.uniform(-0.26, 0.26))
+                splay = srng.uniform(0.66, 0.96)
+                over = srng.uniform(0.06, 0.22)
+                r0 = srng.uniform(0.027, 0.039)
+                r1 = r0 * srng.uniform(0.68, 0.84)
+                self.limb([d * splay, UP * (tie_z + over) + d * srng.uniform(0.055, 0.085)],
+                          [r0, r1], 6)
         height_gap = h - clear
         for i in range(arms):
             t = i / (arms - 1)

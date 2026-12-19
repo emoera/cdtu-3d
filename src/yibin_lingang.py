@@ -26,8 +26,8 @@ def palette(b):
         'oval':'#8c4737','lanes':'#a0513d','edge':'#663e30','brick':'#975d49',
         'turf':'#366138','lime':'#537c39','moss':'#415e2e','dark':'#333b2f',
         'blue':'#557478','vermilion':'#824630','stripe':'#e1dcc3',
-        'ceramic':'#333b40','slate':'#424a52','tiles':'#535d65',
-        'return':'#514f49','render':'#bfb9a9','metal':'#66665e',
+        'ceramic':'#eeebe2','slate':'#2e3540','tiles':'#373f4b',
+        'return':'#514f49','render':'#e2ddd1','metal':'#66665e',
         'membrane':'#777668','stain':'#8a8477','porch':'#928a78',
         'green':'#374b30','patch':'#4e6136','pond':'#263a40',
     }.items():
@@ -322,12 +322,15 @@ def _forecourt(y):
             for side in (-1,1):
                 y.b.face([arc(i,side),arc(i+1,side),arc(i+1,side,True),arc(i,side,True)][::-side],'lg_render')
             y.b.face([arc(i,-1),arc(i+1,-1),arc(i+1,1),arc(i,1)],'lg_return')
-        y.box(181,v,H+.13,5.46,2*r+.48,.32,'render')
+        y.box(181,v,H+.18,5.68,2*r+2.8,.38,'ceramic')
+        y.box(181,v,H+.82,5.12,2*r+2.1,.86,'ceramic')
+        y.box(181,v,H+1.34,5.48,2*r+2.5,.24,'ceramic')
         for side in (-1,1):
             y.box(181,v+side*(r+1.2),H*.5,5.06,2.4,H,'render')
     for sign in (-1,1):
         y.box(181,-201+sign*8,4.18,5.06,2.67,8.36,'render')
-        y.box(181,-201+sign*23,2.1,4,12.,4.2,'stain')
+        y.box(181,-201+sign*23,2.1,4,12.,4.2,'render')
+        y.box(181,-201+sign*23,4.35,4.45,12.5,.34,'ceramic')
         for j in range(6):
             y.box(181,-201+sign*(18.32+j*2),2.06,4.05,1.1,3.02,'dark')
 

@@ -206,13 +206,17 @@ def _garden_light(b,x,y,h):
 
 
 def _brace(b,x,y,z,scale):
-    radius=1.19*scale
+    rng=Random(round(x*131)+round(y*977))
+    start=rng.uniform(0.,tau)
+    tie_h=rng.uniform(1.86,2.14)*scale
     for k in range(3):
-        angle=.32+k*tau/3
+        angle=start+k*tau/3+rng.uniform(-.22,.22)
         u,v=cos(angle),sin(angle)
-        b.rod((x+radius*u,y+radius*v,z-.035),(x+.143*u,y+.143*v,z+2.18*scale),
-              .042*scale,'yb_stake',6,.031*scale)
-    b.cylinder((x,y,z+2.*scale),.19*scale,.132,'yb_belt',9)
+        radius=rng.uniform(.98,1.24)*scale
+        top_h=tie_h+rng.uniform(.10,.26)*scale
+        b.rod((x+radius*u,y+radius*v,z-.035),(x+.143*u,y+.143*v,z+top_h),
+              rng.uniform(.036,.045)*scale,'yb_stake',6,rng.uniform(.027,.034)*scale)
+    b.cylinder((x,y,z+tie_h),.19*scale,.132,'yb_belt',9)
 
 
 # Yibin News 171 and 252 show tiered pruning nearest the entrance and

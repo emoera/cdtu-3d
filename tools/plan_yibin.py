@@ -150,7 +150,7 @@ for i,g in geom('building').items():
                 arch(i,'知行苑 · 补绘 '+i,'dorm',p.x,p.y,ww,dd,24.8,8,-13-A,entry=not j)
     else:
         title,kind,h,n={
-            'S05':('二期食堂','canteen',13.8,3),
+            'S05':('食堂（位置推定）','canteen',13.8,3),
             'S10':('教工公寓 · 东','apartment',34,10),
             'S11':('教工公寓 · 北','apartment',54,18),'S12':('教工公寓 · 南','apartment',54,18),
             'S13':('彭炳楼附院西','teaching',9.1,2),'S14':('彭炳楼附院东','teaching',9.1,2),

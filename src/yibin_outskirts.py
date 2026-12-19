@@ -10,6 +10,7 @@ from random import Random
 import yibin_east_bank as east_bank
 import yibin_junctions as junctions
 import yibin_lingang as lingang
+import yibin_university_town as university_town
 
 DATA = Path(__file__).resolve().parents[1] / 'data/yibin/survey/outskirts.json'
 
@@ -26,12 +27,14 @@ def prepare(plan):
         z[i][j] = h
     east_bank.form_roadbed(z)
     junctions.apply(plan)
+    university_town.prepare(plan)
     return plan
 
 
 def exclude(x, y):
     """Vegetation exclusion, including a nominal 2 m setback for trunks."""
     if east_bank.reserved(x,y):return True
+    if university_town.exclude(x,y):return True
     for x0, x1 in _model()['avoid'].get(str(round(y)), ()):
         if x < x0:
             return False
@@ -285,29 +288,60 @@ def _road_detail(b,d):
 
 def _stop(b,anchor):
     # OSM stop node is 9.48/9.66 m from the parallel street centre lines.
+    # Yibin ART (智轨) sleek streamlined silver-white capsule cantilevered canopy & low glass screen doors (Y67/Y68).
     x,y=anchor
     a=radians(69.62)
     def p(s,t,h):return _tangent(x,y,a,s,t,h)
     def block(s,t,h,w,d,H,m):b.box(p(s,t,h),(w,d,H),m,a)
+    # Raised island platform with stone paving & tactile safety borders
     block(0,0,.128,35,5.14,.32,'yo_slab')
     for sign in (-1,1):
         block(0,2.19*sign,.30,34,.19,.03,'yo_tactile')
-    for j in (-10,-5,0,5,10):
-        block(j,0,1.85,.25,.36,3.47,'yo_alloy')
+    # Sleek tapered central silver Y-pylons
+    for j in (-11,-5.5,0,5.5,11):
+        block(j,0,1.98,.22,.34,3.45,'yo_art_silver')
         for k in (-1,1):
-            b.rod(p(j,0,2.85),p(j,2.42*k,3.78),.089,'yo_alloy',5)
-    for s in (-1,1):
-        block(0,s*1.13,3.85,25,2.29,.13,'yo_chalk')
-        block(0,s*2.31,3.78,25,.12,.33,'yo_sky')
-        block(0,s*2.32,3.92,25,.13,.047,'yo_paint')
-    for j in (-7.5,-2.5,2.5,7.5):
-        block(j,0,1.83,4.72,.12,2.54,'yo_window' if abs(j)>3 else 'yo_notice')
-        block(j,0,.72,3.64,1.23,.115,'yo_alloy')
-        for k in (-1,1):
-            block(j+1.35*k,0,.48,.11,1.19,.41,'yo_alloy')
-    for j in (-14,14):
-        block(j,0,1.44,.15,.15,2.37,'yo_alloy')
-        block(j,0,2.24,1.89,.21,.85,'yo_sky')
+            b.rod(p(j,0,2.92),p(j,2.08*k,3.74),.065,'yo_art_silver',5)
+    # Streamlined rounded-pill silver-white capsule canopy (32 m x 4.9 m, thin aerodynamic edge profile)
+    r_cap = 2.45
+    straight = 13.5  # total length = 2*straight + 2*r_cap = 31.9 m
+    n_arc = 10 if b.lod != 2 else 6
+    ring_2d = []
+    for k in range(n_arc + 1):
+        th = -tau * 0.25 + (tau * 0.5) * k / n_arc
+        ring_2d.append((straight + r_cap * cos(th), r_cap * sin(th)))
+    for k in range(n_arc + 1):
+        th = tau * 0.25 + (tau * 0.5) * k / n_arc
+        ring_2d.append((-straight + r_cap * cos(th), r_cap * sin(th)))
+    z_bot, z_mid, z_top = 3.74, 3.88, 3.98
+    m_pts = len(ring_2d)
+    # Aerodynamic beveled capsule shell (slightly inset soffit + crisp bright rim + gently domed crown)
+    top_v = [p(u * 0.96, v * 0.92, z_top) for u, v in ring_2d]
+    rim_v = [p(u, v, z_mid) for u, v in ring_2d]
+    bot_v = [p(u * 0.93, v * 0.86, z_bot) for u, v in ring_2d]
+    c_top = p(0, 0, z_top + 0.09)
+    c_bot = p(0, 0, z_bot - 0.03)
+    for i in range(m_pts):
+        j = (i + 1) % m_pts
+        b.face([rim_v[i], rim_v[j], top_v[j], top_v[i]], 'yo_art_edge')
+        b.face([bot_v[i], bot_v[j], rim_v[j], rim_v[i]], 'yo_art_silver')
+        b.face([top_v[i], top_v[j], c_top], 'yo_art_silver')
+        b.face([bot_v[j], bot_v[i], c_bot], 'yo_art_soffit')
+    # Low translucent glass platform screen doors along both boarding edges + slim route totems
+    if b.lod != 2:
+        for side in (-1, 1):
+            for u in (-11.2, -5.6, 0.0, 5.6, 11.2):
+                block(u, side * 2.02, 0.96, 3.4, 0.06, 1.32, 'yo_art_glass')
+                block(u, side * 2.02, 1.64, 3.45, 0.09, 0.07, 'yo_art_silver')
+                for ds in (-1.72, 1.72):
+                    block(u + ds, side * 2.02, 0.98, 0.08, 0.10, 1.38, 'yo_alloy')
+        for u in (-8.2, -2.7, 2.7, 8.2):
+            block(u, 0, 0.70, 3.1, 0.92, 0.08, 'yo_art_silver')
+            for ds in (-1.1, 1.1):
+                block(u + ds, 0, 0.46, 0.09, 0.86, 0.42, 'yo_alloy')
+        for u in (-14.5, 14.5):
+            block(u, 0, 1.55, 0.18, 0.72, 2.55, 'yo_art_silver')
+            block(u, 0, 2.15, 0.22, 0.62, 1.05, 'yo_art_glass')
 
 
 def _fields(b,d):
@@ -433,7 +467,7 @@ def _trees(col,lod,sites,ground):
     for x,y in sites:
         key=rng.choice(('camphor','camphor','sapling','ginkgo')),rng.randrange(2)
         if key not in seeds:
-            b=Kit('大学路 · 乔木种源',col,lod=2,uv=False)
+            b=Kit('大学路 · 乔木种源',col,lod=1,uv=False)
             source=botany.build(b,*key)
             seeds[key]=source.data
             bpy.data.objects.remove(source,do_unlink=True)
@@ -451,10 +485,13 @@ def build(plan,col,lod):
     d = _model()
     for key, tint in (('trackearth','#6e5d46'),('tactile','#cb9949'),('alloy','#778287'),('notice','#8fa0a4'),
                       ('paint','#dad7cd'),('track','#984939'),('field','#547651'),
-                      ('sport','#647878'),('turf','#52746a'),('verge','#6a7650'),('sand','#948f81'),('slab','#a6a297'),('slate','#888a87'),
+                      ('sport','#647878'),('turf','#52746a'),('verge','#6a7650'),('sand','#948f81'),('slab','#7d7971'),('slate','#888a87'),
                       ('sky','#5e8293'),('cloud','#cccac1'),('chalk','#b5b4a5'),
-                      ('taupe','#a79682'),('tile','#774436'),('window','#465960')):
-        material('yo_'+key,tint,.84 if key!='window' else .29,.22 if key=='window' else 0)
+                      ('taupe','#a79682'),('tile','#774436'),('window','#465960'),
+                      ('art_silver','#e2e6ea'),('art_edge','#f2f5f7'),('art_soffit','#b9c0c7'),('art_glass','#8fb0be')):
+        rough = .29 if key in ('window','art_glass') else (.32 if key in ('art_silver','art_edge') else .84)
+        metal = .22 if key in ('window','art_glass') else (.52 if key in ('art_silver','art_edge') else 0)
+        material('yo_'+key,tint,rough,metal)
     b = Kit('宜宾周边 · 外延路网与滨水',col,lod=lod)
     import yibin_precinct_edge as edge
     edge.palette(b)
@@ -497,3 +534,4 @@ def build(plan,col,lod):
     b = Kit('宜宾周边 · 科研院落与毗邻校舍',col,lod=lod)
     _buildings(b,d,plan['relief']['z'])
     b.flush()
+    university_town.build(plan,col,lod,ground)

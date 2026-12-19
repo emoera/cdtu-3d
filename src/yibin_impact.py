@@ -14,7 +14,7 @@ _SPAN = _SIDE*_CELL
 
 
 def _fields(xy, radius, seed, bands):
-    """Blur droplet area at three scales and sum outgoing wave trains.
+    """Blur arriving volume at three scales and sum outgoing wave trains.
 
     Offsets in world XY metres relative to this nozzle. Padding keeps the
     circular convolution from wrapping a wake to the opposite bank of the
@@ -31,7 +31,9 @@ def _fields(xy, radius, seed, bands):
     base = ij.astype(int)
     i, j = base.T
     dx, dy = (ij-base).T
-    weights = radius**2 / np.sum(radius**2)
+    # At comparable impact speeds, the work available to entrain air is
+    # proportional to parcel mass. Fine spray contributes very little foam.
+    weights = radius**3 / np.sum(radius**3)
 
     def sources(value):
         grid = np.zeros((n, n), dtype=complex)
@@ -45,7 +47,7 @@ def _fields(xy, radius, seed, bands):
 
     flux = sources(weights)
     out = np.ones((3, _SIDE, _SIDE, 4), np.float32)
-    for k, (sigma, area) in enumerate(((.105, 20.), (.33, 26.), (1., 39.))):
+    for k, (sigma, area) in enumerate(((.064, 6.9), (.225, 8.6), (.73, 28.))):
         kernel = np.exp(-.5*(d/sigma)**2)/(tau*sigma*sigma)
         density = spread(flux, kernel).real
         out[0, :, :, k] = 1-np.exp(-area*np.maximum(density, 0.))

@@ -18,6 +18,7 @@ from yibin_foliage import COLOUR, UP, _dir, _material
 # Pigments in sRGB. The existing thin-leaf shader reads the interpolated
 # colour and transmits a fraction of diffuse light through the blade.
 GOLD = ((249, 193, 44), (253, 211, 72), (255, 223, 117), (255, 236, 158))
+PALE = ((244, 238, 206), (255, 249, 227), (239, 224, 230), (227, 216, 232))
 SCARLET = ((185, 58, 38), (224, 92, 40), (210, 74, 31), (241, 141, 47))
 GREENS = ((69, 102, 43), (83, 116, 45), (94, 126, 53), (108, 133, 51))
 
@@ -207,7 +208,8 @@ class Patch:
                 x = 1.45*((.754877666*j + .135*phase) % 1 - .5) + u(-.024, .024)
                 y = .66*((.569840296*j + .065*phase) % 1 - .5) + u(-.017, .017)
                 self.clump(Vector((x, y, 0.)), u(.79, 1.13)*(1.+.113*sin(5*x+phase)),
-                           palette=SCARLET if habit == 'scarlet' else GOLD)
+                           palette=SCARLET if habit == 'scarlet' else
+                           PALE if j in (3, 14, 19, 31) else GOLD)
         mesh = bpy.data.meshes.new(name)
         mesh.from_pydata(self.points, [], self.faces, shade_flat=False)
         mesh.materials.append(_material(True))
@@ -261,8 +263,13 @@ def gate(b, x, y, width, depth, side):
                     angle = tau/2 - facing[mesh]
                 facing[mesh] = angle
             obj.rotation_euler.z = (tau/4 if turn else 0.) + angle
+            # Neighboring root balls share irrigation. Keep the clipped
+            # outside rim low while allowing gaps in the flowering crown.
+            vigor=rng.uniform(.945,1.063)
+            if habit in ('gold','scarlet'):
+                vigor *= .953 + .109*sin(.96*j+cy) + .063*cos(2.77*j+.54*cy)
             obj.scale = (span/n/1.48, across/(.60 if habit == border else .74),
-                         height*rng.uniform(.945, 1.063))
+                         height*vigor)
 
     # Recess the taller flowers on the lamp side of the central bed.
     front, back = (.63, .99) if not side else (.73, .73)
@@ -271,10 +278,10 @@ def gate(b, x, y, width, depth, side):
     count = max(1, round(d/.79))
     for i in range(count):
         row('scarlet' if side else 'gold', x, cy+d*((i+.5)/count-.5), w, d/count, 1.34)
-    row(border, x, y+(.12+front-depth)/2, width-.29, front-.12, 1.03)
-    row(border, x, y+(depth-.12-back)/2, width-.29, back-.12, 1.09)
+    row(border, x, y+(.12+front-depth)/2, width-.29, front-.12, 1.03 if side else 1.24)
+    row(border, x, y+(depth-.12-back)/2, width-.29, back-.12, 1.09 if side else 1.18)
     for sign in (-1, 1):
-        row(border, x+sign*(width/2-.40), cy, d, .55, 1.04, True)
+        row(border, x+sign*(width/2-.40), cy, d, .55, 1.04 if side else 1.19, True)
 
 
 def apply(scene):
