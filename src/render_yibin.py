@@ -7,6 +7,8 @@ def configure(sc,args):
     sc.render.image_settings.file_format='PNG';sc.render.image_settings.color_mode='RGB'
     sc.render.image_settings.compression=12
     sc.render.use_persistent_data=True
+    if not args.metal and hasattr(sc.render,'compositor_device'):
+        sc.render.compositor_device='CPU'
     if args.engine=='CYCLES':
         sc.cycles.use_denoising=args.denoise
         sc.cycles.samples=args.samples

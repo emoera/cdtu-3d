@@ -793,3 +793,165 @@ blender -b --factory-startup --python-exit-code 1 -P tools/measure_yibin_flag_re
 ![三组可复用的公告栏和两轮车小样](realism/notice-69.jpg)
 
 第二镜的三面公告栏在第 259 帧约 (253,1716)、(1191,1772)、(2865,1787)，右侧红车分别在 (407,1724)、(1322,1781)、(2994,1796)。28 面公告栏原本都用同一网格，现在在精细和电影档按设施顺序分配四种版面。海报以抽象图案示意，未复刻现场通知。两轮车按邻近停车组合分配车款，不改变泊位、朝向和缩放。251 辆电动车中 4 辆更换车型，检查相邻 21 组车架和车辆，没有引入新的相交。
+
+## R70 · 第七/八镜写实度收尾与全校建筑、运动区及导视细化
+
+面向 R47/R69 残留复核项及 `data/yibin/inventory.csv` 中剩余低细节分翼，本轮在保持三档 LOD（`lod=0` 精细、`lod=1` 影片、`lod=2` 网页轻量）及全部既有回归约束前提下完成如下补齐：
+
+1. **第七镜（学生活动中心）近岸丛草与挑檐吊顶**：
+   - [`src/yibin_bank_grass.py`](../../src/yibin_bank_grass.py) 将单频 `vigour` 正弦波改为多尺度非周期丛生场，扩大单元格内顺岸/径向随机扰动并引入不同高度枝丛与叶片扭转弧度差，消除岸草台阶状重复；Blender 5.2.6 运行 `tools/check_yibin_bank_grass.py` 全部通过（LOD 0 计 616 株薹草、3,154 株嫩芽、50,914 三角面，叶尖折角 p95/max 为 10.40°/17.84°；LOD 1 计 320 株薹草、3,154 株嫩芽、30,994 三角面，p95/max 为 14.71°/24.67°，均与挡墙零重叠）。
+   - [`src/yibin_buildings_detail.py`](../../src/yibin_buildings_detail.py) 的 `activity_soffit()` 在活动中心挑檐与主檐底面增设分块吊顶板（`ybd_soffit_panel`，按 `Random Per Island` 施加细微板间明暗差）、深色板缝压条、前缘滴水泛水及嵌入式筒灯/洗墙灯槽，打破挑檐下均匀渐变，同时保持 `verify_yibin_facades.py` 入口仰射标高 5.58 m（误差 ≤ 5 mm）。
+2. **第八镜（湖区回望）宿舍窗帘晾晒与树撑/矮篱去机械化**：
+   - 在 [`src/yibin_buildings_detail.py`](../../src/yibin_buildings_detail.py)（`dorm_drape`）、[`src/yibin_facades.py`](../../src/yibin_facades.py)（`_frame`）与 [`src/yibin_infills.py`](../../src/yibin_infills.py)（`_bedroom`）中以 5 类非对称窗帘/卷帘/百叶及窗内晾衣杆小件衣物轮廓替换原有单一矩形帘布；全部采用独立 `ybd_drape*`/`ybd_garment*` 材质且单面面积严格小于 0.12 m²，不触碰外窗中梃与 `check_residence` 检查。
+   - [`src/yibin_grove.py`](../../src/yibin_grove.py)、[`src/yibin_foliage.py`](../../src/yibin_foliage.py) 与 [`src/yibin_landscape.py`](../../src/yibin_landscape.py) 使用独立随机流为树撑分配不同捆扎高度、起角、撑脚半径与杆径，保持 `yibin_lakeside.py` 的顶点数匹配与原枝冠随机序列不变；[`src/yibin_sward.py`](../../src/yibin_sward.py) 打破悦彬楼步道旁五排矮篱的等距网格与整齐边线，引入多频宽度起伏与局部草隙，保持距铺装边界与树撑净空。
+3. **剩余建筑与屋面细化**（[`src/yibin_buildings_detail.py`](../../src/yibin_buildings_detail.py)、[`src/yibin_facades.py`](../../src/yibin_facades.py)、[`src/yibin_roofs.py`](../../src/yibin_roofs.py)）：
+   - **悦彬楼（1280199191，6F）**：补齐底层石材勒脚、切角石材门厅与雨棚前厅、东/南立面竖向遮阳格栅、窗后多层次室内进深及屋面百叶设备围挡。
+   - **翠竹苑食堂（1280199186）与二期食堂（S05）**：增设避让现有样板餐厅入口的室外就餐露台与玻璃不锈钢护栏、拉杆雨棚、框式建筑檐口标识牌、背面装卸月台与卷帘后勤区，以及屋面大型厨房油烟净化排风静压箱与竖向排烟筒。
+   - **彭炳楼弧廊（S15）与附院西/东（S13/S14）**：弧廊重做 16 柱环形底层柱廊、弧形幕墙横梃、中央圆形采光顶穹顶压顶及弧形庭院踏步；S13/S14 补齐底层柱廊勒脚、入口门廊踏步、上层遮阳肋及屋面条形天窗。
+   - **教工公寓东/北/南（S10/S11/S12）**：将 R65 窗内明暗与帘幕多样性扩展至 S10 全立面，增设首层单元门厅雨棚与信报台、住宅玻璃栏板阳台、空调外机百叶井，以及屋面不锈钢生活水箱与电梯机房出屋面构筑物。
+   - **二期宿舍（S03/S04）与知行苑（S09/S16 及东/西/北区）**：增设首层门禁闸机前厅、快递柜组、直饮水与自助售货区、阳台/窗内多形态晾晒构件，以及屋面真空管太阳能集热阵列、保温水箱与女儿墙防雷卡箍。
+4. **体育馆、白色场棚与室外运动区**（[`src/yibin_sports.py`](../../src/yibin_sports.py)）：
+   - 补齐球场围网混凝土踢脚、柱帽、角撑与双开铁丝网门；网球/羽毛球网柱增设紧绳绞盘、顶钢丝绳、中带锚与裁判高椅；篮球架增设防撞护套与场边计分台/球员凳；田径场补齐 1–8 道起跑道号与起跑块标记、南弯内侧跳远助跑道与沙坑、南端 LED 计时记分牌龙门架、双侧遮雨球队替补席、看台主席台栏板踢脚与工作台，以及高杆灯防眩罩与检修平台；白色场棚（S02）增设膜面脊谷压条、交叉拉索与花篮螺栓、外缘混凝土锚墩拉索及棚下吊装球场灯。
+5. **校园生活细节与导视系统**（[`src/yibin_streetscape.py`](../../src/yibin_streetscape.py)、[`src/yibin_life.py`](../../src/yibin_life.py)）：
+   - 基于 `data/yibin/site.json` 空间避让核验，布设 9 处路口校园导视牌、6 处带棚四分类垃圾亭、4 处直饮水与自助售货亭、4 处宿舍周边带充电排插的电动车充电棚、4 处校园观光车候车亭、8 处滨湖花岗岩长凳与 4 处救生圈安全立柱，并沿实测车行路（`z = 0.074 m`）路缘自动生成铸铁雨水篦子与检查井盖（网页档省略微细市政构件）。
+6. **自动化几何验证**：在 Blender 5.2.6 LTS 与 Python 3.12 下完成全部回归校验：
+   - `tools/verify_yibin_facades.py`：38 分翼、8 中庭三档全部通过（LOD 0 = 4,024,205、LOD 1 = 1,647,443、LOD 2 = 365,298 三角面；窗后 >3 m 净深探针 LOD 0 为 980/1,657、LOD 1 为 890/1,483；`check_lake_entry`、`check_terrace`、`check_residence` 均通过）。
+   - `tools/check_yibin_bank_grass.py`：LOD 0/1/2 三档全部通过，挡墙零穿插、欧拉示性数与土面法向全部合格。
+   - 新增 [`tools/verify_yibin_details.py`](../../tools/verify_yibin_details.py)（纯 Python 与 Blender 双模式）：Blender 5.2.6 实测市政导视（LOD 0/1/2 = 36,648 / 26,424 / 6,128 三角面）、运动区与场棚（645,052 / 479,604 / 73,162 三角面）、屋面（216,898 / 185,170 / 2,266 三角面）全部通过 `mesh.validate()`，零 NaN、零退化面、零建筑/水体穿插；`tools/review_yibin.py` 基线零回归。完整成片视觉盲审待后续总装渲染复核。
+
+## R71 · 无头 CPU 合成器修复与第二轮校内视觉细化
+
+针对第一轮 6 张宜宾校内审查静帧（`Yibin-{0091,0271,0631,0991,1171,1351}.png`）1:1 裁图复核与 Blender 5.2.6 LTS 无头 CPU 渲染测试，完成以下定向修正：
+
+1. **无头 CPU 渲染合成器崩溃修复**（[`src/render_yibin.py`](../../src/render_yibin.py)）：
+   - 在 `configure(sc, args)` 中检测 `not args.metal and hasattr(sc.render, 'compositor_device')` 时显式设置 `sc.render.compositor_device = 'CPU'`，避免 Blender 5.2.6 无头 CPU `--render` 默认启用 GPU 合成器导致 `DRW_gpu_context_create` 崩溃。已在空白合成器测试及完整 `outputs/yibin/CDTU-Yibin.blend` 第 631 帧实测通过（退出码 0，耗时 9.63 s）。
+2. **导视牌位置、版面与日间标识材质修正**（[`src/yibin_streetscape.py`](../../src/yibin_streetscape.py)）：
+   - 将校徽广场旁首座导视牌由 `(314.5, -59.5)`（紧贴花境且被 `Yibin-0631` 右缘树干遮挡）移至东侧开阔铺装 `(320.0, -58.0)`（距最近物件 ≥ 6.37 m）；重做全校 9 处导视牌正面，以哑光炭灰铝板、上方微缩校园色块底图、细铜分隔线与不锈钢压条替代高反差五条粗黑横杠及日间自发光白条。
+   - 室外自助售货亭改用暗色内胆、四层搁板与商品轮廓替代窗后整块自发光白板；观光车候车亭路线图箱补齐线路与站点标示。
+3. **彭炳弧廊屋面协调、宿舍屋面太阳能避让与日间标识去自发光**（[`src/yibin_buildings_detail.py`](../../src/yibin_buildings_detail.py)）：
+   - 彭炳弧廊（S15）屋面改用与相邻教学楼一致的浅灰砂浆饰面（`ybd_roof_screed`）、铜色檐口压顶与径向立边排水肋，消除 `Yibin-0271` 中弧廊屋面过暗炭黑块感。
+   - 调整 `dorm_roof_detail()` 太阳能集热阵列横向起止（`start_x = -0.31*w`、`bank_w ≤ 8.2 m`），与 `S04`/`S16`/`1280199188` 西侧屋面采光天窗（`x = -0.436*w`）及东侧楼梯间均保持 ≥ 2.0 m 净距。
+   - 将食堂檐口标识与宿舍入口灯条由日间自发光 `'light'` 改为拉丝不锈钢压条，宿舍售货机窗后改为暗色内胆与搁板。
+4. **田径场内道牙与记分牌遮阳细节**（[`src/yibin_sports.py`](../../src/yibin_sports.py)）：
+   - 补齐 400 米田径场内道（`r = 36.42 m`）白色铝合金凸起道牙；南端 LED 记分牌增设顶部防眩遮阳挑檐与模块分格框，并将 LED 发光强度由 `0.85` 调至日间平衡值 `0.55`。
+5. **回归校验（Blender 5.2.6 LTS + Python 3.12）**：
+   - `tools/review_yibin.py`：0 越界、0 重叠、8 镜头 0 穿模。
+   - `tools/verify_yibin_details.py`（纯 Python + Blender）：三档全部通过 `mesh.validate()`（街景 39,780 / 29,556 / 6,452 三角面；运动区 646,020 / 480,188 / 73,174 三角面；屋面 216,898 / 185,170 / 2,266 三角面）。
+   - `tools/verify_yibin_facades.py`：38 分翼、8 中庭三档全部通过（4,024,013 / 1,647,539 / 365,298 三角面，窗后 >3 m 净深探针 LOD 0 = 980/1,657、LOD 1 = 890/1,483）。
+
+## R72 · Cycle 1 实景照片对照深化（体育馆、宿舍群、公寓、悦彬、彭炳弧廊与东北球场）
+
+依据 `docs/yibin/research.md` Cycle 1 增补实景考证（`Y08`、`Y21`、`Y39`、`Y44`），在保持全部既有几何与探针回归约束前提下完成 4 项校内实景细化：
+
+1. **体育馆（`S01`，[`src/yibin_sports.py`](../../src/yibin_sports.py)）**：
+   - 外倾纯白端墙增设竖向金属肋板接缝（`ys_rib_white`）、底部圆弧过渡挑檐与内退深色玻璃首层基座；长向玻璃幕墙外框补齐暖木色悬挑内衬（`ys_wood_hood`）及两端外斜白色结构柱；馆外沿路缘及入口两侧增设红色钢制防撞柱（`ys_bollard_red`）与低矮竖条地灯。Blender 5.2.6 `tools/check_yibin_gym.py` 三档全部通过（1,180 处侧窗/入口探针、30 处橡胶着地、432 处地面探针及折板净空 ≥ 23.3 mm 全部合格；LOD 0/1/2 = 468,578 / 333,994 / 11,754 三角面）。
+2. **知行苑（`1280199187–90`）与二期宿舍（`S03`/`S04`、[`src/yibin_buildings_detail.py`](../../src/yibin_buildings_detail.py)）**：
+   - 女儿墙顶增设微幅缓坡折线收口（中央抬升 0.42 m）；立面补齐焦糖陶土色（`#C9824E`）空调机位百叶罩与交错双层外挑白框；首层商业/服务开间补齐粗灰混凝土柱廊间的斜挑暖木格栅雨棚、双联校园公告栏及橙色防撞柱（严格保留 `check_residence` 窗格数与无室外晾晒面约束）。
+3. **教工公寓（`S10`–`S12`）、悦彬楼（`1280199191`）与彭炳弧廊（`S15`、[`src/yibin_buildings_detail.py`](../../src/yibin_buildings_detail.py)）**：
+   - `S10`（10F）顶冠增设砖红珊瑚棕挑檐框带（`#B86F66`）及转角深灰竖窗带；`S11`/`S12`（18F）补齐浅冷灰（`#C5C8CE`）阶梯状电梯机房与楼梯冠顶；悦彬楼临主轴立面顶缘补齐深砖红收边框带（`#B44032`）；彭炳弧廊西西北弧侧新增连接附院与彭炳 A 庭院的弧形陶土橙室外大台阶坡道（`#C8653C`，零建筑碰撞、距最近物件 ≥ 8.11 m）。
+4. **东北球场与校园街景（[`src/yibin_sports.py`](../../src/yibin_sports.py)、[`src/yibin_streetscape.py`](../../src/yibin_streetscape.py)）**：
+   - 东北篮球场切换为实景鲜亮天蓝场地（`#3A9AE8`）+ 橘红三秒区与中圈（`#DC5A38`）+ 浅青绿外围缓冲区（`#4BA399`）+ 亮翠绿篮球架立柱（`#2B9A5B`）；大学路正门前增设 8 盏五头莲花球形庭院灯，二期主干道增设 1 座蓝白校园岗亭及 6 组红蓝双色路灯旗（距现有物件 ≥ 4.0 m，距全部相机轨迹 ≥ 21 m）。
+5. **全套自动化校验（Blender 5.2.6 LTS + Python 3.12）**：
+   - `tools/review_yibin.py`：0 越界、0 重叠、8 镜头 0 穿模。
+   - `tools/verify_yibin_details.py`（纯 Python + Blender）：三档全部通过 `mesh.validate()`（街景 49,024 / 35,920 / 12,156 三角面；运动区 652,212 / 485,492 / 73,174 三角面；屋面 216,898 / 185,170 / 2,266 三角面）。
+   - `tools/verify_yibin_facades.py`：38 分翼、8 中庭三档全部通过（4,085,933 / 1,668,371 / 365,898 三角面，窗后 >3 m 净深探针 LOD 0 = 980/1,657、LOD 1 = 890/1,483）。
+   - `tools/check_yibin_gym.py`：S01 三档全部通过（468,578 / 333,994 / 11,754 三角面）。
+
+## R73 · Cycle 2 学生活动中心（Y03）近景构造与博翠湖西南湾滨水细化
+
+对照同济设计院 `Y03` 建筑建成摄影集（图 `004/009–014`）及 `docs/yibin/research.md` Cycle 2 考证，在保持全部既有几何、像素轮廓 RMS 与水岸探针约束前提下完成学生活动中心与博翠湖西南湾深化：
+
+1. **学生活动中心红色叠瓦楼梯筒（[`src/yibin_buildings_detail.py`](../../src/yibin_buildings_detail.py)、[`src/yibin_facades.py`](../../src/yibin_facades.py)，`Y03` 图 013）**：
+   - 新增 `activity_stair_drum()` 将原光滑红柱替换为 **8 层自上而下叠瓦式微斜挑出的压型陶红色金属环板**（`ybd_drum_crimson` `#A8433E`），层间留深色滴水暗缝并于 `lod=0` 增设竖向立边肋；在三层露台标高沿圆弧外缘环绕**无框玻璃护栏、不锈钢立柱与顶扶手**。
+2. **屋顶礼堂穿孔金属屏架（[`src/yibin_auditorium.py`](../../src/yibin_auditorium.py)，`Y03` 图 009/011）**：
+   - 保持 `profile()` 既有轮廓与 `verify_yibin_auditorium.py` 像素精度不变（`f=930 px` 垂向 RMS = `0.43 px`、最大偏差 `1.00 px`），于北侧临路屏面及两端开架内增设深炭灰半透明钢框穿孔金属子格栅、斜向结构风撑及北侧斜坡折线收边压杆。
+3. **活动中心西/北/东三向场地与博翠湖西南湾滨水细节（[`src/yibin_streetscape.py`](../../src/yibin_streetscape.py)，`Y03` 图 004/009/010/012）**：
+   - **西南湾水上深褐色木质亲水浮台/音乐码头**：落位活动中心西南开阔水湾（`z = -1.36 m`，水面 `-1.58 m` 上浮 `0.22 m`），配水下浮箱、深钢护边、系缆桩、岸缘短栈桥与微光边灯，与岸线苇丛及相机路径零碰撞。
+   - **西侧浅灰花岗岩斜坡挡墙与明代黄桷古树石池**：沿建筑西缘构筑长 32 m、高 `0.28 -> 1.70 m` 缓坡拉缝花岗岩挡墙与不锈钢护栏，并围绕既有 1.39× 古树（活动中心局部 `(-42.9, -7.6)`）补齐圆形花岗岩保护树池。
+   - **北侧下沉式后勤坡道**：于北侧临路区间构筑双侧阶梯花岗岩挡墙、护栏、雨水明沟篦子与内凹卷帘设备门框。
+   - **东侧白线垂直停车位、宽幅花岗岩入口踏步无框玻璃护栏与滨湖家具**：在东立面密肋白色遮阳板前（避让既有非机动车架）增设 5 席白线停车位与挡车器；东向滨湖缓坡补齐 4 级花岗岩宽踏步与两侧无框玻璃护栏，并沿湖滨石板步道增设 3 座深炭灰金属条板靠背长椅与 8 盏拉丝不锈钢圆柱草坪地灯。
+4. **全套自动化校验（Blender 5.2.6 LTS + Python 3.12）**：
+   - `tools/review_yibin.py`：0 越界、0 重叠、8 镜头 0 穿模。
+   - `tools/verify_yibin_details.py`（纯 Python + Blender）：三档全部通过 `mesh.validate()`（街景 52,296 / 38,984 / 13,152 三角面；运动区 652,212 / 485,492 / 73,174 三角面；屋面 216,898 / 185,170 / 2,266 三角面）。
+   - `tools/verify_yibin_auditorium.py -- --mesh`：三档轮廓 RMS `1.87 / 0.43 px`（`f=930 px`）全部通过。
+   - `tools/verify_yibin_waterfront.py` & `tools/verify_yibin_shore.py`：381 条台阶射线、38 处立柱净空、1,584 条基坑射线及全部岸石/植物校验通过。
+   - `tools/verify_yibin_facades.py`：38 分翼、8 中庭三档全部通过（4,091,313 / 1,667,543 / 363,102 三角面）。
+
+## R74 · Cycle 3 全校建筑室内扩展与立面细部构造（`yibin_interiors_ext.py`）
+
+围绕宜宾校区建筑室内外一体化深化目标，新增 [`src/yibin_interiors_ext.py`](../../src/yibin_interiors_ext.py)（全套 `ybi_*` 独立材质，支持 LOD 0/1/2 三档轻量化）及独立校验与 Cycles 室内审图脚本 [`tools/verify_yibin_interiors_ext.py`](../../tools/verify_yibin_interiors_ext.py)，在保持全部既有 `verify_yibin_*.py` 回归探针零回退前提下完成 6 类重点建筑室内与外立面收口细化：
+
+1. **二期食堂（`S05`，88 × 48 m）1F–2F 通高餐厅室内**：开放前部两层就餐大厅内胆，建齐抛光地砖、瓷砖贴面结构柱、8 处不锈钢售饭窗口（玻璃防飞沫罩、托盘滑轨、背光招牌灯箱）、成列 4/6 座实木与多彩餐桌椅、中央开敞大踏步楼梯与双侧玻璃栏板扶梯，以及木纹声学格栅吊顶与条形 LED 灯带（LOD 0 = `70,100` 三角面）。
+2. **悦彬楼（`1280199191`）两层挑空石材大堂与高层办公空间**：在主入口门厅后开敞 18 m 宽两层挑空石材大厅，配置拼花大理石地坪、洞石柱、胡桃木与大理石前台、通高木格栅背景墙与壁挂铜质圆形徽章、双开拉丝不锈钢电梯门、多座软包沙发与大理石茶几休憩区及 3 组吊装暖铜环形吊灯，并在 2F–6F 沿窗补齐会议桌、座椅与顶灯（LOD 0 = `105,356` 三角面）。
+3. **彭炳楼弧廊（`S15`）圆形采光展读中庭**：将顶板与中央采光穹顶改为环形开口并采用透明弧面玻璃，使自然光直洒室内；建齐同心水磨石地坪与铜分隔条、中央环形实木座凳与多枝室内榕树花池、8 组向心陈列彩色书架与玻璃展柜、二层环形玻璃护栏阅览走马廊及 16 道径向木梁吊顶（LOD 0 = `18,584` 三角面）。
+4. **教学/实验楼窗后室内与全校立面细部收口**：为非 `roomed` 教学楼与实验楼补齐窗后阶梯课桌椅、绿板与智慧大屏、讲台、工程实验钢架操作台、仪器控制台、实验圆凳及黄色行车轨道；为教学、实验、办公与食堂分翼统一增设转角铝合金落水管与雨水弯头、入口风幕机、铜框建筑铭牌与檐口滴水压顶（实验楼 LOD 0 = `97,570` 三角面）。
+5. **图书馆 2F–7F 高层阅览书架与台灯**：在不触碰 `verify_yibin_atrium.py` 全部通行射线及 `verify_yibin_landmarks.py` 窗洞探针前提下，于既有 `y = ±16.2` 阅览桌装配暖铜双臂台灯，沿南北内墙（`y = ±19.15`）与东翼阅览区（`x = +16.0`）补齐满载彩色书块的实木钢架书柜（新增 LOD 0 = `58,128` 三角面）。
+6. **宿舍与公寓首层门厅及上床下桌可见室内**：于各长翼首层玻璃门厅后增设值班台、水磨石地坪与休憩凳，并于高层窗后内退区补齐「上床下桌」书桌护栏及公寓起居室剪影（严格保留 `check_residence` 窗格数与材质面积约束）。
+7. **自动化校验与 5 帧 Cycles 室内审图（Blender 5.2.6 LTS）**：
+   - `tools/verify_yibin_interiors_ext.py -- --render`：6 类模块三档全部通过 `mesh.validate()` 与 `LOD 0 > LOD 1 >= LOD 2`，并输出 5 张 Cycles 16 spp 室内审计图至 `outputs/yibin/audit_interiors/`（均已逐张目视复核通过）。
+   - `tools/verify_yibin_atrium.py` & `tools/verify_yibin_landmarks.py`：图书馆三档（LOD 0 = `1,490,787` 三角面、595 处立面开口、全部闭体积与 7 层环廊/楼梯/天窗探针）100% 通过。
+   - `tools/verify_yibin_details.py`（Python + Blender）、`tools/verify_yibin_facades.py`（38 分翼、8 中庭，LOD 0 = `4,236,549` 三角面，>3 m 探针 `980/1,657`）与 `tools/review_yibin.py` 100% 通过。
+
+## R75 · Cycle 3B 实景照片室内外对照深化（`Y03`/`Y08`/`Y19–Y20`/`Y23`/`Y46`）
+
+对照 `docs/yibin/research.md` Cycle 3B 新增实景照片（学生活动中心大堂 `Y03` 014/018、西立面字标与古树池 `Y08` 08、中轴草坪 `I ♥ CDTU` `Y08` 23、二期宿舍「成工之家」服务台 `Y08` 18、食堂焦糖格栅与餐桌 `Y23` 682/684、标准教室及计算机机房 `Y23` 674/675），完成以下 6 项实景深化并同步修复 R74 审图细微反馈：
+
+1. **学生活动中心室内大堂与西立面招牌（[`src/yibin_interiors_ext.py`](../../src/yibin_interiors_ext.py)、[`src/yibin_buildings_detail.py`](../../src/yibin_buildings_detail.py)、[`src/yibin_facades.py`](../../src/yibin_facades.py)，`Y03` 014/018、`Y08` 08）**：
+   - 新增 `build_activity_foyer_ext()`：在活动中心门厅后部（`y ∈ [-d/2 + 4.4, -d/2 + 9.2]`，完全保留 `check_rooms` 3 m 探针净深）构筑深炭灰花岗岩镜面地坪（`ybi_charcoal_granite`）、黑钢菱形格栅嵌暖橡木条吊顶（`ybi_diagrid_steel` + `ybi_baffle_wood`）、灰花岗岩与胡桃木相间社交台阶坐阶，以及香槟古铜双跑折返楼梯（`ybi_champagne_bronze`）。
+   - 新增 `activity_west_signage()`：于西翼明代黄桷古树背后立面增设内凹建筑阴影盒与 3D 几何体块字标 `STUDENT ACTIVITY CENTER`（零独立字体对象）。
+2. **食堂（`S05`）实景焦糖格栅吊顶与餐具细化（[`src/yibin_interiors_ext.py`](../../src/yibin_interiors_ext.py)，`Y23` 682/684）**：
+   - 升级为深炭灰吊顶空腔下 34 道高密度焦糖木纹格栅（`LOD 0`）+ 售饭区白色平顶过渡、灰纹大理石方柱与售饭窗台（`ybi_marble_grey`）、连续发光美食灯箱，以及哑黑弧钢腿配圆角横木靠背的四座橡木餐桌椅（`s05` LOD 0 = `102,860` 三角面）。
+3. **教学楼/实验楼教室与计算机机房实景对齐（[`src/yibin_interiors_ext.py`](../../src/yibin_interiors_ext.py)，`Y23` 674/675）**：
+   - 教室前墙增配四联推拉白板（`ybi_whiteboard`）及左侧 `500 × 187 mm` 发光红字 LED 数码钟（`ybi_clock_red`）；标准教室改用灰橙讲台配三列双走道蜂蜜橡木钢架课桌（`ybi_honey_oak` `#D9944A`）；实验楼奇偶开间交替布局工程实验操作台与白框磨砂玻璃隔断计算机机房（`lab` LOD 0 = `91,810` 三角面）。
+4. **宿舍「成工之家」门厅与彭炳弧廊透明展柜抛光（[`src/yibin_interiors_ext.py`](../../src/yibin_interiors_ext.py)，`Y08` 18）**：
+   - 宿舍首层服务台增设浅米石材背景墙、宝蓝（`ybi_royal_blue` `#1D4B8C`）主题横带及双侧蓝白值班制度牌（`dorm` LOD 0 = `91,734` 三角面）。
+   - 响应 R74 审图细微建议，将彭炳弧廊展柜改用四铜柱加高透薄玻璃罩（`ybi_vitrine_glass`，透射 0.82）并提升中心室内榕树球冠分段与深绿叶片质感（`rotunda` LOD 0 = `20,804` 三角面）。
+5. **校内实景景观小品（[`src/yibin_streetscape.py`](../../src/yibin_streetscape.py)，`Y08` 08/23）**：
+   - 围绕活动中心西侧明代黄桷古树（距既有树干中心仅 `0.07 m`）升级为三层退台同心浅白花岗岩树池（`r = 3.82 / 3.32 / 2.82 m`），前场补齐双根细长银色景观光柱（距最近树木 ≥ `2.47 m`），西南湾亲水浮台旁增设黄色临水安全警示牌（`ybs_safety_yellow`）。
+   - 在图书馆前中轴大草坪东段（`(204.6, -33.5)`，距最近物件 `30.5 m`、距相机轨迹 `31.4 m`）新增纯白立体 `I ♥ CDTU`（深红立面爱心）打卡雕塑地标。
+6. **全套自动化回归与 6 帧 Cycles 审图（Blender 5.2.6 LTS，全部退出码 0）**：
+   - `tools/review_yibin.py`：0 越界、0 重叠、8 镜头 0 穿模。
+   - `tools/verify_yibin_details.py`（Blender）：三档通过（街景 `53,300 / 39,988 / 13,856`、运动区 `652,212 / 485,492 / 73,174`、屋面 `216,898 / 185,170 / 2,266` 三角面）。
+   - `tools/verify_yibin_facades.py`：38 分翼、8 中庭三档全部通过（LOD 0/1/2 = `4,286,149 / 1,775,055 / 363,150` 三角面，窗后 >3 m 净深探针 LOD 0 = `977/1,657`、LOD 1 = `887/1,483`）。
+   - `tools/verify_yibin_auditorium.py -- --mesh`（`f=930 px` 垂向 RMS = `0.43 px`）、`verify_yibin_atrium.py`、`verify_yibin_landmarks.py`、`verify_yibin_waterfront.py`、`verify_yibin_shore.py`、`check_yibin_gym.py` 100% 通过。
+   - `tools/verify_yibin_interiors_ext.py -- --render`：全部 6 类模块三档校验通过，并输出 6 张 Cycles 审计图（含新增 `06_activity_foyer.png`）均已逐张目视复核无穿模、无浮空。
+
+## R76 · Cycle 4 教学院落花园、实景立面细部、入口导视与蓝调古树庭院（`Y23` 670–712、`Y03` 033）
+
+对照 `docs/yibin/research.md` Cycle 4 全量高清图集实证及 `#81` 审图微调建议，完成以下 7 项校内精细化升级与全套 10 项 Blender 回归校验：
+
+1. **彭炳楼 A 与附院（`S13–S15`）立体木栈道庭院花园（[`src/yibin_buildings_detail.py`](../../src/yibin_buildings_detail.py)、[`src/yibin_streetscape.py`](../../src/yibin_streetscape.py)，`Y23` 676–678）**：
+   - 将彭炳弧廊（`S15`）西侧弧形陶土坡道升级为暖陶土橙塑木踏面（`ybd_composite_wood` `#D68054`）+ 无框玻璃护栏与不锈钢顶扶手；
+   - 于彭炳楼 A 内部下沉庭院（`22 × 31 m`，严格保持 9 处 `verify_yibin_facades` 标高探针落在 `0.068–0.12 m < 0.17 m` 且零共面闪烁）及彭炳 A–S14/S15 校外口袋草坪（`(331.5, 18.2)`，距周边建筑 ≥ 5 m、距物件 ≥ 8 m）构筑折线形暖橙塑木步道、三阶白石+塑木阶梯看台坐阶、兴文石海灰白景石、白色方形汀步石与圆形白色树池。
+2. **彭炳楼 A / 藻青楼 A 立面细部、统一蓝白导视牌与暖光大堂（[`src/yibin_buildings_detail.py`](../../src/yibin_buildings_detail.py)、[`src/yibin_interiors_ext.py`](../../src/yibin_interiors_ext.py)、[`src/yibin_facades.py`](../../src/yibin_facades.py)，`Y23` 670–673）**：
+   - 彭炳楼 A 侧翼增设白肋夹通高水平陶土铜百叶带（`#B5613B`）、深炭灰冲孔金属楼梯竖槽及斜切深灰异形凹窗框；
+   - 藻青楼 A 侧翼转角增设深灰冲孔金属网屏，内庭院（严格避让 9 处标高探针）补齐 4 座白色伞形休闲遮阳亭椅与斜臂银灰庭院灯；
+   - 两栋主教学楼正门外均增立标准上蓝（`#3C78C4`）下白立式楼栋导视牌，门内中央过厅增设暖米大理石墙地、黑框双开玻璃拉手门与暖光灯膜黑格栅吊顶（`build_academic_coffered_lobby`，完全保留 `check_rooms` 3 m 探针净深）。
+3. **知行苑底层「菜鸟驿站」与翠竹苑一期食堂前立面（[`src/yibin_buildings_detail.py`](../../src/yibin_buildings_detail.py)，`Y23` 709/711/712）**：
+   - 知行苑长翼（`w >= 70 m`）首层斜挑焦糖木门头补齐白色店招字带，石板前场增设 2 台带包裹的铁丝网移动快递笼车与 2 座黑铁艺花纹木条长椅；
+   - 翠竹苑一期食堂（`1280199186`）正门升级为 4 根纯白通高方柱支承的两层纯白悬挑门廊大盒、最左侧通高外置玻璃楼梯间（含内置可见白色混凝土折跑梯段）及前广场黄黑条纹短防撞桩。
+4. **学生活动中心古树枯山水下沉庭院、背光招牌及 `#81` 审图微调（[`src/yibin_buildings_detail.py`](../../src/yibin_buildings_detail.py)、[`src/yibin_streetscape.py`](../../src/yibin_streetscape.py)，`Y03` 033）**：
+   - 将西翼 `STUDENT ACTIVITY CENTER` 移至竖向遮阳板上方纯白实墙檐带（`z_mid = SILL + 0.83h`，正面顺读不镜像）并嵌入强暖金内透洗墙背光（`ybd_warm_backlight`）；
+   - 古树石池外径收紧至 `r = 3.15 m` 彻底避让石板步道，双银灰灯柱移至草坪区并装配双面纯白发光 LED 柱面（`ybs_totem_glow`），挡墙内侧补齐深灰砾石禅意枯山水床、9 块白色矩形汀步石与 5 丛修竹；
+   - 响应 `#81` 审图意见，将中轴草坪 `I ♥ CDTU` 的暗红爱心重建为平滑 3D 参数化心形挤出网格（尖底清晰、无方盒畸变）。
+5. **全套 10 项自动化回归与 5 帧 Cycles 近景目视审计（Blender 5.2.6 LTS，全部退出码 0）**：
+   - `py_compile` & `tools/review_yibin.py`：0 越界、0 重叠、8 镜头 0 穿模。
+   - `tools/verify_yibin_details.py`（街景 `55,156 / 41,844 / 13,864` 三角面）、`verify_yibin_auditorium.py -- --mesh`（`f=930 px` 垂向 RMS = `0.43 px`）、`verify_yibin_facades.py`（38 分翼、8 中庭，LOD 0/1/2 = `4,299,857 / 1,781,855 / 363,762` 三角面，>3 m 探针 `977/1,657`）、`verify_yibin_interiors_ext.py`、`verify_yibin_atrium.py`、`verify_yibin_landmarks.py`、`verify_yibin_waterfront.py`、`verify_yibin_shore.py`、`check_yibin_gym.py` **10/10 全部通过**。
+
+## R77 · Cycle 5 图书馆临湖双草顶低翼、仲弘楼赭金百叶、知行苑学习洗衣室内与修竹精修（`Y_lake_lib_back`、`Y27`、`Y08-19/20`、`Y23-689`）
+
+对照 `docs/yibin/research.md` Cycle 5 终版考证及 `#91` 审图细微建议，完成 4 项精细深化并通过全套 10 项 Blender 回归校验与 6 帧 Cycles 近景审计：
+
+1. **图书馆临湖侧双草顶低翼及 `S10` 陶土铜端墙（[`src/yibin_streetscape.py`](../../src/yibin_streetscape.py)、[`src/yibin_buildings_detail.py`](../../src/yibin_buildings_detail.py)，`Y_lake_lib_back`）**：
+   - 在图书馆（`1280204336`）临湖背立面左右草坪翼缘（严格避让 `yibin_landmarks.library` 既有北翼包围盒与所有树植/相机路径，局部 `(-34.0, +37.0)` 与 `(+38.5, +35.0)`，距最近物件 ≥ `21.5 m`、距相机 ≥ `111 m`）增设两座覆土绿屋面低矮临湖亭翼：西翼为**斜折纯白混凝土悬挑折板壳 + 深灰幕墙 + 绿草覆土屋顶**；东翼为**L 形纯白悬挑门廊 + 暖陶土橙端墙（`#C86C40`）+ 绿草屋顶**；
+   - 教工公寓东（`S10`，10F）右侧端墙补齐暖陶土铜立面饰板（`ybd_s10_terracotta` `#A86250`）与竖向凹缝肋条。
+2. **仲弘楼（`1280204331`，`waterside`）北院实景立面配色与杜鹃花庭院（[`src/yibin_buildings_detail.py`](../../src/yibin_buildings_detail.py)、[`src/yibin_facades.py`](../../src/yibin_facades.py)，`Y27`）**：
+   - 新增 `zhonghong_detail()`：在 4 层外露立面沿层间增设 **3 道连续白色预制混凝土水平通长腰带**、非临湖正立面翼缘补齐 **3 道暖芥黄/赭铜色竖向冲孔铝百叶凹带（`#C88E38`）夹深炭灰钢框阴影边（`#2F3C46`）** 与每层左右交错拉槽白混凝土端墙，屋顶增设白色钢制安全护栏（100% 保持 `-Y` `check_rooms` 3 m 探针畅通）；
+   - 于仲弘楼北院（`13 × 13 m`）内庭院增设低矮绿草坪、白色矩形十字汀步石及四角粉紫杜鹃灌木丛（9 处 `verify_yibin_facades` 标高探针严格位于 `0.068–0.105 m < 0.17 m`）。
+3. **知行苑首层公共学习区、静音自习间与公共洗衣房室内（[`src/yibin_interiors_ext.py`](../../src/yibin_interiors_ext.py)、[`tools/verify_yibin_interiors_ext.py`](../../tools/verify_yibin_interiors_ext.py)，`Y08-19/20`、`Y23-689`）**：
+   - 于知行苑长翼（`w >= 55 m`）首层玻璃门厅两侧窗后空间完整落位三大公共室内功能区（零触碰 `+Y` 窗格与 `check_residence` 约束）：左侧**学习休憩区**（双组蜂蜜橡木通透书格配彩色书块 + 三组圆木桌与奶油色休闲椅）、中右**静音自习间**（双排带弧翼隔板与带锁顶柜的蜂蜜橡木独立卡座 + 黑色弓形椅）、最右**公共洗衣房**（半高米色瓷砖隔墙双侧排布白色波轮洗衣机），新增第 7 张室内审计图 `07_zhixing_study_laundry.png`。
+4. **修竹精修（[`src/yibin_streetscape.py`](../../src/yibin_streetscape.py)，响应 `#91` 建议）**：
+   - 将学生活动中心西侧挡墙下 5 丛竹林由多面球冠全面重构为**三段微弧纤细竹竿（`ybs_bamboo_cane`）+ 交错细长竹叶扇片（`ybs_bamboo_leaf`，零球体）**，同步消除白色古树石池接缝微叠角。
+5. **全套 10 项自动化回归与 6 帧 Cycles 目视审计（Blender 5.2.6 LTS，全部退出码 0）**：
+   - `py_compile` & `tools/review_yibin.py`：0 越界、0 重叠、8 镜头 0 穿模。
+   - `tools/verify_yibin_details.py`（街景 `56,120 / 42,808 / 14,036` 三角面）、`verify_yibin_auditorium.py -- --mesh`（`f=930 px` 垂向 RMS = `0.43 px`）、`verify_yibin_facades.py`（38 分翼、8 中庭，LOD 0/1/2 = `4,344,197 / 1,814,387 / 367,554` 三角面，>3 m 探针 `977/1,657`）、`verify_yibin_interiors_ext.py`（`dorm` LOD 0/1/2 = `94,998 / 44,864 / 16,098`）、`verify_yibin_atrium.py`、`verify_yibin_landmarks.py`、`verify_yibin_waterfront.py`、`verify_yibin_shore.py`、`check_yibin_gym.py` **10/10 全部通过**。

@@ -142,16 +142,19 @@ def glass(m):
     if hasattr(m,'surface_render_method'):m.surface_render_method='DITHERED'
 
 
-def pane_mask(layer):
+def pane_mask(layer, pidu=False):
     """First-surface coverage for the mist pass. Never used for colour."""
-    name='YB glazing'
+    name='PD glazing' if pidu else 'YB glazing'
     if not layer.aovs.get(name):
         mask=layer.aovs.add()
         mask.name=name
         mask.type='VALUE'
     for m in bpy.data.materials:
         if not m.node_tree or not m.name.startswith(('glass','room_lobby_pane','room_lobby_door',
-                                                     'yb_cornercoat','yb_glasscap','lake_screen')):
+                                                     'yb_cornercoat','yb_glasscap','lake_screen',
+                                                     'pd_glass','pd_city_win','pd_lib_glass',
+                                                     'pd_clear_glass','pd_changhong_glass',
+                                                     'pd_teal_glass','pdi_glass')):
             continue
         nt=m.node_tree
         if any(n.bl_idname=='ShaderNodeOutputAOV' and n.aov_name==name for n in nt.nodes):
@@ -254,12 +257,18 @@ def optics(scene):
     sc=scene
     sc.view_layers[0].use_pass_mist=True
     sc.view_layers[0].pass_alpha_threshold=.01
-    mask=pane_mask(sc.view_layers[0])
+    pidu=scene.get('campus')=='pidu'
+    mask=pane_mask(sc.view_layers[0],pidu)
+    # Both terrains share the same true camera-depth transfer. Pidu's layer
+    # of humid air covers the full 6 km context and has no mountain horizon.
+    decay, strength, colour = (2.57, .79, (.73,.845,.98,1.)) if pidu else (
+        _AIR_DECAY, _AIR_STRENGTH, _AIR_COLOUR)
+    air_depth=4150. if pidu else _AIR_DEPTH
     world=sc.world
-    world.mist_settings.start=_AIR_START
-    world.mist_settings.depth=_AIR_DEPTH
+    world.mist_settings.start=22. if pidu else _AIR_START
+    world.mist_settings.depth=air_depth
     world.mist_settings.falloff='LINEAR'
-    tree=bpy.data.node_groups.new('宜宾 · 镜头与空气透视','CompositorNodeTree')
+    tree=bpy.data.node_groups.new(('郫都' if pidu else '宜宾')+' · 镜头与空气透视','CompositorNodeTree')
     sc.compositing_node_group=tree
     tree.interface.new_socket(name='Image',in_out='OUTPUT',socket_type='NodeSocketColor')
     def node(typ,label,x,y):
@@ -285,8 +294,8 @@ def optics(scene):
     # air across the leaf silhouette. Limit correction to a 12 m optical
     # path, with the unfiltered, antialiased distance as the anchor.
     delta=calc('SUBTRACT',blur.outputs[0],render.outputs['Mist'],-1110,-458)
-    delta=calc('MAXIMUM',delta,-12./_AIR_DEPTH,-916,-464)
-    delta=calc('MINIMUM',delta,12./_AIR_DEPTH,-716,-461)
+    delta=calc('MAXIMUM',delta,-12./air_depth,-916,-464)
+    delta=calc('MINIMUM',delta,12./air_depth,-716,-461)
     held=calc('ADD',render.outputs['Mist'],delta,-1095,-703)
     # Transparent paths can end at any distance behind the pane. They
     # carry noisy coverage even after the beauty image is denoised.
@@ -296,19 +305,19 @@ def optics(scene):
     change=calc('SUBTRACT',blur.outputs[0],held,-652,-770)
     change=calc('MULTIPLY',change,amount,-474,-762)
     optical=calc('ADD',held,change,-277,-725)
-    neg=calc('MULTIPLY',optical,-_AIR_DECAY,-1050,-175)
+    neg=calc('MULTIPLY',optical,-decay,-1050,-175)
     falloff=calc('POWER',2.7182818,neg,-868,-162)
     depth=calc('SUBTRACT',1.,falloff,-650,-130)
-    density=calc('MULTIPLY',depth,_AIR_STRENGTH,-424,-96)
+    density=calc('MULTIPLY',depth,strength,-424,-96)
     scatter=node('ShaderNodeMix','远处空气散射',-160,280)
     scatter.data_type='RGBA';scatter.clamp_factor=True
     def slot(s,key):return next(t for t in s if t.identifier==key)
     link(density,slot(scatter.inputs,'Factor_Float'))
     link(render.outputs['Image'],slot(scatter.inputs,'A_Color'))
-    link(_AIR_COLOUR,slot(scatter.inputs,'B_Color'))
+    link(colour,slot(scatter.inputs,'B_Color'))
     sat=node('CompositorNodeHueSat','日光色彩',101,272)
     link(slot(scatter.outputs,'Result_Color'),sat.inputs['Image'])
-    sat.inputs['Saturation'].default_value=1.02
+    sat.inputs['Saturation'].default_value=.932 if pidu else 1.02
     bloom=node('CompositorNodeGlare','高光微溢',332,272)
     bloom.inputs['Type'].default_value='Fog Glow'
     bloom.inputs['Quality'].default_value='High'
@@ -324,6 +333,7 @@ def optics(scene):
     out=node('NodeGroupOutput','底片输出',805,272)
     link(lens.outputs[0],out.inputs[0])
     sc.render.use_compositing=True
+    if pidu:return  # The Pidu edit sets focus from its own positions.
     cam=sc.camera.data
     cam.dof.use_dof=True
     cam.dof.aperture_fstop=8.0
@@ -357,8 +367,9 @@ _SCANS = {
     'concrete': ('concrete_wall_009',1.805,1.28,.45,.58),
     'cdtuf_panel': ('concrete_wall_009',1.805,2.34,.16,.19),
     'plaster': ('concrete_wall_009',1.805,2.55,.17,.28),
-    'yb_lime': ('concrete_wall_009',1.805,2.45,.19,.32),
-    'yb_ivory': ('concrete_wall_009',1.805,2.48,.17,.29)
+    'yb_lime': ('concrete_wall_009',1.805,1.96,.23,.36),
+    'yb_sand': ('concrete_wall_009',1.805,1.86,.19,.34),
+    'yb_ivory': ('concrete_wall_009',1.805,2.02,.17,.30)
 }
 
 
@@ -464,6 +475,20 @@ def scans(m):
         else:
             tones=g.mix((.51,.53,.55,1.),(1.2,1.17,1.12,1.),field,-770,-2420)
         colour=g.mix(colour,tones,.74,-120,965,mode='MULTIPLY')
+    if m.name in ('yb_lime','yb_ivory','yb_sand'):
+        # Runoff follows gravity over horizontal panel joints. Object
+        # coordinates keep a stain continuous around a folded corner.
+        pos=g.node('TexCoord',-2080,-3540,'立面米制坐标').outputs['Object']
+        z=g.node('SeparateXYZ',-1830,-3890)
+        g.set(z.inputs[0],pos)
+        fall=g.vec('MULTIPLY',pos,(4.32,4.58,.19),-1870,-3420)
+        flow=g.noise(fall,1.77,4.1,-1650,-3420,'雨淋细纹')
+        drip=g.remap(flow,.492,.728,0.,1.,-1440,-3370)
+        low=g.remap(z.outputs['Z'],.17,2.41,.32,.063,-1470,-3720,'近地水溅')
+        parapet=g.remap(z.outputs['Z'],33.,40.2,0.,.23,-1470,-3930,'檐口风化')
+        density=g.op('ADD',low,parapet,-1220,-3660)
+        intensity=g.op('MULTIPLY',density,drip,-948,-3510)
+        colour=g.mix(colour,(.24,.23,.20,1.),intensity,17,712,mode='MULTIPLY')
     if m.name=='paving':
         colour=g.mix(colour,finish,1.,62,430,mode='MULTIPLY')
     elif key=='grass_ground':
