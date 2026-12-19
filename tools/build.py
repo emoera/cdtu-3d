@@ -148,10 +148,16 @@ def asset(kind,level,seed):
     return cache[key]
 planting_gaps = plan.get('planting_gaps', {})
 skipped = 0
+original_props = len(plan['props'])
+if not pidu:
+    # Zhonghong plaza beds go last, so every earlier row keeps its seed.
+    import yibin_zhonghong
+    plan['props'] += yibin_zhonghong.props(plan)
 for row,(kind,x,y,z,a,s,level,seed) in enumerate(plan['props']):
     if row in cycle_seeds:seed=cycle_seeds[row]
     skipped += planting_gaps.get(row, 0)
     i = row + skipped
+    if not pidu and row<original_props and yibin_zhonghong.clears(plan,x,y):continue
     if not pidu and kind in botany.KINDS:
         if z>4 and kind in botany.TREES:continue
         # Filter after enumeration, preserving every other plant's seed.

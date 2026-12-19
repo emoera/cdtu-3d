@@ -1318,7 +1318,13 @@ def floor_zone(f,side,z,pitch,depth,seed,*,start=-.35,office=False,gap=0.,study=
     length = f.length-2*border
     if length<2.4 or depth<1.32:
         return
-    zones = [(0.,length)] if gap<=0 else [(s*(length+gap)/4,(length-gap)/2) for s in (-1,1)]
+    if isinstance(gap,tuple):
+        # An off-centre passage given as (centre, width).
+        c,cw = gap
+        zones = [((lo+hi)/2,hi-lo) for lo,hi in ((-length/2,c-cw/2),(c+cw/2,length/2))
+                 if hi-lo>2.4]
+    else:
+        zones = [(0.,length)] if gap<=0 else [(s*(length+gap)/4,(length-gap)/2) for s in (-1,1)]
     for middle,section in zones:
         n = max(1,round(section/7.98))
         w = section/n
@@ -1551,7 +1557,7 @@ def lake_band(f,x,width,z,step,rng,course=0,wide=None):
     f.box(a,-.002,mid,.065,.641,clear,'lake_trim')
 
 
-def _lake_base(f,step):
+def _lake_base(f,step,opening=None):
     """Screen the end arcade only. Keep its existing recessed glazing."""
     span = f.length/7
     height = step-.327
@@ -1562,6 +1568,9 @@ def _lake_base(f,step):
         for offset in (-.33,.27):
             pitch = span*.197
             u = x+offset*span
+            if opening and abs(u-opening[0])<opening[1]*.5+pitch*.5:
+                # Leave the through-passage open (issue #4, photo 46).
+                continue
             _lake_panel(f,u,pitch,mid,height,-.045)
             for sign in (-1,1):
                 f.box(u+sign*pitch*.5,-.117,mid,.079,.281,height,'lake_trim')
@@ -1582,7 +1591,7 @@ def _lake_curtain(f,x,width,bottom,height,rng):
         f.box(x,.05,bottom+height*(.5+sign*.5),width+.25,.731,.185,'cdtuf_panel')
 
 
-def lakeside(f,side,z0,step,n,seed,exposed=None):
+def lakeside(f,side,z0,step,n,seed,exposed=None,opening=None):
     """Zhonghong, with one arrangement of openings across all three LODs."""
     _lake_palette(f.b)
     rng = Random(str(seed)+'lake'+str(side))
@@ -1649,7 +1658,7 @@ def lakeside(f,side,z0,step,n,seed,exposed=None):
     if tower:
         _lake_curtain(f,tower_x,bay,z0,2*step,rng)
     if end:
-        _lake_base(f,z0)
+        _lake_base(f,z0,opening)
     top = z0+n*step
     # The fascia stops at the roof re-entrant corners of the joined wings.
     for lo,hi in (((-length/2,length/2),) if exposed is None else exposed):

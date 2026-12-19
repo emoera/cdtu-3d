@@ -164,6 +164,13 @@ def _porch(f, u, span, height):
             f.box(u+s*.27*span, .8, canopy-.112, .54, .12, .041, 'light')
 
 
+def _span(passage):
+    """A passage is a width centred on the -y wing, or (centre, width)."""
+    if not passage:
+        return None
+    return tuple(passage) if isinstance(passage, tuple) else (0., passage)
+
+
 def _ring(b, w, d, hole, bottom, top, material, passage=0.):
     """An open court has load-bearing perimeter wings on all four sides."""
     if not hole:
@@ -171,12 +178,15 @@ def _ring(b, w, d, hole, bottom, top, material, passage=0.):
         return
     ix, iy = hole
     z, h = (bottom+top)*.5, top-bottom
+    cut = _span(passage)
     for sign in (-1,1):
         b.box((sign*(ix+w)/4,0,z),((w-ix)/2,d,h),material)
         y = sign*(iy+d)/4
-        if sign<0 and passage>0:
-            for s in (-1,1):
-                b.box((s*(ix+passage)/4,y,z), ((ix-passage)/2,(d-iy)/2,h),material)
+        if cut and (sign<0 or cut[2:3]==(True,)):
+            c, width = cut[:2]
+            for lo, hi in ((-ix/2, c-width/2), (c+width/2, ix/2)):
+                if hi-lo > .001:
+                    b.box(((lo+hi)/2,y,z), (hi-lo,(d-iy)/2,h),material)
         else:
             b.box((0,y,z),(ix,(d-iy)/2,h),material)
 
@@ -213,7 +223,7 @@ def _zhonghong_lights(f, z, level):
     f.box((left+end)/2,-.11,mid,end-left,.23,height,'cdtuf_panel')
 
 
-def _gallery(b, hole, level, floors, gallery, gap, *, north_court=False):
+def _gallery(b, hole, level, floors, gallery, gap, *, north_court=False, cut=None):
     """Inner walkways project from the backing. Their railings face inward."""
     ix, iy = hole
     b.box((0,0,.026),(ix+2*gallery,iy+2*gallery,.052),'paving')
@@ -247,6 +257,12 @@ def _gallery(b, hole, level, floors, gallery, gap, *, north_court=False):
             for j,u in enumerate(_centers(span,segments)):
                 if gap and k==2 and not i and abs(u)<gap*.54:
                     continue
+                # The -y court face runs right to left, so its u is -x.
+                if cut and k==2 and not i and abs(u+cut[0])<cut[1]*.5:
+                    continue
+                if (cut and cut[2:3]==(True,) and k==0 and not i
+                        and abs(u-cut[0])<cut[1]*.5):
+                    continue
                 width = span/segments-.47
                 if j%3==0:
                     f.box(u,-gallery+.056,z+1.22,1.33,.122,2.42,'frame')
@@ -278,6 +294,29 @@ _SHARED_ROOF = {
     ('waterside',36.,15.4): {2: ((-18.,9.894),(14.195,18.))},
     ('waterside',42.4,36.5): {0: ((-21.2,6.746),), 1: ((-17.647,18.055),)},
 }
+
+
+# One-storey through-passages from a plaza face into the court, as
+# (centre, width) along the -y wing. Zhonghong north wing: December 2026
+# photos in GitHub issue #4 show an open passage cut through the ground
+# floor right beside the inner plaza corner, where the lake wing meets it
+# at x = 6.87. It takes the arcade bay from 2.8 to 8.4; the part past the
+# corner is hidden behind the lake wing. Photo 46 looks straight through
+# to the dormitories on the far hillside, so the passage crosses the court
+# and the +y wing as well (the third value). Width estimated, not surveyed.
+_PASSAGES = {
+    ('waterside',42.4,36.5,(13,13)): (5.6,5.6,True),
+}
+
+def _face_cut(cut, side):
+    """The passage in a face's own u, for the -y face and a through +y face."""
+    if not cut:
+        return None
+    if side==0:
+        return cut[:2]
+    if side==2 and cut[2:3]==(True,):
+        return (-cut[0],cut[1])
+    return None
 
 
 def _roof(b,w,d,h,hole,seed,kind):
@@ -348,7 +387,8 @@ def _portal(f, u, w, h, recess):
                 f.box(u+s*.46*w,-recess+.202,1.85-.138*a,.44,.033,.023,'silver')
 
 
-def _arcade(f, side, level, depth, axis, gap, entrance, rng, glazed=False, dining=0.):
+def _arcade(f, side, level, depth, axis, gap, entrance, rng, glazed=False, dining=0.,
+            cut=None, soffit='cdtuf_ceiling'):
     """Set-back glazing and colonnade. Keep a passage to the internal court."""
     length = f.length-depth*2
     if length < 1:
@@ -362,6 +402,8 @@ def _arcade(f, side, level, depth, axis, gap, entrance, rng, glazed=False, dinin
     for i in range(count+1):
         u = (i/count-.5)*length
         if not side and gap and abs(u)<gap/2+.18:
+            continue
+        if cut and abs(u-cut[0])<cut[1]/2-.1:
             continue
         if side%2 and i in (0,count):
             continue
@@ -379,6 +421,8 @@ def _arcade(f, side, level, depth, axis, gap, entrance, rng, glazed=False, dinin
             continue
         if side==0 and gap and abs(u)<gap*.52:
             continue
+        if cut and abs(u-cut[0])<cut[1]*.5:
+            continue
         if side==0 and entrance and i==(count//2 + (1 if gap else 0)):
             _portal(f,u,span-.05,level-.04,depth-.075)
             continue
@@ -395,7 +439,7 @@ def _arcade(f, side, level, depth, axis, gap, entrance, rng, glazed=False, dinin
         if f.lod<2:
             f.grid(u,-depth+.041,level*.5,span-.045,level-.19,4,2,'frame',.052)
             f.box(u,-depth*.62,level-.04,.55,.17,.055,'light')
-    f.box(0,-depth*.5,level+.032,f.length,depth,.10,'cdtuf_ceiling')
+    f.box(0,-depth*.5,level+.032,f.length,depth,.10,soffit)
 
 
 def _glazed_front(f, kind, h, pitch, count):
@@ -1161,6 +1205,9 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
     gallery = min(1.96,(w-hole[0])*.142,(d-hole[1])*.142) if hole else 0.
     inner = tuple(v+2*gallery for v in hole) if hole else None
     gap = min(hole[0]*.26,4.1) if main and hole and entrance else 0.
+    cut = _PASSAGES.get((kind,w,d,hole)) if hole and not gap else None
+    # The photos of Zhonghong show warm gold soffits under every overhang.
+    soffit = 'lake_trim' if kind=='waterside' else 'cdtuf_ceiling'
     pitch = h/floors
     arcaded = floors>1 and kind not in ('dorm','apartment','service') and min(w,d)>6
     inset = .394 if kind=='dorm' else .353
@@ -1176,10 +1223,10 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
     dining = yibin_refectory.opening(b,kind,w,d,h,floors,hole,entrance,ground)
     if arcaded:
         _ring(b,w-2*lower_core,d-2*lower_core,inner,0,pitch,
-              'room_paint' if roomed else 'cdtuf_shadow',gap or dining)
+              'room_paint' if roomed else 'cdtuf_shadow',gap or dining or cut)
         if dining:
             yibin_refectory.build(b,dining,pitch,ground,inner)
-        _ring(b,w,d,inner,pitch-.072,pitch+.031,'cdtuf_ceiling')
+        _ring(b,w,d,inner,pitch-.072,pitch+.031,soffit)
     _ring(b,w-2*upper_core,d-2*upper_core,inner,z0,h,
           'room_paint' if roomed else 'cdtuf_soffit')
     if roomed:
@@ -1192,20 +1239,29 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
             for sign in (-1,1):
                 sides[0].box(sign*(gap+.16)*.5,-(ground+lower_core)*.5,pitch*.5,
                              .161,lower_core-ground+.095,pitch,'room_paint')
+        for k in (0,2):
+            fc = _face_cut(cut,k)
+            if not fc:
+                continue
+            for sign in (-1,1):
+                sides[k].box(fc[0]+sign*(fc[1]+.16)*.5,-(ground+lower_core)*.5,
+                             pitch*.5,.161,lower_core-ground+.095,pitch,'room_paint')
     if hole:
         north = kind=='waterside' and (w,d)==(42.4,36.5) and hole==(13,13) and floors==4
-        _gallery(b,hole,pitch,floors,gallery,gap,north_court=north)
+        _gallery(b,hole,pitch,floors,gallery,gap,north_court=north,cut=cut)
     for i,f in enumerate(sides):
         rng = Random(f'{seed}|{i}')
         if kind=='office' and (w,d,h)==yibin_court.SIZE and floors==2 and i==3:
             yibin_court.build(b,f)
             continue
         if arcaded:
-            _arcade(f,i,pitch,ground,main,gap,entrance,rng,roomed,dining)
+            _arcade(f,i,pitch,ground,main,gap,entrance,rng,roomed,dining,
+                    _face_cut(cut,i),soffit)
         n = floors-int(arcaded)
         if roomed:
             rooms.floor_zone(f,i,0,pitch,lower_core-ground,seed,
-                             start=-ground,office=True,gap=gap if i==0 else 0)
+                             start=-ground,office=True,
+                             gap=(gap if i==0 else 0) or _face_cut(cut,i) or 0.)
             for j in range(1,floors):
                 rooms.floor_zone(f,i,pitch*j,pitch,upper_core-.35,seed,
                                  office=(j==1 and i==0))
@@ -1231,7 +1287,8 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
                 _office_corner(f,i-2,h,pitch)
         elif kind=='waterside':
             spans = _SHARED_ROOF.get((kind,w,d),{}).get(i)
-            rooms.lakeside(f,i,z0,pitch,n,seed,exposed=spans)
+            rooms.lakeside(f,i,z0,pitch,n,seed,exposed=spans,
+                           opening=_face_cut(cut,i) if cut else None)
         else:
             _ribbon(f,i,kind,z0,pitch,n,rng)
             if kind=='canteen' and i==0:
