@@ -1,6 +1,7 @@
-// Walkable elevations and conservative barriers derived from the loaded Yibin
+// Walkable elevations and conservative barriers derived from the loaded campus
 // GLB itself. All triangles use world XZ, with Y up. No independent map needed.
 import { Matrix4, Vector3 } from 'three';
+import { IndoorWalk, INDOOR_STEP } from './indoor-walk.js?v=66e2616c47caad52';
 
 const CELL = 12;
 const RADIUS = .31;
@@ -42,12 +43,14 @@ export class WalkSurface {
     this.library = null;
     this.theatre = null;
     this.gym = null;
+    this.interiors = new IndoorWalk();
     source.updateMatrixWorld(true);
     // Open a building's footing only when its own interior floor is present.
     // Older models with a solid core keep the original conservative boundary.
     source.traverse(obj => {
       if (!obj.isMesh) return;
       const name = obj.name + ' ' + obj.parent?.name;
+      this.interiors.register(obj,name);
       if (!this.theatre && /大礼堂.*观众席地坪/.test(name) && /^theatre_carpet(?:[._]\d+)?$/.test(obj.material.name)) {
         const world = obj.matrixWorld.clone();
         this.theatre = { world, inverse: world.clone().invert(), cells: new Map() };
@@ -70,6 +73,7 @@ export class WalkSurface {
       // Multi-material glTF meshes are split into unnamed or numbered children.
       const name = obj.name + ' ' + obj.parent?.name;
       const material = (obj.material.name || '').replace(/[._]\d+$/, '');
+      if (this.interiors.addMesh(obj,material)) return;
       let type;
       if (/拱桥/.test(name)) {
         // Never include the handrails or arch underside in the walk surface.
@@ -81,13 +85,27 @@ export class WalkSurface {
           world: obj.matrixWorld.clone(), inverse: obj.matrixWorld.clone().invert(),
           half: g.boundingBox.max.x, side: g.boundingBox.max.z - .75,
         };
+      } else if (/玉带桥/.test(name)) {
+        // Pidu's widened 2-lane asphalt Yudai Bridge, pedestrian footbridges,
+        // wooded lake island, Huxin Pavilion islet and Z-shaped Memorial boardwalk.
+        if (material === 'paving' || material === 'asphalt' || material === 'stone' || material === 'grass') type = 'boardwalk';
+        else if (material === 'white') type = 'rail';
+        else return;
+      } else if (/主轴礼仪/.test(name)) {
+        // Pidu's inverted ceremonial axis: central granite promenade, twin
+        // turquoise fountain canals and oval turnaround shrub bed.
+        if (material === 'paving') type = 'ground';
+        else if (material === 'pd_canal_tile') type = 'water';
+        else if (material === 'pd_crossing') type = 'boardwalk';
+        else if (material === 'pd_hedge_green' || material === 'pd_purple_shrub') type = 'wall';
+        else return;
       } else if (/折形栈道/.test(name)) {
         // The continuous handrail follows every bend. Ignore the piles and
         // exposed frame below the planks, even where they project over water.
         if (material === 'walk_cap') type = 'rail';
         else if (material === 'walk_plank' || material === 'paving') type = 'boardwalk';
         else return;
-      } else if (/博翠湖.*双池/.test(name) && material === 'water') {
+      } else if (/博翠湖.*双池|九洲湖|周边水系|湖面|水体|荷塘|水景/.test(name) && material === 'water') {
         this.water = true;
         type = 'water';
       } else if (this.library && /图书馆/.test(name) && !/屋面|校园生活/.test(name)) {
@@ -124,13 +142,18 @@ export class WalkSurface {
           this.addMesh(obj, type, this.gym);
         }
         return;
-      } else if (/大学路校门|连廊|弧廊|体育设施.*S02|校徽$/.test(name)) {
+      } else if (/陈毅纪念园/.test(name)) {
+        if (material === 'paving') type = 'ground';
+        else if (material === 'pd_greybrick' || material === 'pd_plinth') type = 'wall';
+        else return;
+      } else if (/大学路校门|连廊|弧廊|体育设施.*S02|校徽$|中信大道.*校门|校训景墙|校名石/.test(name)) {
         type = 'wall';
-      } else if (/草地与市政退界|车行路|石材广场及步道|亲水步道|滨岸|路缘石|亲水圆台|岸台基座/.test(name)) {
+      } else if (/草地与市政退界|草地与校园绿地|车行道?路|石材广场[及与]步道|亲水步道|滨岸|路缘石|亲水圆台|岸台基座|主轴草坪|郫都城区.*(?:底板|市政路网)/.test(name)) {
         type = 'ground';
       } else return;
       this.addMesh(obj, type);
     });
+    for (const room of this.interiors.rooms.values()) room.finish();
     this.available = this.footings > 0 && this.water;
   }
 
@@ -158,7 +181,8 @@ export class WalkSurface {
     const size = indoor ? ROOM_CELL : CELL;
     const limit = cell(720,size);
     // The skirt is inset 30 cm. Cover narrow joints between tiles or planks.
-    const margin = type === 'footing' || type === 'theatre' ? RADIUS + .30 :
+    const owner = type === 'footing' && this.interiors.footings.get(obj.parent);
+    const margin = owner ? 0 : type === 'footing' || type === 'theatre' ? RADIUS + .30 :
       type === 'floor' || type === 'boardwalk' ? .004 :
       type === 'ground' || type === 'deck' ? 0 : RADIUS;
     for (let i = 0; i < count; i += 3) {
@@ -190,6 +214,7 @@ export class WalkSurface {
       const minX = Math.min(a.x,b.x,c.x)-margin, maxX = Math.max(a.x,b.x,c.x)+margin;
       const minZ = Math.min(a.z,b.z,c.z)-margin, maxZ = Math.max(a.z,b.z,c.z)+margin;
       const tri = { a, b, c, det, type: kind, margin, minX, maxX, minZ, maxZ, minY, maxY };
+      if (owner) tri.owner = owner;
       if (type === 'floor' && interior === this.library) this.library.base = Math.min(this.library.base,minY);
       // Cap cell range at the campus and adjoining streets. The surrounding
       // terrain still uses the original raycast fallback beyond the pavement.
@@ -223,21 +248,23 @@ export class WalkSurface {
   }
 
   sample(x, z, protect = true, eyeY) {
+    const extra = this.interiors.sample(x,z,protect,eyeY == null ? undefined : eyeY-EYE);
     const id = key(cell(x,ROOM_CELL),cell(z,ROOM_CELL));
     const theatre = this.theatre?.cells.get(id);
     const gym = this.gym?.cells.get(id);
     const room = theatre ?? gym ?? this.library?.cells.get(id);
     let y = -Infinity;
-    if (theatre || gym) {
+    if (extra) y = extra.y;
+    else if (theatre || gym) {
       // Newer floors assign the half-steps and landing to a separate material.
       // Take the highest tread at this XZ. move() rejects excessive rises.
       for (const t of room) {
         if (t.type === 'floor' && t.maxY>y && contact(t,x,z)) y = t.maxY;
       }
     } else if (room) y = this.libraryFloor(room,x,z,eyeY);
-    let water = false, deck = false, boardwalk = false, blocked = '';
+    let water = false, deck = false, boardwalk = false, blocked = extra?.blocked ?? '';
     const indoor = Number.isFinite(y);
-    if (indoor && protect) {
+    if (indoor && !extra && protect) {
       for (const t of room) {
         if (t.type === 'seat' && contact(t,x,z)) {
           blocked = '座椅';
@@ -260,7 +287,8 @@ export class WalkSurface {
       }
     }
     for (const t of this.cells.get(key(cell(x),cell(z))) ?? []) {
-      if (indoor && t.type === (theatre ? 'theatre' : gym ? 'building' : 'library')) continue;
+      if (extra ? t.owner === extra.room :
+        indoor && t.type === (theatre ? 'theatre' : gym ? 'building' : 'library')) continue;
       const hit = contact(t,x,z);
       if (!hit) continue;
       const { type } = t;
@@ -280,12 +308,33 @@ export class WalkSurface {
       } else if (water && !boardwalk) blocked = '湖岸';
     }
     const crossing = deck || boardwalk;
-    return { x, z, y: Number.isFinite(y) ? y + EYE : null, blocked, crossing, indoor };
+    const spot = { x, z, y: Number.isFinite(y) ? y + EYE : null, blocked, crossing, indoor };
+    if (extra) {
+      spot.room = extra.room;
+      if (extra.nx !== undefined) { spot.nx=extra.nx; spot.nz=extra.nz; }
+    }
+    return spot;
   }
 
   // Re-enabling protection inside a wall or over water should never trap the user.
   land(x,z,eyeY) {
     const current = this.sample(x,z,true,eyeY);
+    if (current.room && (current.blocked || Math.abs(eyeY-current.y) > 1)) {
+      // Preserve a nearby upper landing when the free camera was just above
+      // a stairwell or railing. Fine rings also find narrow gaps between seats.
+      let nearby = null;
+      for (let r = .12; r <= 2.5; r += .12) {
+        const n = Math.max(12,Math.ceil(Math.PI*2*r/.22));
+        for (let i=0; i<n; i++) {
+          const a = i * Math.PI * 2 / n;
+          const p = this.sample(x+r*Math.cos(a),z+r*Math.sin(a),true,eyeY);
+          if (p.room !== current.room || p.blocked) continue;
+          if (Math.abs(p.y-(eyeY ?? current.y)) <= INDOOR_STEP) return p;
+          nearby ??= p;
+        }
+      }
+      if (current.blocked && nearby) return nearby;
+    }
     if (!current.blocked) return current;
     let fallback = null;
     for (let r = .5; r <= 75; r += r < 8 ? .5 : 1) {
@@ -312,15 +361,28 @@ export class WalkSurface {
     dx /= n;
     dz /= n;
     let p = this.sample(x,z,true,eyeY), reason = '';
+    if (p.room && p.blocked) p = this.land(x,z,eyeY) ?? p;
     const step = (x,z) => {
       const next = this.sample(x,z,true,p.y);
-      if ((p.indoor || next.indoor) && Math.abs(next.y-p.y)>STEP) next.blocked = '建筑边界';
+      const limit = p.room || next.room ? (p.room === next.room ? INDOOR_STEP : .30) : STEP;
+      if ((p.indoor || next.indoor) && (next.y === null || Math.abs(next.y-p.y)>limit)) next.blocked = '建筑边界';
       return next;
     };
     for (let i = 0; i < n; i++) {
       let next = step(p.x+dx,p.z+dz);
       if (next.blocked) {
         reason = next.blocked;
+        if (next.nx !== undefined) {
+          // Project against the actual wall, including diagonally oriented
+          // buildings. Axis sliding alone can snag on an oblique glass pane.
+          const dot = dx*next.nx + dz*next.nz;
+          const tx = dx-dot*next.nx, tz = dz-dot*next.nz;
+          if (Math.hypot(tx,tz) < 1e-6) break;
+          next = step(p.x+tx,p.z+tz);
+          if (next.blocked) break;
+          p = next;
+          continue;
+        }
         if (!dx || !dz) break;
         // Allow sliding along a shoreline or wall, never through its corner.
         const alongX = step(p.x+dx,p.z);

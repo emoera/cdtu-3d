@@ -1,11 +1,18 @@
 <!doctype html>
-<html lang="zh-CN" data-pages="yibin">
+<html lang="zh-CN" data-pages="yibin" data-dual-campus="true">
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; connect-src 'self' data: blob:; img-src 'self' data: blob:; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#123d39">
-  <title>宜宾校区漫游 · 成都工业学院</title>
+  <title>成都工业学院（CDTU）三维校园｜步行与航拍</title>
+  <meta name="description" content="在成都工业学院（CDTU）三维校园中切换步行与航拍，沿湖游览，或从机位菜单进入图书馆、礼堂等室内空间。场景依据公开资料独立复建，部分细节为推定。">
+  <link rel="canonical" href="https://emoera.github.io/cdtu-3d/web/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="成都工业学院三维校园漫游">
+  <meta property="og:description" content="参观校园外景和部分建筑内景，选择机位或自由漫游。">
+  <meta property="og:url" content="https://emoera.github.io/cdtu-3d/web/">
+  <meta property="og:image" content="https://emoera.github.io/cdtu-3d/media/2.jpg">
   <link rel="icon" href="./mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./viewer.css?v=cdtu">
   <script type="importmap">
@@ -21,7 +28,12 @@
   <main>
     <canvas id="campus" tabindex="0" aria-label="三维校园。拖动转向，使用 WASD 键移动"></canvas>
     <header>
-      <div class="title"><img src="./mark.svg" alt="" width="28" height="28"><strong>成都工业学院</strong><span>宜宾校区</span></div>
+      <div class="title"><img src="./mark.svg" alt="" width="28" height="28"><strong>成都工业学院</strong><span id="campus-label">宜宾校区</span></div>
+      <nav class="campus-switch" aria-label="切换浏览范围">
+        <button type="button" data-scope="yibin" aria-pressed="true">宜宾校区</button>
+        <button type="button" data-scope="town" aria-pressed="false">宜宾大学城</button>
+        <button type="button" data-scope="pidu" aria-pressed="false">郫都校区</button>
+      </nav>
       <div class="actions">
         <button id="open" type="button">打开 GLB</button>
         <input type="file" accept=".glb,model/gltf-binary" id="file" hidden>
@@ -31,7 +43,22 @@
     <section id="message" role="status" aria-live="polite">正在载入三维引擎…</section>
     <section id="navigation" hidden>
       <div id="readout"><span id="bearing"></span><span id="altitude"></span></div>
+      <div id="mobility" role="group" aria-label="模拟交通" hidden>
+        <button id="street" title="切换至街边机位">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 10 6.6 5h10.8l2.6 5m-16 0h16l1 2v5H3v-5zM5 17v2m14-2v2M6.5 13h2m7 0h2"/>
+          </svg><span>看车流</span>
+        </button>
+        <button id="ride" type="button" hidden title="随车观察，拖动可环顾" aria-pressed="false">随车</button>
+        <button id="motion" title="暂停车流" aria-label="暂停车流">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path class="pause" d="M3 2h3v12H3zm7 0h3v12h-3z"/><path class="play" d="M4 1 15 8 4 15z"/>
+          </svg>
+        </button>
+        <span id="street-name" role="status"></span>
+      </div>
       <div class="walk-tools">
+        <button id="rooms" type="button" hidden>看室内</button>
         <button id="guard" aria-pressed="true" title="切换步行防穿越" hidden>防穿越 · 开</button>
         <span id="status" role="status"></span>
       </div>
@@ -54,25 +81,30 @@
       </div>
     </section>
     <footer>
-      <a href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">© OpenStreetMap contributors</a>
-      · Copernicus DEM
+      <a href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">© OpenStreetMap contributors</a><span id="dem-credit"> · Copernicus DEM</span><a href="../docs/pidu/urban-context.md" id="district-credit" hidden target="_blank" rel="noopener"> · ESA / CMAB</a>
     </footer>
     <div role="status" id="toast" hidden></div>
     <dialog id="guide">
       <form method="dialog"><button aria-label="关闭说明">×</button></form>
       <h1>漫游操作</h1>
-      <p>先选「校徽广场」，按住 W 向前走，拖动画面转向。切换「航拍」后，按 E 升高或 Q 降低。</p>
+      <p id="yibin-intro">先选「校徽广场」，按住 W 向前走，拖动画面转向。切换「航拍」后，按 E 升高或 Q 降低，飞向高空时航速自动提升，可巡航 6 × 6 公里宜宾大学城。</p>
+      <p id="pidu-intro" hidden>先选「主轴喷泉与校训墙」或「中信大道主校门」，按住 W 沿主轴前行，拖动画面转向。切换「航拍」后，按 E 升高或 Q 降低，可俯瞰中信大道主轴、图书馆与九洲湖。主轴水渠有四处踏步可供横穿。</p>
       <dl>
         <dt>W A S D</dt><dd>前后左右移动，按住 Shift 加速</dd>
         <dt>拖动 · 滚轮</dt><dd>转动视线 · 向前或后退</dd>
         <dt>1 – 9</dt><dd>切换机位，↻ 可回到所选机位</dd>
+        <dt>顶部切换</dt><dd>在「宜宾校区」「宜宾大学城」「郫都校区」间切换</dd>
+        <dt id="traffic-guide">看车流</dt><dd>切换街边机位，点「随车」沿路前进。拖动可环顾，再点「路边」回到原机位。播放键可暂停或继续。开启步行防穿越后，驶近的车辆会减速让行。路线、时刻和车流均为模拟。</dd>
         <dt>触摸屏</dt><dd>拖动转向，按住方向按钮移动</dd>
       </dl>
-      <p>选「图书馆中庭」，沿左侧弧梯上二楼。二楼以上的楼梯位置为推定。选「博翠湖拱桥」可走到对岸。步行默认避开楼体、湖面和桥栏。点「防穿越」可自由穿行，再开启时会移到附近可行走的位置。模型按公开资料重建，部分区域为推定。</p>
+      <p id="yibin-guide">选「图书馆中庭」，沿左侧弧梯上二楼。二楼以上的楼梯位置为推定。选「博翠湖拱桥」可走到对岸。步行默认避开楼体、湖面和桥栏。点「防穿越」可自由穿行，再开启时会移到附近可行走的位置。模型按公开资料重建，部分区域为推定。</p>
+      <p id="pidu-guide" hidden>郫都校区可从图书馆中庭、阅览区、长虹会堂观众席与舞台、东肆餐厅、陈毅纪念园展厅和气膜羽毛球馆开始。步行默认避开主要楼体与九洲湖面，可沿玉带桥及九曲栈道过湖。点「防穿越」可自由穿行。模型按公开资料重建，部分区域为推定。</p>
+      <p id="room-guide" hidden>点「看室内」进入楼内，点「下一处」轮换。步行会跟随地面和楼梯。碰到家具时可沿通道绕行，切换「航拍」可上下移动。点 ↻ 回到当前机位。</p>
       <p id="theatre-guide" hidden>选「大礼堂」，按 W 沿过道下台阶，按 S 退回后排。使用机位菜单离开礼堂。台阶高度和室内装饰为推定。</p>
       <p id="gym-guide" hidden>选「体育馆」，从看台前按 W 走向大屏，按 S 退回。绕过网柱可到另一侧。看台暂不开放，场地布置为推定。</p>
       <p id="sharing" hidden>点「复制机位」可分享当前视点。链接保存位置、方向和漫游方式，接收者的屏幕比例可能不同。</p>
       <p id="stats"></p>
+      <p id="district-data" hidden>周边街区建筑高度、树木和室内陈设有推定。<a href="../docs/pidu/urban-context.md" target="_blank" rel="noopener">取材与空间校准</a> · <a href="../data/pidu/survey/urban-context.json.gz" download>OSM 派生图层</a> · <a href="../data/pidu/survey/urban-context.cc.json.gz" download>CMAB 与地表图层</a></p>
       <small id="credit"></small>
     </dialog>
   </main>
@@ -80,18 +112,19 @@
     // Install the link before any 3D module import or WebGL context creation.
     if (document.documentElement.dataset.pages === 'yibin') {
       const requested = new URLSearchParams(location.search).get('view');
-      const view = /^(?:[1-9]|1[0-4]|29)$/.test(requested) ? Number(requested) : 1;
+      const view = /^(?:[1-9]|1[0-4])$/.test(requested) ? Number(requested) : 1;
       const back = document.createElement('a');
       back.id = 'atlas';
       back.textContent = '返回图集';
       back.dataset.start = view;
-      back.href = view===29 ? '../' : '../?view=' + ([6,8,5,1,7,1][view-9] ?? view);
+      back.href = '../?view=' + ([6,8,5,1,7,1][view-9] ?? view);
       document.getElementById('open').replaceWith(back);
       document.getElementById('file').remove();
+      if (document.documentElement.dataset.dualCampus !== 'true') document.querySelector('.campus-switch')?.remove();
     }
   </script>
   <script type="module">
-    import('./viewer.js?v=7f9edda6485ac89b').catch(error => {
+    import('./viewer.js?v=66e2616c47caad52').catch(error => {
       console.error(error);
       if (document.documentElement.dataset.pages === 'yibin') {
         document.querySelector('#message').textContent =

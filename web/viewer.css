@@ -12,15 +12,17 @@ body { margin: 0; overflow: hidden; background: #c7d9df }
 canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; outline: none }
 canvas:active { cursor: grabbing }
 main { position: fixed; inset: 0 }
-header, .actions, .dock, .title, #readout { display: flex; align-items: center; gap: 8px }
+header, .actions, .dock, .title, .campus-switch, #readout { display: flex; align-items: center; gap: 8px }
 header {
   position: absolute; top: max(var(--edge), env(safe-area-inset-top)); left: var(--edge); right: var(--edge);
-  justify-content: space-between; pointer-events: none;
+  justify-content: space-between; flex-wrap: wrap; row-gap: 8px; pointer-events: none;
 }
-.title, .actions button, .dock, #message, .pad, .vertical, dialog {
+.title, .campus-switch, .actions button, .dock, #message, .pad, .vertical, dialog {
   background: var(--paper); border-radius: 13px;
   box-shadow: 0 3px 22px #132e331f, 0 0 0 1px #132e3310;
 }
+.campus-switch { padding: 4px; gap: 3px; pointer-events: auto }
+.campus-switch button { height: 38px; padding: 0 12px; font-size: 14px; font-weight: 550 }
 .title { padding: 10px 16px; letter-spacing: .06em; gap: 15px }
 .title strong { font-size: 18px; font-weight: 680 }
 .title span { font-size: 14px; border-left: 1px solid #a1b5af; padding-left: 14px }
@@ -49,6 +51,7 @@ footer { bottom: 5px; right: 6px; font-size: 10px; padding: 2px 5px }
 footer a { color: inherit }
 .dock, .pad, .vertical { position: absolute; padding: 5px; gap: 3px }
 .dock { left: 50%; bottom: max(34px, env(safe-area-inset-bottom)); transform: translateX(-50%) }
+#view { max-width: min(260px, 46vw); text-overflow: ellipsis }
 .rule { background: #b7cbc6; height: 23px; width: 1px; margin: 0 6px }
 .vertical { right: var(--edge); top: 50%; transform: translateY(-50%) }
 .vertical button { display: block }
@@ -68,11 +71,18 @@ small, #stats { display: block; font-size: 12px; color: #52706b }
   .pad { display: grid }
   .vertical { top: auto; bottom: 108px; transform: none }
 }
+@media (max-width: 920px) {
+  .campus-switch { order: 3; margin: 0 auto }
+  html:is(:not([data-pages]),[data-dual-campus]) #readout { top: calc(108px + max(var(--edge), env(safe-area-inset-top))) }
+  html:is(:not([data-pages]),[data-dual-campus]) .walk-tools { top: calc(145px + max(var(--edge), env(safe-area-inset-top))) }
+}
 @media (max-width: 600px) {
   :root { --edge: 11px; font-size: 14px }
   .title { padding: 9px 10px; letter-spacing: 0; gap: 7px }
   .title strong { font-size: 15px }
   .title span { font-size: 12px; padding-left: 7px }
+  .campus-switch { padding: 3px; gap: 2px }
+  .campus-switch button { height: 34px; padding: 0 9px; font-size: 13px }
   .actions button { height: 42px; padding: 0 10px }
   #help { width: 39px }
   .dock { width: max-content; max-width: 98vw; bottom: max(27px, env(safe-area-inset-bottom)) }
@@ -148,4 +158,55 @@ small, #stats { display: block; font-size: 12px; color: #52706b }
 @media(max-width:390px) {
   .title span { display: none }
   .title { padding-inline: 8px; gap: 5px }
+}
+
+#rooms { pointer-events: auto; font-size: 14px; background: var(--paper); box-shadow: 0 3px 16px #152b3024 }
+#rooms:hover { background: #e7f1ec }
+#view { min-width: 0; max-width: min(45vw, 15em); text-overflow: ellipsis }
+@media (max-width: 600px) {
+  .dock #view { width: calc(96vw - 160px); max-width: 14em; padding-inline: 4px }
+  #status:not(:empty) { max-width: 10em }
+}
+@media (max-width: 920px) {
+  .campus-switch { flex-shrink: 0 }
+  header:has(.campus-switch) .title { margin-right: auto }
+  header:has(.campus-switch)::after { content: ''; flex-basis: 100%; order: 2; height: 0; margin-bottom: -8px }
+}
+
+#mobility {
+  position:absolute; left:var(--edge); top:calc(60px + max(var(--edge),env(safe-area-inset-top)));
+  display:flex; align-items:center; border-radius:10px; background:var(--paper);
+  box-shadow:0 3px 16px #152b3024; padding:2px; gap:0;
+}
+#mobility[hidden], #street-name:empty, #motion[data-state=paused] .pause,
+#motion[data-state=running] .play { display:none }
+#mobility button { display:inline-flex; gap:8px; justify-content:center; align-items:center;
+  font-size:14px; padding-inline:12px; font-weight:550; border-radius:8px }
+#motion { width:42px; position:relative }
+#motion::before { position:absolute; content:""; left:0; height:16px; width:1px; background:#70787348 }
+#motion[data-state=paused] { color:var(--accent); background:#edf3f1 }
+#street-name { position:absolute; left:0; top:calc(100% + 7px);
+  background:#182328bd; color:#fff; border-radius:7px; font-size:13px; padding:5px 10px; white-space:nowrap }
+@media(max-width:920px) {
+  html:is(:not([data-pages]),[data-dual-campus]) #mobility { top:calc(107px + max(var(--edge),env(safe-area-inset-top))) }
+  #mobility button { padding-inline:8px; gap:5px; height:38px }
+}
+@media(max-width:470px) {
+  html:is(:not([data-pages]),[data-dual-campus]) .walk-tools { top:calc(159px + max(var(--edge),env(safe-area-inset-top))); flex-wrap:wrap; max-width:calc(100% - 2*var(--edge)) }
+  #mobility button { font-size:13px }
+  #street-name { max-width:110px; overflow:hidden; text-overflow:ellipsis }
+}
+@media(max-height:430px) { #street-name { display:none } }
+
+#mobility #ride[hidden] { display:none }
+#mobility #ride { font-size:13px; padding-inline:10px }
+#mobility #ride[aria-pressed=true] { background:var(--accent); color:white }
+@media(max-width:435px) {
+  #navigation:has(#ride:not([hidden])) #readout { gap:9px; font-size:11px; padding-inline:7px }
+  #navigation:has(#ride:not([hidden])) #street svg { display:none }
+  #mobility #ride { padding-inline:6px }
+  #mobility #motion { width:35px }
+}
+@media(max-width:364px) {
+  #navigation:has(#ride:not([hidden])) #bearing { display:none }
 }

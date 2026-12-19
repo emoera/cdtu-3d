@@ -9,6 +9,7 @@ const shots = [
   ['从湖区回望','湖区回望','高空俯瞰',58],
 ];
 const $=s=>document.querySelector(s);
+const galleryTitle=document.title;
 const full=$('dialog'), film=$('video'), rail=$('.rail'), photo=$('#photo');
 const fmt=i=>String(i+1).padStart(2,'0');
 let current=-1;
@@ -36,7 +37,7 @@ function select(i, blue=false) {
   else url.searchParams.delete('light');
   if (location.search||n!==0) history.replaceState(null,'',url);
   $('#title').textContent=title;
-  document.title=title+' · 成都工业学院宜宾校区';
+  document.title=n===0?galleryTitle:title+' · 成都工业学院宜宾校区';
   $('#category').textContent=kind;
   $('#num').textContent=fmt(n);
   $('#enter').href='web/?view='+id;
