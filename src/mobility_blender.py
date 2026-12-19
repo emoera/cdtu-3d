@@ -167,6 +167,9 @@ def _prepare(parent, kind, variant, web):
         bpy.data.objects.remove(template, do_unlink=True)
         return mesh
     meshes['body'] = finish(b)
+    if not bike and not web:
+        from car_cabin import film_glass
+        film_glass(meshes['body'], bpy.context.scene)
     for key in ('front', 'rear') if bike else ('left', 'right'):
         b = kit.Kit(label+'_'+key, parent, lod, uv=False)
         if bike:

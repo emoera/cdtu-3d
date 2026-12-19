@@ -5,6 +5,47 @@ from car_detail import _bead, _mix, _surface
 from yibin_vehicles import _finish
 
 
+def film_glass(mesh, scene):
+    """Keep the glass of shared moving bodies independent of parked cars."""
+    import bpy
+
+    # The optics pass is normally built before traffic. Tag these late
+    # windows and lamp covers for the same edge-aware mist filtering.
+    tag = 'PD' if scene.get('campus') == 'pidu' else 'YB'
+    mask = tag + ' glazing'
+    suffix = '_road_' + tag
+    for i, original in enumerate(mesh.materials):
+        if not original.name.startswith('yb_autoglass_') or original.name.endswith(suffix):
+            continue
+        name = original.name + suffix
+        mat = bpy.data.materials.get(name)
+        if mat is None:
+            mat = original.copy()
+            mat.name = name
+            tree = mat.node_tree
+            # A single surface represents both faces of a laminated pane.
+            # Either direction starts in air. Cycles inverts IOR on a back
+            # face, so compensate before the existing 2F/(1+F) calculation.
+            fresnel = next(n for n in tree.nodes if n.type == 'FRESNEL')
+            ior = fresnel.inputs['IOR'].default_value
+            face = tree.nodes.new('ShaderNodeNewGeometry')
+            face.location = (-1360, 430)
+            ratio = tree.nodes.new('ShaderNodeMath')
+            ratio.location = (-1100, 310)
+            ratio.label = '薄玻璃双面折射率'
+            ratio.operation = 'MULTIPLY_ADD'
+            ratio.inputs[1].default_value = 1./ior-ior
+            ratio.inputs[2].default_value = ior
+            tree.links.new(face.outputs['Backfacing'], ratio.inputs[0])
+            tree.links.new(ratio.outputs[0], fresnel.inputs['IOR'])
+            coverage = tree.nodes.new('ShaderNodeOutputAOV')
+            coverage.location = (160, -465)
+            coverage.aov_name = mask
+            coverage.label = '车窗与灯罩覆盖率'
+            coverage.inputs['Value'].default_value = 1.
+        mesh.materials[i] = mat
+
+
 def _pad(b, x, y, z, sections, fabric, edge, n):
     """Upholstered panel with a rolled top edge and raised side bolsters."""
     def soften(t):
