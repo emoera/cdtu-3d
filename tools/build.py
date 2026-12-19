@@ -61,7 +61,11 @@ if not pidu:
     import yibin_north_terrace,yibin_lake_walk
     yibin_north_terrace.build(plan,cols[0],lod)
     yibin_lake_walk.build(plan,cols[0],lod)
+    import yibin_zhonghong_plaza
+    yibin_zhonghong_plaza.prepare(plan)
 site.surfaces(plan,cols[0],lod)
+if not pidu:
+    yibin_zhonghong_plaza.build(plan,cols[0],lod)
 if pidu:
     site.city(plan,cols[9],lod)
     site.axis(plan,cols[1],lod)

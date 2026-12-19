@@ -8,13 +8,12 @@ inner corner of the plaza, where the lake wing (A) meets the north court
 wing (B). It runs from the paving up to the third-floor band, has dark
 vertical joints and carries the name in blue characters. Pairs of blue
 discs reading "A" "区" and "B" "区" hang on each wing's entrance glass.
-At the road end of the B wing a two-storey glazed lobby sits inside a deep
-gold box frame.
+The two-storey B entrance is between deep stone jambs with a gold soffit.
 
 None of this is surveyed. Widths, heights and letter sizes are estimated
 from the photos against the 4.425 m storey height of the model, so treat
 them as approximate. The web build (LOD 2) keeps the wall, the letters,
-the signs and the lobby frame, and drops the stone joints and mullions.
+the signs, the main curtain-wall grids and the lobby frame.
 """
 
 from math import cos, sin, radians, hypot
@@ -31,6 +30,13 @@ WALL_RIGHT = 5.3     # lake wing x of the wall's right end, seen from the plaza
 WALL_WIDTH = 11.2
 WALL_DEPTH = 0.42
 JOINTS = 8
+# Reprojecting photo 43 onto the existing building planes. See
+# tools/fit_yibin_zhonghong.py for the assumptions and residuals.
+B_CENTRE = -8.4
+B_HALF = 3.7
+A_SPAN = (-8.77, WALL_RIGHT)
+A_AXIS = sum(A_SPAN)*.5 + (A_SPAN[1]-A_SPAN[0])/12
+
 LETTER = 1.8         # character height
 LETTER_PITCH = 3.2
 BLUE = '#1f56b8'
@@ -42,7 +48,11 @@ def _materials(b):
     b.define('zh_blue', BLUE, .45)
     b.define('zh_sign', '#2a63c9', .38)
     b.define('zh_letter_white', '#f4f4f2', .5)
-    b.define('zh_gold', '#b48d43', .42, .55)
+    b.define('zh_gold', '#af8549', .42, .55)
+    b.define('zh_alu', '#303035', .28, .62)
+    b.define('zh_strip', '#335a99', .42)
+    for i, colour in enumerate(('#48586a','#435668','#4a5a6b','#465768','#2d3641')):
+        b.define('glass_zh%d' % i, colour)
     b.define('zh_soil', '#4b3d2e', .95)
     b.define('zh_granite', '#9d9a94', .72)
 
@@ -51,32 +61,64 @@ def _sign(b, x, y, z, letter, facing):
     """Two blue discs, the wing letter and 区, on the entrance glass."""
     rot = 3.14159265 if facing > 0 else 0.
     # Seen from +y, local +x runs to the viewer's left.
-    lead = .3 if facing > 0 else -.3
+    lead = .483 if facing > 0 else -.442
     for u, ch in ((x + lead, letter), (x - lead, '区')):
-        b.rod((u, y, z), (u, y + .025 * facing, z), .26, 'zh_sign', n=28)
-        b.text(ch, (u, y + .03 * facing, z), .3, 'zh_letter_white', rot=rot, depth=.008)
+        b.rod((u, y, z), (u, y + .025 * facing, z), .32, 'zh_sign', n=28)
+        b.text(ch, (u, y + .03 * facing, z), .38, 'zh_letter_white', rot=rot, depth=.008)
 
 
-def _lobby(b, x, face, pitch):
-    """Two-storey glazed lobby in a gold box frame, on the -y face (B)."""
-    width, reach, rise = 7.4, 1.25, 2 * pitch
-    y = face - reach * .5
-    b.box((x, y, rise - .17), (width, reach, .34), 'zh_gold')
-    for s in (-1, 1):
-        b.box((x + s * (width - .3) * .5, y, rise * .5), (.3, reach, rise), 'zh_gold')
-    # Glass set 0.35 m behind the frame's outer edge, with slim mullions.
-    glass = face - .37
-    inner = width - .6
-    b.box((x, glass, (rise - .34) * .5), (inner, .03, rise - .34), 'glass_dark')
-    if b.lod >= 2:
-        return glass
-    cols = 6
-    for i in range(cols + 1):
-        u = x - inner * .5 + inner * i / cols
-        b.box((u, glass - .05, (rise - .34) * .5), (.06, .08, rise - .34), 'frame')
-    for zz in (2.6, pitch, rise - .4):
-        b.box((x, glass - .05, zz), (inner, .08, .07), 'frame')
-    return glass
+def _curtain(b, span, face, pitch, letter, facing):
+    """Two-storey glazed entrances. Joints line up with the two blue discs."""
+    is_a = letter == 'A'
+    left, right = span
+    length, center = right-left, (left+right)*.5
+    door = A_AXIS if is_a else B_CENTRE
+    cols = 12 if is_a else 8
+    dx = length / cols
+    top = 2*pitch - .22
+    plane = face + (.104 if is_a else .395)*facing
+    zdisc = 4.98 if is_a else 4.69
+    cuts = (.04,2.52,3.83,5.71,7.24,top)
+    # Slim transoms in front of each insulating unit cast their own shadows.
+    for i in range(cols):
+        x = left + dx*(i+.5)
+        for r,(lo,hi) in enumerate(zip(cuts,cuts[1:])):
+            doorpane = r == 0 and abs(x-door)<1.99*dx
+            inset = .058 if doorpane else .0015*((i+3*r)%4)
+            pane = plane - facing*inset
+            colour = 4 if doorpane else (3*i+5*r+i*r)%4
+            b.box((x,pane,(lo+hi)*.5),(dx-.016,.018,hi-lo-.012),'glass_zh%d'%colour)
+            if r == 0:
+                b.box((x,pane+facing*.017,1.007),(dx-.024,.009,.061),'zh_strip')
+                if doorpane:
+                    # Four leaves in two pairs with satin steel D pulls.
+                    xh = x+(.5*dx-.106)*(1 if x<door-dx or door<x<door+dx else -1)
+                    b.box((x,pane+facing*.02,.084),(dx-.026,.04,.088),'zh_alu')
+                    if b.lod < 2:
+                        yf = pane+facing*.145
+                        b.rod((xh,yf,.807),(xh,yf,1.69),.016,'steel',n=10)
+                        for z in (.843,1.655):
+                            b.rod((xh,pane,z),(xh,yf,z),.011,'steel',n=8)
+        if b.lod < 2:
+            b.box((x,plane+facing*.056,top-.109),(dx-.011,.16,.123),'zh_alu')
+    for j in range(cols+1):
+        b.box((left+j*dx,plane+facing*.012,top/2),(.06,.117,top),'zh_alu')
+    for z in cuts:
+        b.box((center,plane+facing*.022,z),(length,.123,.063),'zh_alu')
+    # Deep folded bronze soffit between the piers, divided at mullion centres.
+    reach = 1.47 if is_a else 1.25
+    b.box((center,face+facing*reach/2,top+.112),(length+.075,reach,.224),'zh_gold')
+    if b.lod < 2:
+        for i in range(1,cols):
+            b.box((left+i*dx,face+facing*reach/2,top-.006),(.012,reach,.013),'zh_joint')
+    if not is_a:
+        for sign in (-1,1):
+            x = center+sign*(B_HALF+.27)
+            b.box((x,face-.494,top*.5),(.545,1.215,top),'zh_namestone')
+            if b.lod<2:
+                for j in range(1,7):
+                    b.box((x,face-1.103,top*j/7),(.545,.007,.013),'zh_joint')
+    _sign(b,door,plane+facing*.083,zdisc,letter,facing)
 
 
 def _name_wall(b, w, d, h, floors):
@@ -87,10 +129,10 @@ def _name_wall(b, w, d, h, floors):
     x = WALL_RIGHT + WALL_WIDTH * .5
     y = face + WALL_DEPTH * .5
     b.box((x, y, top * .5), (WALL_WIDTH, WALL_DEPTH, top), 'zh_namestone')
-    # Dark joints between the six stone panels, slightly proud of the slab.
+    # Dark joints between the eight stone panels, slightly proud of the slab.
     for i in range(1 if b.lod < 2 else JOINTS, JOINTS):
         u = x - WALL_WIDTH * .5 + WALL_WIDTH * i / JOINTS
-        b.box((u, y + WALL_DEPTH * .5, top * .5), (.07, .02, top - .1), 'zh_joint')
+        b.box((u, y + WALL_DEPTH * .5, top * .5), (.052, .02, top - .1), 'zh_joint')
     b.box((x, y, top + .04), (WALL_WIDTH + .08, WALL_DEPTH + .08, .08), 'zh_joint')
     # Read from the plaza (+y), so the text turns half a revolution.
     z = top - 1.9
@@ -99,37 +141,46 @@ def _name_wall(b, w, d, h, floors):
         b.text(ch, (u, y + WALL_DEPTH * .5 + .02, z), LETTER, 'zh_blue',
                rot=3.14159265, depth=.05)
     # The A entrance glazing sits just past the wall, under the arcade.
-    _sign(b, x - WALL_WIDTH * .5 - 2.2, face + .05, 3.15, 'A', 1)
+    _curtain(b, A_SPAN, face, pitch, 'A', 1)
 
 
 # Plaza planting by the name wall, after photos 42 and 43 of issue #4.
 # All in the lake wing's frame: x along its plaza face, the inner corner
 # at x = 22.4, the face at y = 7.25 and the plaza at y > 7.25. The name
 # wall runs from x = 5.3 to 16.5 and the passage from 16.5 to 22. The
-# north wing's plaza face runs along x = 22.8 towards +y. Sizes and
+# north wing's plaza face runs near x = 22 towards +y. Sizes and
 # spacing are estimates.
 BEDS = (
     # (x0, x1, y0, y1, kerb height): soil beds edged in grey stone.
-    (3.4, 16.3, 7.75, 9.5, .25),     # along the foot of the wall
-    (5.8, 12.8, 10.3, 12.4, .5),     # the raised block in front
-    (20.3, 21.6, 13.6, 25.8, .25),   # along the north wing towards B
+    (3.4, 16.3, 7.75, 10.35, .25),   # along the foot of the wall
+    (5.4, 8.5, 20.6, 23.7, .18),     # square bed on the open paving
+    (20.3, 21.6, 10.35, 18., .25),   # along the north wing towards B
+    (20.3, 21.6, 27.3, 33.25, .25),  # beyond the B entrance
 )
 BLOCKS = (
     # (x, y, length, width, height, along x): granite benches.
-    (14.6, 10.9, 3.0, .65, .45, True),
-    (3.4, 11.2, 2.2, .6, .45, True),
+    (9.45, 23.34, 1.8, .64, .39, True),
+    (9.45, 20.96, 1.8, .64, .39, True),
+    (8.87, 22.15, 1.64, .64, .39, False),
+    (19.91, 28.91, 2.64, .64, .39, False),
 )
 PASSAGE = (16.3, 22.2)   # lake wing x, kept clear of older props
 B_END = 6.7              # north wing x where its plaza face meets the lake wing
 
 
 def _hedge_runs():
-    """(x0, x1, y, z) runs of clipped hedge along x."""
-    return (
-        (3.8, 15.9, 8.95, .25),
-        (6.2, 12.4, 11.5, .5),
-        (6.2, 12.4, 12.05, .5),
-    )
+    """(x, y, z, heading, scale) in the soil behind the stone coping."""
+    x0, x1, _, y1, h = BEDS[0]
+    for i in range(11):
+        yield x0+1.07+i*(x1-x0-2.14)/10, y1-.54, h, 0, .83
+    x0, x1, y0, y1, h = BEDS[1]
+    for i in range(3):
+        for j in range(5):
+            yield x0+.86+i*(x1-x0-1.72)/2, y0+.44+j*(y1-y0-.88)/4, h, 0, .68
+    for x0, x1, y0, y1, h in BEDS[2:]:
+        n = round((y1-y0-2.2)/1.1)
+        for j in range(n+1):
+            yield (x0+x1)/2, y0+1.1+j*(y1-y0-2.2)/n, h, 90, .86
 
 
 def _planters(b):
@@ -175,18 +226,12 @@ def props(plan, ground=.134):
         rows.append([kind, *[round(v, 3) for v in _world(pose, x, y)],
                      round(ground+z, 3), round(yaw % 360, 2), scale, 1, variant])
 
-    for x0, x1, y, z in _hedge_runs():
-        n = max(1, round((x1-x0)/1.85))
-        for i in range(n):
-            add('hedge', x0+(x1-x0)*(i+.5)/n, y, z, a, .98)
-    # The hedge along the north wing runs in y.
-    for i in range(6):
-        add('hedge', 20.95, 15.0+i*1.85, .25, a+90, .98)
-    # Round evergreens at the foot of the wall and by the north wing, and
-    # the bare tree at the back of the raised block (a ginkgo stands in).
-    for x, y, scale in ((14.6, 8.6, .8), (10.4, 8.6, .75), (20.95, 14.0, .74)):
+    for i, (x, y, z, heading, scale) in enumerate(_hedge_runs()):
+        add('hedge', x, y, z, a+heading+180*(i % 2), scale, i % 2)
+    # The small leafless clump in the square bed is built in
+    # yibin_zhonghong_plaza, below the sightline to the lettering.
+    for x, y, scale in ((13.9, 9.02, .92), (9.7, 9.02, .87), (20.95, 14.0, .74)):
         add('topiary', x, y, .25, a+37*x, scale)
-    add('ginkgo', 9.4, 10.8, .5, a+20, .92, 1)
     return rows
 
 
@@ -218,19 +263,22 @@ def _b_front(b, w, d, pitch):
 
     Photos 41 and 43 show no open arcade here: a white stone wall flush
     with the floors above, with windows in deep gold box frames, and the
-    two-storey lobby near the road end.
+    two-storey lobby with two visible window bays towards the corner.
     """
     face = -d * .5
     y = face + .13
     top = pitch - .075
-    lobby = (-w * .5 + 1.5, -w * .5 + 8.9)
-    b.box(((-w*.5 + lobby[0])*.5, y, top*.5), (lobby[0] + w*.5, .26, top), 'zh_namestone')
-    x0, x1 = lobby[1], B_END
+    # Leave the glazed centre entirely free. Keep a pair of gold-framed
+    # openings on each side, as in the close oblique views of the B wing.
     sill, head, wide = .9, 3.1, 2.4
-    windows = (-9.4, -4.9, -.4, 4.1)
-    edges = [x0] + [e for c in windows for e in (c - wide*.5, c + wide*.5)] + [x1]
-    for lo, hi in zip(edges[::2], edges[1::2]):
-        b.box(((lo+hi)*.5, y, top*.5), (hi-lo, .26, top), 'zh_namestone')
+    sections = ((-w*.5, B_CENTRE-B_HALF, (-19.03,-14.83)),
+                (B_CENTRE+B_HALF, B_END, (-1.83, 3.56)))
+    windows = []
+    for x0,x1,pair in sections:
+        edges = [x0] + [e for c in pair for e in (c-wide*.5,c+wide*.5)] + [x1]
+        for lo, hi in zip(edges[::2], edges[1::2]):
+            b.box(((lo+hi)*.5, y, top*.5), (hi-lo, .26, top), 'zh_namestone')
+        windows.extend(pair)
     for c in windows:
         b.box((c, y, sill*.5), (wide, .26, sill), 'zh_namestone')
         b.box((c, y, (head+top)*.5), (wide, .26, top-head), 'zh_namestone')
@@ -252,9 +300,6 @@ def build(b, kind, w, d, h, floors):
         _name_wall(b, w, d, h, floors)
         _planters(b)
         return 3
-    # B: the two-storey lobby at the road end of the plaza face (-y).
-    x = -w * .5 + 5.2
-    glass = _lobby(b, x, -d * .5, h / floors)
-    _sign(b, x, glass - .1, 5.4, 'B', -1)
+    _curtain(b,(B_CENTRE-B_HALF, B_CENTRE+B_HALF),-d*.5,h/floors,'B',-1)
     _b_front(b, w, d, h / floors)
     return 3

@@ -1623,7 +1623,12 @@ def lakeside(f,side,z0,step,n,seed,exposed=None,opening=None,street_span=None):
                       (north and side==3 and i<2) or
                       (south and (side==2 or (side==1 and i>0))))
         pieces = None
-        if street and not i:
+        if north and side==0 and not i:
+            # Reserve both floors of the B entrance, including its stone jambs.
+            from yibin_zhonghong import B_CENTRE, B_HALF
+            pieces = [(left,B_CENTRE-B_HALF-.54),(B_CENTRE+B_HALF+.54,right)]
+            fascia = pieces
+        elif street and not i:
             # Y22: white reeded wall immediately left of the street glazing.
             # Keep the arcade and its entrance positions below this band.
             clear = length*.314
@@ -1639,8 +1644,13 @@ def lakeside(f,side,z0,step,n,seed,exposed=None,opening=None,street_span=None):
             f.box(x,-.139,.11+height*.5,solid,.388,height,'cdtuf_panel')
             for j in range(8):
                 f.box(x+solid*((j+.5)/8-.5),.061,.11+height*.5,.071,.137,height,'room_panel1')
-            _lake_curtain(f,(sb+sc)*.5,clear,z+.007,step-.014,rng)
-            fascia = [(left,sa),(sb,right)]
+            # The custom two-storey A curtain is installed after the shell.
+            if not street_span:
+                _lake_curtain(f,(sb+sc)*.5,clear,z+.007,step-.014,rng)
+            elif f.lod<2:
+                for _ in range(max(3,round(clear/1.29))):
+                    rng.choice((0,1,1,2))  # retain the surrounding room sequence
+            fascia = [(left,sa),(sc if street_span else sb,right)]
             pieces = [(lo,hi) for lo,hi in ((left,sa),(sc,right)) if hi-lo>1.]
         elif not continuous:
             closed = min(length*.222,9.46)
