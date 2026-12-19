@@ -3,9 +3,8 @@
 The model follows a December 2026 photo of the hydrant beside the road in
 front of the gymnasium. Positions are rule-based, not surveyed: hydrants
 sit on the verge beside a street lamp that stands within 9 m of a yellow
-centre line, 2.2 m along the road from the lamp. Chosen lamps are at least
-110 m apart, inside the 120 m maximum spacing for outdoor hydrants in
-GB 50974-2014.
+centre line, 2.2 m along the road from the lamp. The 110 m separation between chosen lamps
+only thins repeated geometry. It cannot establish code compliance.
 
 Call place(plan) once, before the props are instanced. It only appends rows,
 so the order and seeds of existing props do not change.
@@ -38,7 +37,7 @@ def hydrants(plan):
             continue
         near = min(lines, key=lambda m: (m[0] - x) ** 2 + (m[1] - y) ** 2)
         gap = hypot(near[0] - x, near[1] - y)
-        if gap > 9.0:
+        if gap < 1e-6 or gap > 9.0:
             continue
         t = radians(a)
         # Lamp arms point along local -Y, towards the carriageway.

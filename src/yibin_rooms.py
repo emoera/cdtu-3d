@@ -1346,7 +1346,7 @@ def frame_trim(f,x,dep,z,w,h):
     f.box(x,.089,z-h*.5-.066,w+.105,.059,.077,'room_course')
 
 
-def riser(f,x,height,pitch):
+def riser(f,x,height,pitch,*,drop=2.936):
     """Downpipe with stand-off anchors, elbows, clamp bands and cable raceway."""
     if f.lod>=2:
         return
@@ -1356,9 +1356,9 @@ def riser(f,x,height,pitch):
     f.line((x,.143,height+.21),(x,-.38,height+.261),.066,'steel',7)
     f.line((x,.143,bottom),(x,-.119,pitch-.178),.069,'room_flash',8)
     xc = max(-f.length*.5+3.399,min(f.length*.5-3.399,x))
-    f.line((x,-.119,pitch-.178),(xc,-2.936,pitch-.216),.069,'room_flash',8)
-    f.line((xc,-2.936,pitch-.216),(xc,-2.936,.247),.069,'room_flash',8)
-    f.line((xc,-2.936,.252),(xc,-2.763,.131),.068,'steel',8)
+    f.line((x,-.119,pitch-.178),(xc,-drop,pitch-.216),.069,'room_flash',8)
+    f.line((xc,-drop,pitch-.216),(xc,-drop,.247),.069,'room_flash',8)
+    f.line((xc,-drop,.252),(xc,.173-drop,.131),.068,'steel',8)
     f.box(x-.237,.052,(bottom+height)*.5,.064,.106,height-bottom,'room_course')
     for i in range(1,round(height/pitch)):
         for k in (.17,.68):
@@ -1707,7 +1707,10 @@ def lakeside(f,side,z0,step,n,seed,exposed=None,opening=None,street_span=None):
             f.sheet(u,-1.247,1.684+rng.uniform(-.21,.21),.305,.427,
                     rng.choice(('room_ceiling','room_shade0','room_shade3')))
     if side%2:
-        riser(f,-length*.451,top,step)
+        # The +X return borders the through-passage in the lake wing.
+        # Drop the pipe at the outside column line, not in the walking strip.
+        edge = middle and side == 1 and abs(depth-14.5)<.01
+        riser(f,-length*.451,top,step,drop=.56 if edge else 2.936)
 
 
 def _aperture_trim(f,w,h):
