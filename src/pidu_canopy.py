@@ -420,13 +420,38 @@ def layout(plan):
     return out
 
 
+def film_layout(plan):
+    """Reserve Yunming's projecting entrance signs for the fuller film crowns."""
+    trees = layout(plan)
+    for b in plan['buildings']:
+        if '允明楼' not in b['name'] or b['kind'] != 'teaching' or not b['entry']:
+            continue
+        x, y, a = b['pose']
+        c, s = cos(radians(a)), sin(radians(a))
+        width, depth = b['size'][:2]
+        # Match the full width of the portico entablature and the depth of
+        # the LED frame in pidu_facades._yunming_portico, plus a 12 cm gap.
+        half = min(17.5, width*.34)*.5 + .8
+        for i, tree in enumerate(trees):
+            u = c*(tree.x-x)+s*(tree.y-y)
+            v = s*(tree.x-x)-c*(tree.y-y)-depth*.5
+            if v <= 0.:
+                continue
+            gap = hypot(max(0., abs(u)-half), max(0., v-2.73))-.12
+            if gap <= 0.:
+                raise ValueError(f'Tree in Yunming portico at {(tree.x, tree.y)}')
+            if gap < max(tree.width, tree.depth):
+                trees[i] = tree._replace(width=min(gap, tree.width), depth=min(gap, tree.depth))
+    return trees
+
+
 def build(scene, plan, col, lod):
     """Replace the campus instances only and share the same stock in each row."""
     import bpy
     import campuskit as kit
     import pidu_botany as plants
 
-    placed = layout(plan)
+    placed = film_layout(plan) if lod < 2 else layout(plan)
     _planters(plan, col, lod)
     stock = {}
     old = {o.name: o for o in col.objects}

@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Audit the Pidu campus tree layout, optional exported Web meshes and camera paths."""
+"""Audit the Pidu canopy. Run inside a film .blend to check its linked meshes."""
 import argparse
 from collections import Counter
 from pathlib import Path
 import sys
 
 import numpy as np
-import shapely as sh
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'src'))
@@ -14,9 +13,13 @@ import campus_cinema
 import pidu_camera
 import pidu_canopy as pc
 import pidu_ground_detail as ground
-from check_glb import parse
-from plan_pidu_mobility import scene_meshes
-from verify_pidu_ground import plan
+
+if 'bpy' not in sys.modules:
+    # Blender's bundled Python only needs NumPy for the film checks.
+    import shapely as sh
+    from check_glb import parse
+    from plan_pidu_mobility import scene_meshes
+    from verify_pidu_ground import plan
 
 
 def check(ok, detail):
@@ -252,8 +255,18 @@ def intersects(eye, direction, tri):
     return np.any(mask & (u >= 0.) & (v >= 0.) & (u+v <= 1.) & (t >= 0.) & (t <= 1.))
 
 
+def on_segment(eye, direction, lo, hi):
+    """Which axis-aligned boxes overlap the eye-to-target segment?"""
+    den = np.where(abs(direction) < 1.e-12, 1.e-12, direction)
+    a, b = (lo-eye)/den, (hi-eye)/den
+    start = np.maximum(0., np.minimum(a, b).max(axis=1))
+    end = np.minimum(1., np.maximum(a, b).min(axis=1))
+    return start <= end
+
+
 def cameras(names, boxes, source):
     cache = {}
+    blocks = {}
 
     def triangles(i):
         if i not in cache:
@@ -278,12 +291,88 @@ def cameras(names, boxes, source):
             if target is None:
                 continue
             d = np.asarray(target)-eye
-            a, b = ((bound-eye)/np.where(abs(d) < 1.e-12, 1.e-12, d) for bound in (lo, hi))
-            start = np.maximum(0., np.minimum(a, b).max(axis=1))
-            end = np.minimum(1., np.maximum(a, b).min(axis=1))
-            for i in np.flatnonzero(start <= end):
-                check(not intersects(eye, d, triangles(i)), f'{label} frame {frame} obscured by {names[i]}')
+            for i in np.flatnonzero(on_segment(eye, d, lo, hi)):
+                tri = triangles(i)
+                if len(tri) > 8192:
+                    # Consecutive leaves belong to the same shoot. Cull blocks
+                    # by box before testing the surviving individual triangles.
+                    if i not in blocks:
+                        offsets = np.arange(0, len(tri), 64)
+                        blocks[i] = (np.minimum.reduceat(tri.min(axis=1), offsets, axis=0),
+                                     np.maximum.reduceat(tri.max(axis=1), offsets, axis=0))
+                    visible = on_segment(eye, d, *blocks[i])
+                    tri = tri[np.repeat(visible, 64)[:len(tri)]]
+                check(not intersects(eye, d, tri), f'{label} frame {frame} obscured by {names[i]}')
         print(f'{label} camera clear at {len(views)} views')
+
+
+def film():
+    """Inspect the actual shared film meshes without exporting them to GLB."""
+    import bpy
+    import json
+    from mathutils import Matrix
+    from pidu_botany import CANOPY_TINT, MATURE
+
+    scene = bpy.context.scene
+    check(scene.get('campus') == 'pidu', 'Load the Pidu film project first')
+    site = json.loads((ground.DATA/'site.json').read_text(encoding='utf8'))
+    dressing = json.loads((ground.DATA/'dressing.json').read_text(encoding='utf8'))
+    site['props'] = dressing['props']
+    site['surfaces'].extend(dressing['extra'])
+    trees = pc.film_layout(site)
+    objects = {o.name: o for o in scene.objects
+               if o.type == 'MESH' and o.data.name.startswith(pc.PREFIX)}
+    check(len(objects) == len(trees), 'Incomplete cinema planting')
+    final = scene.get('Pidu look profile') == 'final'
+    stock, boxes, source, names = {}, [], [], []
+    for i, t in enumerate(trees):
+        name = (site['props'][t.old][0]+' · %04d' % t.old if t.old >= 0 else
+                t.kind+' · 校园乔木 %04d' % i)
+        ob = objects[name]
+        lod = 0 if final and ground.focus(t.x, t.y) else 1
+        key = pc.PREFIX + '%s.L%d.%d' % (t.kind, lod, t.seed % 4)
+        mesh = ob.data
+        check(mesh.name == key, f'Unexpected prototype for {name}')
+        r, h = MATURE[t.kind][:2]
+        scale = Matrix.Diagonal((t.width/r, t.depth/r, t.height/h, 1.))
+        expected = Matrix.Translation((t.x, t.y, t.z)) @ Matrix.Rotation(t.angle, 4, 'Z') @ scale
+        matrix = np.asarray(ob.matrix_world, dtype='f')[:3]
+        check(np.allclose(matrix, np.asarray(expected)[:3], atol=.0001, rtol=0.),
+              f'Placement of {name} differs from the film plan')
+        if key not in stock:
+            check([m.name for m in mesh.materials] == ['Botany.bark', 'Botany.Lamina'],
+                  f'Unexpected material on {key}')
+            shader = mesh.materials[1].node_tree
+            check(any(n.type == 'BSDF_TRANSLUCENT' for n in shader.nodes)
+                  and shader.nodes[CANOPY_TINT].layer_name == CANOPY_TINT,
+                  f'Missing transmission or tint on {key}')
+            v = np.empty((len(mesh.vertices), 3), dtype='f')
+            f = np.empty((len(mesh.loop_triangles), 3), dtype='i')
+            m = np.empty(len(f), dtype='i')
+            mesh.vertices.foreach_get('co', v.ravel())
+            mesh.loop_triangles.foreach_get('vertices', f.ravel())
+            mesh.loop_triangles.foreach_get('material_index', m)
+            check(np.isfinite(v).all() and np.linalg.norm(v[:, :2], axis=1).max() <= r+.001
+                  and abs(v[:, 2].min()) < .001 and v[:, 2].max() <= h+.001,
+                  f'Out of bounds on {key}')
+            leaves = v[f[m == 1]]
+            blades = mesh.get('blade_count', 0)
+            check(0 < 2*blades <= len(leaves) <= 8*blades
+                  and np.linalg.norm(leaves-np.roll(leaves, 1, axis=1), axis=2).max() < .3,
+                  f'Invalid leaf geometry on {key}')
+            rgba = np.empty((len(v), 4), dtype='f')
+            mesh.color_attributes[CANOPY_TINT].data.foreach_get('color_srgb', rgba.ravel())
+            check(np.ptp(rgba[f[m == 1, 0], 1]) > .09, f'Missing leaf variation on {key}')
+            stock[key] = (v, f, blades)
+        v, f, _ = stock[key]
+        bounds = np.asarray(ob.bound_box) @ matrix[:, :3].T+matrix[:, 3]
+        boxes.append((bounds.min(axis=0), bounds.max(axis=0)))
+        names.append(name)
+        source.append((matrix, [(v, f, key)]))
+    print(f'{len(names)} film trees, {len(stock)} shared meshes, '
+          f'{sum(len(f) for _, f, _ in stock.values()):,} unique triangles, '
+          f'{sum(n for _, _, n in stock.values()):,} individual leaves in the stock')
+    cameras(names, np.asarray(boxes), source)
 
 
 def main():
@@ -301,4 +390,7 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    if 'bpy' in sys.modules:
+        film()
+    else:
+        main()

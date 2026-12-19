@@ -562,9 +562,9 @@ def build(b, kind, seed=0):
     return b.flush()
 
 
-# Adult campus trees use a continuous inner shade, overlapping masses on the
-# ends of boughs and folded sprigs at the silhouette. District trees retain
-# the small, original prototype above. Dimensions are in metres at scale 1.
+# Adult trees share their dimensions, trunk and paint across all levels.
+# The Web model uses textured masses and sprigs. Film grows separate leaves
+# on the woody branches. District trees retain the smaller prototypes above.
 # radius, height, first green growth, trunk radius, sunny crown colour (sRGB)
 MATURE = {
     'camphor': (5.65, 13.7, 3.68, .244, (85, 129, 75)),
@@ -635,15 +635,6 @@ def _canopy_material(b):
     nt.links.new(tint.outputs['Color'], mix.inputs[6])
     nt.links.new(relief.outputs['Color'], mix.inputs[7])
     nt.links.new(mix.outputs[2], shader.inputs['Base Color'])
-    if b.lod < 2:
-        shader.inputs['Emission Strength'].default_value = .059
-        nt.links.new(mix.outputs[2], shader.inputs['Emission Color'])
-        bump = nt.nodes.new('ShaderNodeBump')
-        bump.inputs['Strength'].default_value = .50
-        bump.inputs['Distance'].default_value = .043
-        bump.location = (-310, -165)
-        nt.links.new(relief.outputs['Color'], bump.inputs['Height'])
-        nt.links.new(bump.outputs['Normal'], shader.inputs['Normal'])
     return m
 
 
@@ -651,8 +642,9 @@ class _Mature(_Plant):
     def __init__(self, b, kind, seed):
         super().__init__(b, kind, seed)
         self.radius, self.h, self.green, self.girth, color = MATURE[kind]
-        self.crown = _canopy_material(b)
-        self.tint = {}
+        if b.lod == 2:
+            self.crown = _canopy_material(b)
+            self.tint = {}
         self.habit = Random(849375 + 5303*self.seed)
         self.tapered = kind == 'ginkgo' and seed % 2 == 0
         if self.tapered:
@@ -671,12 +663,8 @@ class _Mature(_Plant):
 
     def mass(self, at, x, y, z, az, level):
         """Asymmetric, fluted branch volume with darker underside and interior."""
-        rand, lod = self.rng.uniform, self.lod
-        rings, sides = (
-            ((9, 16), (6, 11), (3, 7)),
-            ((6, 11), (4, 8), (2, 5)),
-            ((4, 8), (2, 5), (2, 4)),
-        )[level][lod]
+        rand = self.rng.uniform
+        rings, sides = (2, 5) if level else (3, 7)
         start = len(self.b.v)
         a, b = _axis(az), _axis(az+tau*.25)
         phase, phase2, spin = rand(0, tau), rand(0, tau), rand(-.18, .18)
@@ -720,18 +708,17 @@ class _Mature(_Plant):
 
     def fringe(self, center, side, across, height, az):
         """Project sprigs beyond each branch mass in local crown coordinates."""
-        rng, lod = self.rng, self.lod
+        rng = self.rng
         u = rng.uniform
         ex, ey = _axis(az), _axis(az+tau*.25)
-        number = (64, 32, 12)[lod]
-        for i in range(number):
+        for i in range(12):
             angle = 2.39996*i + u(-.29, .29) - .35
             t = u(-.94, .96)
             s = sqrt(1.-t*t)
             v = ex*(s*cos(angle)) + ey*(s*sin(angle)) + UP*t
             offset = ex*(side*s*cos(angle)) + ey*(across*s*sin(angle)) + UP*(height*t)
             base = center + offset*u(.64, .91)
-            size = (side+across)*(.34, .44, .59)[lod]*u(.75, 1.28)
+            size = (side+across)*.59*u(.75, 1.28)
             if self.willow and i % 3:
                 direction = (v*.39 + _axis(angle+az)*.17 - UP*u(.80, 1.82))*size
                 width = size*u(.31, .66)
@@ -740,15 +727,11 @@ class _Mature(_Plant):
                 direction = (v + _axis(az+angle)*.38 + UP*u(-.15, .52)).normalized()*size
                 width = size*u(.78, 1.25)
                 tile = rng.choice(self.tiles)
-            if lod == 0 and i % 5 == 0:
-                root = center+offset*.21
-                self.limb([root, base, base+direction*.61], [.021, .012, .0035], 3)
             self.twig(base, direction, width, u(-1.34, 1.34), tile, u(-.41, .41))
 
-    def populate(self):
-        rng, lod = self.habit, self.lod
-        u = rng.uniform
-        h, r = self.h, self.radius
+    def trunk(self):
+        """Wood and root flare shared by the Web and cinema prototypes."""
+        lod, u, h = self.lod, self.habit.uniform, self.h
         d = self.girth*u(.91, 1.11)
         turn = u(0, tau)
         lean = _axis(turn)*(h*u(.012, .049))
@@ -768,6 +751,13 @@ class _Mature(_Plant):
                 self.limb([a*d*.81+UP*.205, a*d*1.32+UP*.061, a*d*2.1+UP*.012],
                           [d*.37, d*.29, .009], 5, wash=.31)
         self.branches = len(self.b.v)
+        return knots, lean, turn, d
+
+    def web_crown(self):
+        knots, lean, turn, d = self.trunk()
+        rng = self.habit
+        u = rng.uniform
+        h, r = self.h, self.radius
         crown = h-self.green
         wide = .44 if self.upright else .56
         center = UP*(self.green+crown*.527) + lean*.62
@@ -791,19 +781,9 @@ class _Mature(_Plant):
             base = knots[j].lerp(knots[j+1], section % 1.)
             elbow = base.lerp(at, .52) + _axis(az+1.57)*u(-.45, .45) + UP*u(-.29, .39)
             tw = d*(.53-.23*t)
-            if lod < 2 or t < .67:
-                self.limb([base, elbow, at], [tw, tw*.66, tw*.21], (7, 5, 3)[lod])
-            # Opaque lobes carry most of the shade. A leaf fringe should
-            # soften their boundary without being the sole source of shade.
-            full = .95 if lod == 2 else .85
-            self.mass(at, depth*full, width*(full+.03), thick*.78, az, 1)
-            if lod < 2:
-                for j in range(3 if lod == 0 else 2):
-                    phi = az + u(-.29, .29) + (-1 if j == 0 else 1)*1.37*j
-                    off = _axis(phi)*depth*u(.6, .94)+UP*thick*u(-.66, .72)
-                    tip = at+off
-                    self.limb([elbow, at+off*.38, tip], [tw*.42, .025, .008], 3)
-                    self.mass(tip, depth*.39, width*.45, thick*.38, phi, 2)
+            if t < .67:
+                self.limb([base, elbow, at], [tw, tw*.66, tw*.21], 3)
+            self.mass(at, depth*.95, width*.98, thick*.78, az, 1)
             self.fringe(at, depth, width, thick, az)
 
     def finish_mature(self):
@@ -851,5 +831,8 @@ class _Mature(_Plant):
 def mature(b, kind, seed):
     """Build a shared, outward-bounded campus canopy with an unscaled origin."""
     tree = _Mature(b, kind, seed)
-    tree.populate()
+    if b.lod < 2:
+        from pidu_foliage import build
+        return build(tree)
+    tree.web_crown()
     return tree.finish_mature()
