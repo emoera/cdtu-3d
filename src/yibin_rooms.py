@@ -1591,7 +1591,7 @@ def _lake_curtain(f,x,width,bottom,height,rng):
         f.box(x,.05,bottom+height*(.5+sign*.5),width+.25,.731,.185,'cdtuf_panel')
 
 
-def lakeside(f,side,z0,step,n,seed,exposed=None,opening=None):
+def lakeside(f,side,z0,step,n,seed,exposed=None,opening=None,street_span=None):
     """Zhonghong, with one arrangement of openings across all three LODs."""
     _lake_palette(f.b)
     rng = Random(str(seed)+'lake'+str(side))
@@ -1622,19 +1622,26 @@ def lakeside(f,side,z0,step,n,seed,exposed=None,opening=None):
         continuous = (tower or (middle and side in (0,2)) or
                       (north and side==3 and i<2) or
                       (south and (side==2 or (side==1 and i>0))))
+        pieces = None
         if street and not i:
             # Y22: white reeded wall immediately left of the street glazing.
             # Keep the arcade and its entrance positions below this band.
             clear = length*.314
             solid = length*.214
-            x = right-clear-solid*.5
+            if street_span:
+                # (solid start, solid end = glazing start, glazing end) in u.
+                sa,sb,sc = street_span
+                solid,clear = sb-sa,sc-sb
+            else:
+                sa,sb,sc = right-clear-solid,right-clear,right
+            x = (sa+sb)*.5
             height = z+step-.11
             f.box(x,-.139,.11+height*.5,solid,.388,height,'cdtuf_panel')
             for j in range(8):
                 f.box(x+solid*((j+.5)/8-.5),.061,.11+height*.5,.071,.137,height,'room_panel1')
-            _lake_curtain(f,right-clear*.5,clear,z+.007,step-.014,rng)
-            fascia = [(left,x-solid*.5),(x+solid*.5,right)]
-            right -= clear+solid
+            _lake_curtain(f,(sb+sc)*.5,clear,z+.007,step-.014,rng)
+            fascia = [(left,sa),(sb,right)]
+            pieces = [(lo,hi) for lo,hi in ((left,sa),(sc,right)) if hi-lo>1.]
         elif not continuous:
             closed = min(length*.222,9.46)
             direction = -1 if (i+side)%2==0 else 1
@@ -1654,7 +1661,8 @@ def lakeside(f,side,z0,step,n,seed,exposed=None,opening=None):
             wide = .307
         elif middle and side==0 and i>0:
             wide = .465
-        lake_band(f,(left+right)*.5,right-left,z,step,rng,course,wide)
+        for lo,hi in pieces or ((left,right),):
+            lake_band(f,(lo+hi)*.5,hi-lo,z,step,rng,course,wide)
     if tower:
         _lake_curtain(f,tower_x,bay,z0,2*step,rng)
     if end:

@@ -22,10 +22,17 @@ from math import cos, sin, radians, hypot
 LAKE = ('waterside', 44.8, 14.5)
 NORTH = ('waterside', 42.4, 36.5)
 
-WALL_WIDTH = 9.0     # estimated from the six panels in the photos
+# Photo 43 of issue #4 is nearly square on to the wall. Scaled from the
+# 4.425 m storeys beside it, the wall rises about two storeys, to the band
+# under the third-floor windows, and is about 1.25 times as wide as it is
+# tall, in eight slabs. The passage takes the bay between it and the
+# north wing. All estimates, not survey dimensions.
+WALL_RIGHT = 5.3     # lake wing x of the wall's right end, seen from the plaza
+WALL_WIDTH = 11.2
 WALL_DEPTH = 0.42
-JOINTS = 6
-LETTER = 1.55        # character height, estimated
+JOINTS = 8
+LETTER = 1.8         # character height
+LETTER_PITCH = 3.2
 BLUE = '#1f56b8'
 
 
@@ -75,9 +82,9 @@ def _lobby(b, x, face, pitch):
 def _name_wall(b, w, d, h, floors):
     """Stone slab at the lake wing's north-west end on the plaza face."""
     pitch = h / floors
-    top = 3 * pitch
+    top = 2 * pitch + .2
     face = d * .5
-    x = w * .5 - WALL_WIDTH * .5 - .15
+    x = WALL_RIGHT + WALL_WIDTH * .5
     y = face + WALL_DEPTH * .5
     b.box((x, y, top * .5), (WALL_WIDTH, WALL_DEPTH, top), 'zh_namestone')
     # Dark joints between the six stone panels, slightly proud of the slab.
@@ -86,9 +93,9 @@ def _name_wall(b, w, d, h, floors):
         b.box((u, y + WALL_DEPTH * .5, top * .5), (.07, .02, top - .1), 'zh_joint')
     b.box((x, y, top + .04), (WALL_WIDTH + .08, WALL_DEPTH + .08, .08), 'zh_joint')
     # Read from the plaza (+y), so the text turns half a revolution.
-    z = top - 2.3
+    z = top - 1.9
     for i, ch in enumerate('仲弘楼'):
-        u = x + (1 - i) * 2.6
+        u = x + (1 - i) * LETTER_PITCH
         b.text(ch, (u, y + WALL_DEPTH * .5 + .02, z), LETTER, 'zh_blue',
                rot=3.14159265, depth=.05)
     # The A entrance glazing sits just past the wall, under the arcade.
@@ -97,31 +104,31 @@ def _name_wall(b, w, d, h, floors):
 
 # Plaza planting by the name wall, after photos 42 and 43 of issue #4.
 # All in the lake wing's frame: x along its plaza face, the inner corner
-# at x = 22.4, the face at y = 7.25 and the plaza at y > 7.25. The north
-# wing's plaza face runs along x = 22.8 towards +y; its through-passage
-# opens between y = 7.25 and 11.3. Sizes and spacing are estimates.
+# at x = 22.4, the face at y = 7.25 and the plaza at y > 7.25. The name
+# wall runs from x = 5.3 to 16.5 and the passage from 16.5 to 22. The
+# north wing's plaza face runs along x = 22.8 towards +y. Sizes and
+# spacing are estimates.
 BEDS = (
     # (x0, x1, y0, y1, kerb height): soil beds edged in grey stone.
-    (13.0, 21.9, 7.67, 9.95, .25),   # under the name wall
-    (3.0, 8.0, 7.7, 9.95, .25),      # along the A glazing, past the doors
-    (13.4, 18.6, 10.6, 12.6, .5),    # the raised block in front
-    (20.3, 21.6, 11.9, 25.8, .25),   # along the north wing towards B
+    (3.4, 16.3, 7.75, 9.5, .25),     # along the foot of the wall
+    (5.8, 12.8, 10.3, 12.4, .5),     # the raised block in front
+    (20.3, 21.6, 13.6, 25.8, .25),   # along the north wing towards B
 )
 BLOCKS = (
     # (x, y, length, width, height, along x): granite benches.
-    (20.4, 11.6, 2.4, .6, .45, False),
-    (6.0, 11.0, 2.2, .6, .45, True),
-    (3.4, 11.0, 2.2, .6, .45, True),
+    (14.6, 10.9, 3.0, .65, .45, True),
+    (3.4, 11.2, 2.2, .6, .45, True),
 )
+PASSAGE = (16.3, 22.2)   # lake wing x, kept clear of older props
+B_END = 6.7              # north wing x where its plaza face meets the lake wing
 
 
 def _hedge_runs():
-    """(x0, x1, y, z) runs of clipped hedge, along x unless x0 == x1."""
+    """(x0, x1, y, z) runs of clipped hedge along x."""
     return (
-        (13.5, 21.4, 9.4, .25),
-        (3.5, 7.5, 9.4, .25),
-        (14.0, 18.0, 11.15, .5),
-        (14.0, 18.0, 12.05, .5),
+        (3.8, 15.9, 8.95, .25),
+        (6.2, 12.4, 11.5, .5),
+        (6.2, 12.4, 12.05, .5),
     )
 
 
@@ -173,13 +180,13 @@ def props(plan, ground=.134):
         for i in range(n):
             add('hedge', x0+(x1-x0)*(i+.5)/n, y, z, a, .98)
     # The hedge along the north wing runs in y.
-    for i in range(7):
-        add('hedge', 20.95, 12.5+i*1.85, .25, a+90, .98)
-    # Round evergreens in front of the wall and by the passage, and the
-    # bare tree behind the raised block (a ginkgo stands in for it).
-    for x, y, scale in ((19.9, 8.7, .82), (15.4, 8.75, .7), (20.95, 13.2, .74)):
+    for i in range(6):
+        add('hedge', 20.95, 15.0+i*1.85, .25, a+90, .98)
+    # Round evergreens at the foot of the wall and by the north wing, and
+    # the bare tree at the back of the raised block (a ginkgo stands in).
+    for x, y, scale in ((14.6, 8.6, .8), (10.4, 8.6, .75), (20.95, 14.0, .74)):
         add('topiary', x, y, .25, a+37*x, scale)
-    add('ginkgo', 16.9, 8.9, .25, a+20, .92, 1)
+    add('ginkgo', 9.4, 10.8, .5, a+20, .92, 1)
     return rows
 
 
@@ -189,12 +196,14 @@ def clears(plan, x, y, margin=.6):
     if not pose:
         return False
     u, v = _local(pose, x, y)
-    if hypot(u-17.6, v-8) > 30:
+    if hypot(u-14, v-8) > 30:
         return False
+    if PASSAGE[0] < u < PASSAGE[1] and -LAKE[2]*.5-.6 < v < LAKE[2]*.5+1.2:
+        return True
     if north:
         # Props left inside the arcade that the new stone front closes.
         p, q = _local(north, x, y)
-        if -NORTH[1]*.5 < p < PASSAGE_EDGE and -NORTH[2]*.5-.3 < q < -NORTH[2]*.5+1.9:
+        if -NORTH[1]*.5 < p < B_END and -NORTH[2]*.5-.3 < q < -NORTH[2]*.5+1.9:
             return True
     boxes = [(x0, x1, y0, y1) for x0, x1, y0, y1, _ in BEDS]
     for bx, by, length, width, _, along in BLOCKS:
@@ -205,20 +214,20 @@ def clears(plan, x, y, margin=.6):
 
 
 def _b_front(b, w, d, pitch):
-    """North wing plaza face between the road end and the passage.
+    """North wing plaza face between the road end and the inner corner.
 
     Photos 41 and 43 show no open arcade here: a white stone wall flush
-    with the floors above, with windows in deep gold box frames, the
-    two-storey lobby near the road end and the passage by the corner.
+    with the floors above, with windows in deep gold box frames, and the
+    two-storey lobby near the road end.
     """
     face = -d * .5
     y = face + .13
     top = pitch - .075
     lobby = (-w * .5 + 1.5, -w * .5 + 8.9)
     b.box(((-w*.5 + lobby[0])*.5, y, top*.5), (lobby[0] + w*.5, .26, top), 'zh_namestone')
-    x0, x1 = lobby[1], PASSAGE_EDGE - .28
+    x0, x1 = lobby[1], B_END
     sill, head, wide = .9, 3.1, 2.4
-    windows = (-9.4, -4.9, -.4)
+    windows = (-9.4, -4.9, -.4, 4.1)
     edges = [x0] + [e for c in windows for e in (c - wide*.5, c + wide*.5)] + [x1]
     for lo, hi in zip(edges[::2], edges[1::2]):
         b.box(((lo+hi)*.5, y, top*.5), (hi-lo, .26, top), 'zh_namestone')
@@ -231,9 +240,6 @@ def _b_front(b, w, d, pitch):
             b.box((c, out, z), (wide+.24, .58, .12), 'lake_trim')
         for s_ in (-1, 1):
             b.box((c + s_*(wide*.5+.06), out, (sill+head)*.5), (.12, .58, head-sill+.24), 'lake_trim')
-
-
-PASSAGE_EDGE = 2.8   # left edge of the north wing passage, see yibin_facades
 
 
 def build(b, kind, w, d, h, floors):

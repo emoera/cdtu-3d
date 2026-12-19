@@ -174,7 +174,17 @@ def _span(passage):
 def _ring(b, w, d, hole, bottom, top, material, passage=0.):
     """An open court has load-bearing perimeter wings on all four sides."""
     if not hole:
-        b.box((0,0,(bottom+top)/2),(w,d,top-bottom),material)
+        cut = _span(passage)
+        z, h = (bottom+top)*.5, top-bottom
+        if not cut or cut[2:3]!=(True,):
+            b.box((0,0,z),(w,d,h),material)
+            return
+        # A through-passage across a solid wing (Zhonghong lake wing).
+        c, width = cut[:2]
+        for lo, hi in ((-w/2, c-width/2), (c+width/2, w/2)):
+            lo, hi = max(lo,-w/2), min(hi,w/2)
+            if hi-lo > .001:
+                b.box(((lo+hi)/2,0,z),(hi-lo,d,h),material)
         return
     ix, iy = hole
     z, h = (bottom+top)*.5, top-bottom
@@ -296,26 +306,44 @@ _SHARED_ROOF = {
 }
 
 
-# One-storey through-passages from a plaza face into the court, as
-# (centre, width) along the -y wing. Zhonghong north wing: December 2026
-# photos in GitHub issue #4 show an open passage cut through the ground
-# floor right beside the inner plaza corner, where the lake wing meets it
-# at x = 6.87. It takes the arcade bay from 2.8 to 8.4; the part past the
-# corner is hidden behind the lake wing. Photo 46 looks straight through
-# to the dormitories on the far hillside, so the passage crosses the court
-# and the +y wing as well (the third value). Width estimated, not surveyed.
+# One-storey through-passages at ground level, as (centre, width) along
+# the -y face, then True where the passage runs right through the wing.
+# Zhonghong lake wing: the issue #4 photos (December 2026) show it on the
+# plaza face between the corner with the north wing and the name wall, a
+# little over half the wall's width, with a view out the far side. The
+# centre and width are estimates scaled from the name wall.
 _PASSAGES = {
-    ('waterside',42.4,36.5,(13,13)): (5.6,5.6,True),
+    ('waterside',44.8,14.5,None): (19.25,5.5,True),
 }
 
-def _face_cut(cut, side):
-    """The passage in a face's own u, for the -y face and a through +y face."""
+# The white two-storey wall and the glazing beside it on the plaza face
+# of the Zhonghong lake wing, in that face's u (= -x). The issue #4 photos
+# put them straight after the through-passage at the corner with the north
+# wing: the passage, then the name wall (yibin_zhonghong builds its face and
+# letters at x 5.3-16.5), then the A glazing. Estimated from the photos.
+_LAKE_STREET = {(44.8,14.5,2): (-16.5,-5.3,8.77)}
+
+
+def _room_gap(cut, side, w):
+    """The ground-floor rooms leave the passage open."""
+    fc = _face_cut(cut, side, w)
+    return tuple(fc[:2]) if fc else 0.
+
+
+def _face_cut(cut, side, w=None):
+    """The passage in a face's own u, for the -y face and a through +y face.
+
+    A through-passage that reaches the +x end of a wing also opens that
+    end's ground floor; there only the glazing goes, the columns stay.
+    """
     if not cut:
         return None
     if side==0:
         return cut[:2]
     if side==2 and cut[2:3]==(True,):
         return (-cut[0],cut[1])
+    if side==1 and w and cut[2:3]==(True,) and cut[0]+cut[1]/2>w/2-7.:
+        return (0.,999.,'glass')
     return None
 
 
@@ -403,7 +431,7 @@ def _arcade(f, side, level, depth, axis, gap, entrance, rng, glazed=False, dinin
         u = (i/count-.5)*length
         if not side and gap and abs(u)<gap/2+.18:
             continue
-        if cut and abs(u-cut[0])<cut[1]/2-.1:
+        if cut and cut[2:3]!=('glass',) and abs(u-cut[0])<cut[1]/2-.1:
             continue
         if side%2 and i in (0,count):
             continue
@@ -1205,7 +1233,7 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
     gallery = min(1.96,(w-hole[0])*.142,(d-hole[1])*.142) if hole else 0.
     inner = tuple(v+2*gallery for v in hole) if hole else None
     gap = min(hole[0]*.26,4.1) if main and hole and entrance else 0.
-    cut = _PASSAGES.get((kind,w,d,hole)) if hole and not gap else None
+    cut = _PASSAGES.get((kind,w,d,hole)) if not gap else None
     # The photos of Zhonghong show warm gold soffits under every overhang.
     soffit = 'lake_trim' if kind=='waterside' else 'cdtuf_ceiling'
     pitch = h/floors
@@ -1256,12 +1284,12 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
             continue
         if arcaded:
             _arcade(f,i,pitch,ground,main,gap,entrance,rng,roomed,dining,
-                    _face_cut(cut,i),soffit)
+                    _face_cut(cut,i,w),soffit)
         n = floors-int(arcaded)
         if roomed:
             rooms.floor_zone(f,i,0,pitch,lower_core-ground,seed,
                              start=-ground,office=True,
-                             gap=(gap if i==0 else 0) or _face_cut(cut,i) or 0.)
+                             gap=(gap if i==0 else 0) or _room_gap(cut,i,w))
             for j in range(1,floors):
                 rooms.floor_zone(f,i,pitch*j,pitch,upper_core-.35,seed,
                                  office=(j==1 and i==0))
@@ -1288,7 +1316,8 @@ def build(b, kind, w, d, h, floors, seed=0, entrance=True, courtyard=None):
         elif kind=='waterside':
             spans = _SHARED_ROOF.get((kind,w,d),{}).get(i)
             rooms.lakeside(f,i,z0,pitch,n,seed,exposed=spans,
-                           opening=_face_cut(cut,i) if cut else None)
+                           opening=_face_cut(cut,i) if cut else None,
+                           street_span=_LAKE_STREET.get((w,d,i)))
         else:
             _ribbon(f,i,kind,z0,pitch,n,rng)
             if kind=='canteen' and i==0:
