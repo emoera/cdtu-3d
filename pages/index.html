@@ -3,13 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>成都工业学院 · 宜宾校区三维漫游</title>
-  <meta name="description" content="从大学路出发，走过成都工业学院宜宾校区的校徽广场、图书馆和博翠湖。查看三维渲染、建筑图册，或自由步行和航拍。">
+  <title>成都工业学院（CDTU）三维校园漫游｜宜宾校区、郫都校区与宜宾大学城</title>
+  <meta name="description" content="在线漫游成都工业学院（CDTU）宜宾校区、郫都校区与宜宾大学城。沿湖步行，走进图书馆和礼堂，或从空中俯瞰校园。独立共创项目，依据公开资料建模。">
   <meta name="theme-color" content="#f8f7f3">
+  <link rel="canonical" href="https://emoera.github.io/cdtu-3d/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:url" content="https://emoera.github.io/cdtu-3d/">
+  <meta property="og:title" content="成都工业学院（CDTU）三维校园漫游">
+  <meta property="og:description" content="探索宜宾校区、郫都校区与宜宾大学城。可自由步行、航拍，查看校园建筑和部分室内空间。">
   <meta property="og:image" content="https://emoera.github.io/cdtu-3d/media/2.jpg">
+  <meta property="og:image:alt" content="成都工业学院宜宾校区大学路中轴三维渲染图">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="mark.svg?v=cdtu" type="image/svg+xml">
-  <link rel="stylesheet" href="campus.css?v=cdtu">
-  <script defer src="campus.js"></script>
+  <link rel="stylesheet" href="campus.css?v=campuses">
+  <script defer src="campus.js?v=campuses"></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -22,9 +30,9 @@
   </svg>
   <header>
     <a class="brand" href="./"><img src="mark.svg?v=cdtu" alt="" width="42" height="42"><div>成都工业学院<small>CHENGDU TECHNOLOGICAL UNIVERSITY</small></div></a>
-    <span class="campus">宜宾校区</span>
+    <span class="campus">三维校园</span>
     <nav>
-      <span aria-current="page">校园影像</span>
+      <span aria-current="page">宜宾图集</span>
       <a href="atlas.html" target="_blank" rel="noopener">建筑图册<svg><use href="#external"/></svg></a>
       <a href="https://github.com/emoera/cdtu-3d/tree/main/docs/yibin" target="_blank" rel="noopener">项目资料<svg><use href="#external"/></svg></a>
       <a class="repo" aria-label="打开 GitHub 仓库" title="GitHub 仓库" href="https://github.com/emoera/cdtu-3d" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .8a11.4 11.4 0 0 0-3.6 22.2c.57.1.78-.25.78-.55v-2.16c-3.18.7-3.85-1.35-3.85-1.35-.52-1.33-1.27-1.68-1.27-1.68-1.04-.72.08-.7.08-.7 1.15.08 1.75 1.18 1.75 1.18 1.03 1.75 2.68 1.25 3.33.94.1-.74.4-1.24.72-1.53-2.54-.29-5.22-1.27-5.22-5.66 0-1.25.45-2.27 1.18-3.07-.12-.3-.51-1.46.12-3.04 0 0 .96-.31 3.14 1.17a10.95 10.95 0 0 1 5.72 0c2.18-1.48 3.14-1.17 3.14-1.17.63 1.58.24 2.74.12 3.04.73.8 1.18 1.82 1.18 3.07 0 4.4-2.69 5.37-5.24 5.65.41.36.78 1.05.78 2.12v3.19c0 .31.21.66.79.55A11.4 11.4 0 0 0 12 .8Z"/></svg></a>
@@ -39,7 +47,7 @@
         <div class="kicker"><span id="num">01</span><span class="line"></span>08<span class="separator"></span><span id="category">高空俯瞰</span></div>
         <h1 id="title" aria-live="polite">山谷中的校园</h1>
         <div class="actions">
-          <a id="enter" class="primary" href="web/?view=1"><svg><use href="#cube"/></svg>进入三维漫游</a>
+          <a id="enter" class="primary" href="web/?view=1"><svg><use href="#cube"/></svg>漫游宜宾校区</a>
           <button class="film" hidden><svg><use href="#play"/></svg>播放短片<span>01:00</span></button>
         </div>
       </div>
@@ -50,8 +58,24 @@
       <div class="failure" hidden>图片加载失败，请重试或直接进入三维漫游。</div>
     </section>
     <section class="rail" aria-label="选择机位"></section>
+    <!-- dual-campus -->
+    <section class="destinations" aria-label="选择三维漫游起点">
+      <div>
+        <h2><a href="web/?view=4">宜宾校区<svg aria-hidden="true"><use href="#arrow"/></svg></a></h2>
+        <p>从校徽广场走到博翠湖，或直接进入<a href="web/?view=11">图书馆中庭</a>、<a href="web/?view=18">多功能厅</a>和<a href="web/?view=19">食堂内景（推测）</a>。</p>
+      </div>
+      <div>
+        <h2><a href="web/?campus=pidu">郫都校区<svg aria-hidden="true"><use href="#arrow"/></svg></a></h2>
+        <p>从中信大道校门出发，沿主轴看钟楼，去九洲湖畔散步，或走进<a href="web/?campus=pidu&amp;view=14">阅览区</a>、<a href="web/?campus=pidu&amp;view=10">长虹会堂</a>和<a href="web/?campus=pidu&amp;view=11">东肆餐厅</a>。</p>
+      </div>
+      <div>
+        <h2><a href="web/?campus=yibin&amp;scope=town">宜宾大学城<svg aria-hidden="true"><use href="#arrow"/></svg></a></h2>
+        <p>俯瞰宜宾学院临港校区、成都理工大学、西华大学、四川轻化工大学和成都外国语学院的宜宾校区，以及西南大学宜宾研究院。周边院校仅展示外景，建模精度各异。</p>
+      </div>
+    </section>
+    <!-- /dual-campus -->
   </main>
-  <footer><span>公开资料三维复建<span class="wide"> · 漫游已开放图书馆，图集与影片为首版</span></span>
+  <footer><span>成都工业学院（CDTU）三维校园<span class="wide"> · 依据公开资料独立复建</span> · <a href="https://github.com/emoera/cdtu-3d/issues/new?template=campus-photo.yml">投稿照片</a></span>
     <span class="links"><a href="compare/">模型对照</a><i></i><a data-release href="https://github.com/emoera/cdtu-3d/releases">下载工程</a><i></i><a id="issue" href="https://github.com/emoera/cdtu-3d/issues/new" target="_blank" rel="noopener">反馈偏差<svg><use href="#external"/></svg></a></span>
     <span class="sources">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://github.com/emoera/cdtu-3d/blob/main/docs/yibin/survey.md">Copernicus DEM</a></span>
   </footer>

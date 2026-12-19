@@ -1,6 +1,6 @@
-# 宜宾校区浏览器漫游
+# 成都工业学院三维校园与宜宾大学城浏览器漫游
 
-使用 Three.js **0.180.0**、GLTFLoader 和 WebGL 2。页面是静态文件，运行时从 jsDelivr 获取固定版本的 JavaScript 模块。需要支持 ES 模块和 import maps 的现代浏览器。模型和纹理在本机解码，不上传所选文件。
+使用 Three.js **0.180.0**、GLTFLoader 和 WebGL 2。页面是静态文件，运行时从 jsDelivr 获取固定版本的 JavaScript 模块。需要支持 ES 模块和 import maps 的现代浏览器。模型和纹理在本机解码，不上传所选文件。支持在同一查看器中无缝切换**宜宾校区**、**宜宾大学城**与**郫都校区**三个范围。
 
 ## 打开
 
@@ -10,7 +10,25 @@
 python3 -m http.server 8080 --bind 127.0.0.1
 ```
 
-访问 [http://127.0.0.1:8080/web/](http://127.0.0.1:8080/web/)。页面自动读取 `../outputs/yibin/CDTU-Yibin.glb`。尚未生成模型时，参考[导出步骤](../docs/yibin/web.md)，或点「打开 GLB」选择下载的校园模型。若本地还没有模型，可将导出步骤的 `--out` 改为 `outputs/yibin`。请使用 HTTP 地址，浏览器会限制直接双击 HTML 时的模块加载。
+- 宜宾校区（默认）：[http://127.0.0.1:8080/web/](http://127.0.0.1:8080/web/)（或 `?campus=yibin`），自动读取 `../outputs/yibin/CDTU-Yibin.glb`。
+- 宜宾大学城：[http://127.0.0.1:8080/web/?campus=yibin&scope=town](http://127.0.0.1:8080/web/?campus=yibin&scope=town)（或点击顶部「宜宾大学城」），复用宜宾模型并直达 6 × 6 公里大学城航拍机位。
+- 郫都校区：[http://127.0.0.1:8080/web/?campus=pidu](http://127.0.0.1:8080/web/?campus=pidu)（或点击顶部「郫都校区」），自动读取 `../outputs/pidu/CDTU-Pidu.glb`。
+
+尚未生成模型时，参考[导出步骤](../docs/yibin/web.md)，或点「打开 GLB」选择本地校园模型（自动按坐标系或文件名识别校区）。请使用 HTTP 地址，浏览器会限制直接双击 HTML 时的模块加载。
+
+## 三个浏览范围
+
+| 范围 | 机位编号 | 重点地点 |
+| --- | --- | --- |
+| 宜宾校区 | 1–14 | 主轴、图书馆、博翠湖、活动中心、体育馆 |
+| 宜宾校区 | 15–19 | 食堂中庭（推测）、悦彬楼大堂、彭炳弧廊中庭、活动中心多功能厅、食堂用餐区（推测） |
+| 宜宾大学城 | 20–28 | 大学城全景、六处周边院校与研究机构、大学路和三江科创城 |
+| 郫都校区 | 1–8 | 中信大道、图书馆与教学区、九洲湖、甲工楼、学生生活区和田径场 |
+| 郫都校区 | 9–15 | 图书馆中庭、长虹会堂、东肆餐厅、陈毅纪念园、气膜球馆、图书馆阅览区、会堂舞台回望 |
+
+双校区版本可点「看室内」再点「下一处」，或从菜单选择机位。室内机位默认步行，台阶和平台会改变眼高，墙面、主要家具和护栏会阻挡前进。点「防穿越」可暂时关闭限制，切到「航拍」可自由升降。点 ↻ 回到原机位。宜宾图书馆中庭、大礼堂和体育馆原有步行边界保留。
+
+地址参数从 1 开始计数。宜宾可用 `?view=18`，郫都可用 `?campus=pidu&view=14`，大学城推荐用 `?scope=town`。早期单校发布包只包含宜宾的前 14 个机位。双校区网页包需同时传入两份 GLB，详见[打包说明](../README.md)。
 
 ## 操作示例
 
@@ -35,10 +53,11 @@ python3 -m http.server 8080 --bind 127.0.0.1
 
 拿到 `CDTU-Yibin-Web.zip` 时，先完整解压，在解压目录执行 `python3 start.py`。Windows 可用 `py -3 start.py`。启动器打开浏览器并随机分配本机端口，按 Ctrl+C 停止。离线包已内置模型、Three.js 模块和 MIT 许可，查看时无需联网。只需打印本地地址时可用 `--no-browser`。
 
-在仓库根目录制作相同结构的离线包，可执行以下命令。
+在仓库根目录制作相同结构的离线包，可执行以下命令（默认 `--campus yibin`，兼容既有用法；也支持 `--campus pidu` 打包郫都校区）。
 
 ```sh
 python3 tools/package_web.py outputs/yibin/CDTU-Yibin.glb outputs/yibin/CDTU-Yibin-Web.zip
+python3 tools/package_web.py outputs/pidu/CDTU-Pidu.glb outputs/pidu/CDTU-Pidu-Web.zip --campus pidu
 ```
 
 脚本先检查 GLB，再从 npm 官方仓库读取 Three.js 0.180.0 的发行包，核对 SHA-512 后仅选取运行所需的模块和 MIT 许可。若已保存原始 npm 压缩包，追加 `--three-tgz /path/to/three-0.180.0.tgz` 即可完全离线打包。打包不运行 npm 安装脚本，仓库内不需要保留第三方代码。

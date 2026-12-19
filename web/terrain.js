@@ -47,13 +47,14 @@ function grainTexture(T) {
 // R contact darkness, G height above the lake in 50 m units, B shoreline.
 // Use the actual planting locations, base plinths and water triangle boundaries.
 // Only this low-resolution plan is rasterised on the CPU, once on import.
-function shadeTexture(T, root, options) {
+function shadeTexture(T, root, options, span = 1024) {
   const mobile = matchMedia('(pointer: coarse)').matches;
   const size = mobile ? 1024 : 2048;
   const sheet = document.createElement('canvas');
   sheet.width = sheet.height = size;
   const c = sheet.getContext('2d', options);
-  const scale = size / 1024;
+  const scale = size / span;
+  const bound = span * .5 - 2;
   c.setTransform(scale, 0, 0, scale, size / 2, size / 2);
   c.globalCompositeOperation = 'lighten';
   c.lineCap = c.lineJoin = 'round';
@@ -65,12 +66,17 @@ function shadeTexture(T, root, options) {
     const g = o.geometry;
     const e = o.matrixWorld.elements;
     if (tag === 'Botany.sprigs' || tag === 'Botany.Flower') {
-      if (Math.abs(e[12]) > 510 || Math.abs(e[14]) > 510 || e[13] > 3) return;
       if (!g.boundingBox) g.computeBoundingBox();
       const box = g.boundingBox;
-      const s = Math.hypot(e[0],e[1],e[2]);
-      const radius = Math.max(.52, (box.max.x-box.min.x + box.max.z-box.min.z) * .25 * s);
-      plants.push([e[12], e[14], radius, box.max.y * s]);
+      const instance = o.isInstancedMesh ? new T.Matrix4() : null;
+      for (let i=0; i<(instance ? o.count : 1); i++) {
+        if (instance) o.getMatrixAt(i,instance);
+        const t = instance ? instance.premultiply(o.matrixWorld).elements : e;
+        if (Math.abs(t[12]) > bound || Math.abs(t[14]) > bound || t[13] > 3) continue;
+        const s = Math.hypot(t[0],t[1],t[2]);
+        const radius = Math.max(.52, (box.max.x-box.min.x + box.max.z-box.min.z) * .25 * s);
+        plants.push([t[12], t[14], radius, box.max.y * s]);
+      }
     } else if (tag === 'grass' && /花池/.test(o.name)) {
       if (!g.boundingBox) g.computeBoundingBox();
       const box = g.boundingBox.clone().applyMatrix4(o.matrixWorld);
@@ -96,6 +102,7 @@ function shadeTexture(T, root, options) {
       }
       shores.push(...edges.values());
     } else if (tag === 'cdtuf_roof' || tag === 'ys_roof' || tag === 'yb_lime' ||
+               tag === 'pd_roof' || tag === 'pd_roof_tile' || tag === 'pd_mansard_blue' ||
                (tag === 'concrete' && /勒脚/.test(o.name + o.parent?.name))) {
       if (!g.boundingBox) g.computeBoundingBox();
       const { min, max } = g.boundingBox;
@@ -169,7 +176,8 @@ function shadeTexture(T, root, options) {
 const surface = /* glsl */ `
 uniform sampler2D campusGrain;
 uniform sampler2D campusPlan;
-vec2 planUV(vec2 p) { return p * (1.0 / 1024.0) + 0.5; }
+uniform float campusPlanSpan;
+vec2 planUV(vec2 p) { return p * (1.0 / campusPlanSpan) + 0.5; }
 vec2 rotateField(vec2 p) { return mat2(.8, .6, -.6, .8) * p; }
 vec4 patchAt(vec2 p) { return texture2D(campusGrain, p); }
 vec3 lawn(vec2 p, out vec2 slope) {
@@ -181,7 +189,7 @@ vec3 lawn(vec2 p, out vec2 slope) {
   vec4 blade = patchAt(p / 2.8);
   float age = clamp(.39 + .46*moisture + (mowing - .5) * .64 + (clump - .5) * .59, 0., 1.);
   slope = .48 * (blade.gb - .5);
-  return mix(vec3(.049,.103,.028), vec3(.191,.242,.073), age)
+  return mix(vec3(.049,.103,.028), vec3(.164,.216,.082), age)
     * (.75 + .5*blade.a + .84*(blade.r-.5));
 }
 `;
@@ -239,7 +247,7 @@ const mineral = /* glsl */ `
     roughnessFactor = clamp(.64 + .34*(coarse.r-.5) + .26*grout, .42, .92);
   #elif defined(CAMPUS_TARMAC)
     float wear = patchAt(rotateField(q)/77.).r;
-    diffuseColor.rgb *= .73 + .65*(wear-.5) + specks*1.45;
+    diffuseColor.rgb *= .82 + .29*(wear-.5) + specks*.69;
     roughnessFactor = .86 + .14*(fine.r-.5);
     pitch *= 2.4;
   #else
@@ -521,8 +529,9 @@ vec3 shadeLibrary(vec3 p, vec3 n, vec3 viewDir, vec3 base, vec3 specular) {
   }
   #ifdef LIBRARY_SLAB
     if (n.y > .8) {
-      // Real .80 m stone grid with filtered joints and a slight bevel.
-      vec2 tile = p.xz/.8;
+      // Match the 620 mm stone grid and half-course offset at the stair.
+      // The upper galleries retain their own 800 mm module.
+      vec2 tile = i==0 ? (p.xz+vec2(0.,.31))/.62 : p.xz/.8;
       vec2 span = max(vec2(.0001),fwidth(tile));
       vec2 delta = fract(tile)-.5;
       vec2 line = 1.-smoothstep(.004-.65*span,.004+.65*span,.5-abs(delta));
@@ -532,7 +541,7 @@ vec3 shadeLibrary(vec3 p, vec3 n, vec3 viewDir, vec3 base, vec3 specular) {
       base *= (1.+.12*slab)*(1.-.65*seam);
       vec2 slope = (fine.gb-.5)*.012 - sign(delta)*line*.032;
       vec3 ray = reflect(-viewDir,normalize(vec3(slope.x,1.,slope.y)));
-      reflected = polished(p,ray,high,.052+.024*stone+.092*seam)*(1.-.71*seam);
+      reflected = polished(p,ray,high,.052+.024*stone+.031*slab+.092*seam)*(1.-.71*seam);
 
       // Keep the feet of objects dark and broaden the penumbra gradually.
       vec2 st = p.xz/64.+.5;
@@ -557,7 +566,10 @@ vec3 shadeLibrary(vec3 p, vec3 n, vec3 viewDir, vec3 base, vec3 specular) {
       // Vertical grain and narrow express joints around the curved veneers.
       float phase = atan(p.z,p.x)*(40./6.2831853);
       vec2 wood = vec2(p.x+p.z,p.y);
-      if (abs(r-10.4)<.22 || abs(r-7.79)<.12) {
+      // The first ten steps fan out 350 mm per side (yibin_atrium._flare).
+      float splay = p.x<0. && p.z>0. && i==0
+        ? .35*(1.-smoothstep(17.5,20.,phase)) : 0.;
+      if (abs(r-10.4)<.22 || abs(r-7.79+splay)<.14 || abs(r-10.23-splay)<.14) {
         wood.x = phase;
         float joint = abs(fract(phase)-.5);
         base *= 1.-.31*(1.-smoothstep(.001,.013,joint));
@@ -738,6 +750,62 @@ const types = {
   water: 'LAKE', 'Botany.sprigs': 'LEAVES', 'Botany.bark': 'LEAVES',
 };
 
+// The interior meshes have no UVs in the web export. Resolve finishes on
+// the local metre grid so they remain attached when the camera moves.
+function roomFinishes(root, grain) {
+  const done = new Set();
+  root.traverse(obj => {
+    const m = obj.material;
+    if (!obj.isMesh || !m?.isMeshStandardMaterial || done.has(m) || m.map || m.transparent) return;
+    const name = m.name;
+    if (!/^(ybi_|ybh_|pdi_)/.test(name)) return;
+    done.add(m);
+    if (/led|lamp_warm|menu_glow|exit_green/.test(name)) {
+      m.emissive.copy(m.color);
+      m.emissiveIntensity = 1.8;
+      return;
+    }
+    const finish = /oak|walnut|mahogany|ash|beech|elm|birch|timber/.test(name) ? 1
+      : /terrazzo|read_tile|floor_tile|marble_cream|ch_aisle/.test(name) ? 2
+      : /velvet|curtain|weave|ch_seat|carpet/.test(name) ? 3 : 0;
+    if (!finish) return;
+    m.campusGrain = grain;
+    m.customProgramCacheKey = () => 'cdtu-room';
+    m.onBeforeCompile = shader => {
+      shader.uniforms.roomGrain = {value: grain};
+      shader.uniforms.roomFinish = {value: finish};
+      shader.vertexShader = 'varying vec3 roomLocal;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\nroomLocal = position;');
+      shader.fragmentShader = `
+        varying vec3 roomLocal;
+        uniform sampler2D roomGrain;
+        uniform int roomFinish;
+      ` + shader.fragmentShader.replace('#include <color_fragment>', `
+        #include <color_fragment>
+        vec3 rn = abs(cross(dFdx(roomLocal), dFdy(roomLocal)));
+        vec2 uv = rn.y > max(rn.x,rn.z) ? roomLocal.xz :
+          (rn.x > rn.z ? roomLocal.zy : roomLocal.xy);
+        float variation = texture2D(roomGrain, uv * .27).r - .5;
+        if (roomFinish == 1) {
+          vec2 strip = uv * vec2(.26, 2.8);
+          strip.y += .055 * variation;
+          float band = texture2D(roomGrain, strip).r - .5;
+          diffuseColor.rgb *= 1. + .31 * band + .25 * variation;
+        } else if (roomFinish == 2) {
+          vec2 panel = uv / 1.2;
+          vec2 width = max(vec2(.0001),fwidth(panel));
+          vec2 seam = (1.-smoothstep(vec2(0.),width,abs(fract(panel+.5)-.5))) * min(vec2(1.),.006/width);
+          float fleck = texture2D(roomGrain, uv * .84).a - .5;
+          diffuseColor.rgb *= .93 + .19*variation + .20*fleck - .33*max(seam.x,seam.y);
+        } else {
+          float nap = texture2D(roomGrain,uv*1.65).a - .5;
+          diffuseColor.rgb *= .87 + .23*variation + .32*nap;
+        }
+      `);
+    };
+  });
+}
+
 export function enhanceTerrain(THREE, root, software = false) {
   // Unknown third-party GLBs keep their own materials.
   const materials = new Set(), decks = [];
@@ -750,7 +818,11 @@ export function enhanceTerrain(THREE, root, software = false) {
     }
   });
   const hill = [...materials].find(m => m.name === 'mountain');
-  if (!hill || hill.campusGrain || hill.map || ![...materials].some(m => m.name === 'yb_sedge')) return;
+  const yibinTerrain = Boolean(hill && !hill.campusGrain && !hill.map && [...materials].some(m => m.name === 'yb_sedge'));
+  const flatCampus = !hill && [...materials].some(m => m.name === 'grass' && !m.campusGrain && !m.map) &&
+    [...materials].some(m => m.name === 'asphalt' || m.name === 'paving');
+  if (!yibinTerrain && !flatCampus) return;
+  const planSpan = yibinTerrain ? 1024 : 1400;
   // Only framed primitives can use this shader. Keep their shared materials
   // batchable by prepare() even if another node also uses the plain wood.
   const finishes = new Map();
@@ -762,13 +834,16 @@ export function enhanceTerrain(THREE, root, software = false) {
     materials.add(obj.material);
   }
   const grain = grainTexture(THREE);
+  roomFinishes(root, grain);
   // Prefer CPU-backed canvases for these dense Path2D masks on software
   // WebGL. SwiftShader can take longer to rasterize them than the scene.
   const options = { alpha: false };
   if (software) options.willReadFrequently = true;
-  enhanceAtrium(THREE, root, grain, options);
-  enhanceTheatre(THREE, root, grain, options);
-  const plan = shadeTexture(THREE, root, options);
+  if (yibinTerrain) {
+    enhanceAtrium(THREE, root, grain, options);
+    enhanceTheatre(THREE, root, grain, options);
+  }
+  const plan = shadeTexture(THREE, root, options, planSpan);
   const lakeShader = lake(matchMedia('(pointer: coarse)').matches ? 8 : 12);
   for (const m of materials) {
     const kind = types[m.name];
@@ -778,10 +853,11 @@ export function enhanceTerrain(THREE, root, software = false) {
     // Enumerable references allow the viewer to dispose these like other maps.
     m.campusGrain = grain;
     m.campusPlan = plan;
-    m.customProgramCacheKey = () => 'yibin-ground-' + kind;
+    m.customProgramCacheKey = () => (yibinTerrain ? 'yibin-ground-' : 'pidu-ground-') + kind;
     m.onBeforeCompile = shader => {
       shader.uniforms.campusGrain = { value: grain };
       shader.uniforms.campusPlan = { value: plan };
+      shader.uniforms.campusPlanSpan = { value: planSpan };
       if (kind === 'TIMBER') {
         shader.vertexShader = 'attribute vec4 plankFrame;\nvarying vec4 vPlank;\n' + shader.vertexShader.replace(
           '#include <begin_vertex>', '#include <begin_vertex>\nvPlank = plankFrame;');

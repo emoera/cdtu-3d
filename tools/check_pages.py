@@ -4,6 +4,121 @@ from math import hypot
 from urllib.parse import parse_qs, urljoin, urlsplit
 from pathlib import Path
 
+
+def resource_revision(tab, path):
+    """Look at this document's requests, including models loaded after a switch."""
+    resources=tab.evaluate("performance.getEntriesByType('resource').map(e=>e.name)")
+    match=[urlsplit(url) for url in resources if urlsplit(url).path.endswith(path)]
+    assert match,path
+    key=parse_qs(match[-1].query).get('v',[''])[0]
+    assert len(key)==16 and all(c in '0123456789abcdef' for c in key),(path,key)
+    return key
+
+
+def check_frame(tab, scope, view):
+    """Wait for a rendered frame, not just the new options in the menu."""
+    tab.wait_for_function("""() => {
+        const status = document.querySelector('#message');
+        return status && (status.hidden || /失败|无法|不支持/.test(status.textContent));
+    }""")
+    assert tab.locator('#message').is_hidden(),tab.locator('#message').text_content()
+    tab.locator('#view').wait_for()
+    assert tab.locator('#campus').evaluate("""canvas => {
+        const gl = canvas.getContext('webgl2');
+        return gl && !gl.isContextLost() && gl.drawingBufferWidth && gl.drawingBufferHeight;
+    }""")
+    assert tab.locator('#altitude').text_content().endswith(' m')
+    assert tab.locator('#share').count()==1
+    dual=tab.locator('html').get_attribute('data-dual-campus')=='true'
+    if dual:
+        active=tab.locator('.campus-switch [aria-pressed=true]')
+        assert active.get_attribute('data-scope')==scope
+        assert tab.locator('#campus-label').text_content()==active.inner_text()
+    else:
+        assert scope=='yibin' and not tab.locator('.campus-switch').is_visible()
+    total=(15 if scope=='pidu' else 29) if dual else 14
+    count=tab.locator('#view option').count()
+    assert count==total,(scope,count,total)
+    assert tab.locator('#view').input_value()==str(view-1),(scope,view)
+    model='pidu/CDTU-Pidu' if scope=='pidu' else 'yibin/CDTU-Yibin'
+    assert resource_revision(tab,'/web/viewer.js')==resource_revision(tab,f'/outputs/{model}.glb.gz')
+    print(scope,view,tab.locator('#stats').text_content(),flush=True)
+
+
+def copy_view(tab, scope, view, mode=None):
+    tab.locator('#share').click()
+    shared=urlsplit(tab.url)
+    query=parse_qs(shared.query)
+    campus='pidu' if scope=='pidu' else 'yibin'
+    assert query.get('campus',['yibin'])==[campus],tab.url
+    assert query.get('scope',[campus])==[scope],tab.url
+    assert query.get('view')==[str(view)],tab.url
+    assert shared.fragment.startswith('p=') and len(shared.fragment.split(','))==6,tab.url
+    if mode:
+        assert shared.fragment.startswith('p='+mode+','),tab.url
+    tab.wait_for_function("async url => await navigator.clipboard.readText() === url",arg=tab.url)
+    return tab.url
+
+
+def check_campuses(tab, site, capture):
+    """Exercise the shared Yibin model and both directions of the GLB switch."""
+    def switch(scope, view):
+        tab.locator(f'.campus-switch [data-scope="{scope}"]').click()
+        check_frame(tab,scope,view)
+        assert not urlsplit(tab.url).fragment,tab.url
+
+    def choose(view, label, *, rooms=False):
+        if rooms:
+            tab.locator('#rooms').click()
+            assert tab.locator('#rooms').inner_text()=='下一处'
+        else:
+            tab.locator('#view').select_option(str(view-1))
+        assert tab.locator('#view').input_value()==str(view-1)
+        actual=tab.locator('#view option:checked').inner_text()
+        assert label==actual,(view,label,actual)
+
+    def check_return():
+        assert urljoin(tab.url,tab.locator('#atlas').get_attribute('href'))==site
+
+    choose(18,'活动中心多功能厅',rooms=True)
+    capture('yibin-hall')
+    choose(19,'二期食堂用餐区（布局推测）',rooms=True)
+    capture('yibin-canteen')
+    copy_view(tab,'yibin',19)
+    check_return()
+    choose(29,'仲弘楼广场')
+    capture('yibin-zhonghong')
+    plaza=copy_view(tab,'yibin',29,'w')
+    check_return()
+    tab.reload()
+    check_frame(tab,'yibin',29)
+    assert copy_view(tab,'yibin',29,'w')==plaza
+    switch('town',20)
+    assert tab.locator('#view optgroup[label="宜宾大学城"] option').count()==9
+    assert tab.locator('#view option:checked').inner_text()=='大学城全景'
+    choose(21,'宜宾学院临港校区')
+    choose(28,'三江科创城')
+    capture('university-town')
+    town=copy_view(tab,'town',28,'a')
+    check_return()
+    tab.reload()
+    check_frame(tab,'town',28)
+    assert copy_view(tab,'town',28,'a')==town
+    switch('pidu',1)
+    choose(14,'图书馆阅览区',rooms=True)
+    capture('pidu-reading')
+    choose(15,'长虹会堂舞台回望',rooms=True)
+    capture('pidu-stage')
+    pidu=copy_view(tab,'pidu',15)
+    check_return()
+    tab.reload()
+    check_frame(tab,'pidu',15)
+    assert copy_view(tab,'pidu',15)==pidu
+    choose(9,'图书馆中庭')
+    choose(10,'长虹会堂大礼堂')
+    switch('yibin',1)
+
+
 def check_comparisons(tab, site, capture):
     """Switch all studies and check the paired images at each camera angle."""
     def check_pair(label):
@@ -105,6 +220,10 @@ def main():
             if a.captures:tab.screenshot(path=a.captures/(label+'.jpg'))
         tab.goto(a.site)
         tab.locator('.shot').first.wait_for()
+        assert tab.locator('.shot').count()==8
+        assert tab.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert not tab.evaluate("performance.getEntriesByType('resource').some(e=>e.name.includes('.glb'))")
+        destinations=tab.locator('.destinations h2 a').evaluate_all("links=>links.map(a=>a.href)")
         for i in range(1,9):
             tab.keyboard.press(str(i))
             tab.wait_for_function("document.querySelector('#photo').complete && document.querySelector('#photo').naturalWidth>0")
@@ -127,31 +246,20 @@ def main():
         assert tab.locator('html').get_attribute('data-pages') == 'yibin'
         assert tab.locator('.title img').get_attribute('src') == './mark.svg'
         assert 'cdn.jsdelivr.net' not in tab.locator('script[type=importmap]').inner_text()
-        tab.locator('#view').wait_for()
-        resources=tab.evaluate("() => performance.getEntriesByType('resource').map(e=>e.name)")
-        def revision(path):
-            match=[urlsplit(url) for url in resources if urlsplit(url).path.endswith(path)]
-            assert match,path
-            key=parse_qs(match[-1].query).get('v',[''])[0]
-            assert len(key)==16 and all(c in '0123456789abcdef' for c in key),(path,key)
-            return key
-        assert revision('/web/viewer.js')==revision('/outputs/yibin/CDTU-Yibin.glb.gz')
-        assert tab.locator('#view option').count()==14
-        assert tab.locator('#view').input_value()=='3'
-        print(tab.locator('#stats').text_content(),flush=True)
+        dual=tab.locator('html').get_attribute('data-dual-campus')=='true'
+        if dual:
+            assert destinations==[urljoin(a.site,'web/?'+query) for query in (
+                'view=4','campus=pidu','campus=yibin&scope=town')],destinations
+        check_frame(tab,'yibin',4)
         capture('square')
         tab.mouse.move(185,344)
         tab.mouse.down()
         tab.mouse.move(203,314)
         tab.mouse.up()
-        tab.locator('#share').click()
-        original=tab.url
-        assert '#p=w,' in original
-        assert tab.evaluate("() => navigator.clipboard.readText()") == original
+        original=copy_view(tab,'yibin',4,'w')
         tab.reload()
-        tab.locator('#view').wait_for()
-        tab.locator('#share').click()
-        assert tab.url==original,(tab.url,original)
+        check_frame(tab,'yibin',4)
+        assert copy_view(tab,'yibin',4,'w')==original
         for view, name, gallery in [('9','田径场',8), ('10','图书馆中庭',5), ('11','西南实训楼',1)]:
             tab.locator('#view').select_option(view)
             assert tab.locator('#view option:checked').inner_text()==name
@@ -170,15 +278,11 @@ def main():
         tab.locator('#campus').dispatch_event('wheel',{'deltaY':-120})
         expect(tab.locator('#altitude')).to_have_text('标高 5.7 m',timeout=90000)
         assert not tab.locator('#status').text_content()
-        tab.locator('#share').click()
-        view=tab.url
-        assert '?view=13#p=w,' in view
+        view=copy_view(tab,'yibin',13,'w')
         tab.reload()
-        tab.locator('#view').wait_for()
-        assert tab.locator('#view').input_value()=='12'
+        check_frame(tab,'yibin',13)
         assert tab.locator('#atlas').get_attribute('href')=='../?view=7'
-        tab.locator('#share').click()
-        assert tab.url==view,(tab.url,view)
+        assert copy_view(tab,'yibin',13,'w')==view
         tab.locator('#view').select_option('13')
         assert tab.locator('#view option:checked').inner_text()=='体育馆'
         assert tab.locator('#atlas').get_attribute('href')=='../?view=1'
@@ -190,17 +294,15 @@ def main():
         x,y,z=map(float,tab.url.split('#p=w,')[1].split(',')[:3])
         tab.locator('#campus').dispatch_event('wheel',{'deltaY':-120})
         assert not tab.locator('#status').text_content()
-        tab.locator('#share').click()
-        view=tab.url
-        assert '?view=14#p=w,' in view
+        view=copy_view(tab,'yibin',14,'w')
         u,h,v=map(float,view.split('#p=w,')[1].split(',')[:3])
         assert abs(hypot(u-x,v-z)-1.68)<.002 and h==y
         tab.reload()
-        tab.locator('#view').wait_for()
-        assert tab.locator('#view').input_value()=='13'
+        check_frame(tab,'yibin',14)
         assert tab.locator('#atlas').get_attribute('href')=='../?view=1'
-        tab.locator('#share').click()
-        assert tab.url==view,(tab.url,view)
+        assert copy_view(tab,'yibin',14,'w')==view
+        if dual:
+            check_campuses(tab,a.site,capture)
         tab.locator('#view').select_option('8')
         assert tab.locator('#atlas').get_attribute('href')=='../?view=6'
         tab.locator('#atlas').click()

@@ -16,6 +16,7 @@ varying vec2 uvScreen;
 uniform sampler2D colour, depth;
 uniform vec2 pixel, slope;
 uniform float rangeLog;
+uniform bool applyAO;
 
 vec3 pointAt(vec2 st) {
   float z = exp2(texture2D(depth, st).r * rangeLog) - 1.;
@@ -56,40 +57,49 @@ float obscurance() {
 
 void main() {
   vec4 raw = texture2D(colour,uvScreen);
-  gl_FragColor = vec4(raw.rgb * (1. - obscurance()),raw.a);
+  gl_FragDepth = texture2D(depth,uvScreen).r;
+  gl_FragColor = vec4(raw.rgb * (applyAO ? 1. - obscurance() : 1.),raw.a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
 `;
 
-export function contactPass(renderer) {
+export function contactPass(renderer, {allowSingleSample=false}={}) {
   const gl = renderer.getContext();
   if (!renderer.extensions.has('EXT_color_buffer_float')) return null;
   const samples = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES);
   const counts = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, gl.SAMPLES);
   const count = samples && Array.from(samples).find(n => n > 0 && n <= 4 && counts?.includes(n));
-  if (!count) return null;
+  if (!count && !allowSingleSample) return null;
   const depth = new THREE.DepthTexture(1,1,THREE.UnsignedIntType);
   const target = new THREE.WebGLRenderTarget(1,1,{
-    type:THREE.HalfFloatType, depthTexture:depth, samples:count
+    type:THREE.HalfFloatType, depthTexture:depth, samples:allowSingleSample?0:count
   });
   const uniforms = {
     pixel:{value:new THREE.Vector2()}, slope:{value:new THREE.Vector2()}, rangeLog:{value:0},
-    colour:{value:target.texture}, depth:{value:depth}
+    applyAO:{value:true}, colour:{value:target.texture}, depth:{value:depth}
   };
   const triangle = new THREE.BufferGeometry();
   triangle.setAttribute('position',new THREE.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
   const pass = new THREE.Mesh(triangle,new THREE.ShaderMaterial({
-    vertexShader,fragmentShader,uniforms,depthWrite:false,depthTest:false
+    vertexShader,fragmentShader,uniforms,depthWrite:true,depthTest:true,depthFunc:THREE.AlwaysDepth
   }));
   pass.frustumCulled = false;
   const ortho = new THREE.OrthographicCamera(-1,1,1,-1,0,1);
   const size = new THREE.Vector2();
-  let available = true;
-  return (scene, camera) => {
+  // Rendering a street full of trees for each tyre rotation is expensive.
+  // Cache only the current camera's static colour + depth. Reproject nothing:
+  // every change of camera, light, size or site invalidates the entire pass.
+  // Keep AO in a separate resolved target to avoid 16 taps per moving frame.
+  let available=true, occluded, current=false;
+  const draw=(scene,camera,applyAO=true,reuse=false) => {
     if (!available) return renderer.render(scene,camera);
     renderer.getDrawingBufferSize(size);
     const resized = target.width !== size.x || target.height !== size.y;
+    if (reuse && current && !resized) {
+      renderer.render(pass,ortho);
+      return;
+    }
     target.setSize(size.x,size.y);
     uniforms.pixel.value.set(1/size.x,1/size.y);
     const proj = camera.projectionMatrix.elements;
@@ -100,12 +110,25 @@ export function contactPass(renderer) {
       renderer.setRenderTarget(null);
       available = false;
       target.dispose();
+      occluded?.dispose();
       triangle.dispose();
       pass.material.dispose();
       return renderer.render(scene,camera);
     }
     renderer.render(scene,camera);
+    uniforms.colour.value=target.texture;
+    uniforms.applyAO.value=applyAO;
+    if(applyAO) {
+      occluded ??= new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:false});
+      occluded.setSize(size.x,size.y);
+      renderer.setRenderTarget(occluded);
+      renderer.render(pass,ortho);
+      uniforms.colour.value=occluded.texture;
+      uniforms.applyAO.value=false;
+    }
     renderer.setRenderTarget(null);
     renderer.render(pass,ortho);
+    current=true;
   };
+  return draw;
 }
