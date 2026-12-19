@@ -174,7 +174,7 @@ function preset(index) {
   focalLength = lens;
   updateProjection();
   $('#view').value = String(index);
-  if (pages) $('#atlas').href = '../?view=' + ([6,8,5,1,7,1][index-8] ?? index+1);
+  if (pages) $('#atlas').href = index===14 ? '../' : '../?view=' + ([6,8,5,1,7,1][index-8] ?? index+1);
   mode(Boolean(onFoot), true);
 }
 // URL fragments stay in the browser. Explicitly copying a view never posts it.
@@ -214,7 +214,7 @@ function setupSharing(hash) {
   button.onclick=async()=>{
     const p=camera.position, r=camera.rotation;
     const url=new URL(location.href);
-    url.searchParams.set('view',String(1+Number($('#view').value)));
+    url.searchParams.set('view',String($('#view').value==='14' ? 29 : 1+Number($('#view').value)));
     const values=[p.x,p.y,p.z,r.x,Math.atan2(Math.sin(r.y),Math.cos(r.y))];
     url.hash='p='+(walk?(protect?'w':'f'):'a')+','+values.map((v,i)=>v.toFixed(i<3?3:5)).join(',');
     history.replaceState(null,'',url);
@@ -413,6 +413,11 @@ async function load(file) {
     $('#theatre-guide').hidden = !theatre;
     const gym = views.length === 13 && navigation?.gymView();
     if (gym) views.push(gym);
+    // Reserve bookmark 29 for the Zhonghong plaza. The intervening IDs
+    // belong to the dining halls and University Town in the dual-campus viewer.
+    if (views.length === 14) {
+      views.push(['仲弘楼广场', [-70.851,1.786,7.147], [-61.257,3.516,-14.783], true, 24.07, 0]);
+    }
     $('#gym-guide').hidden = !gym;
     $('#view').replaceChildren(...views.map(([name], i) => new Option(name, String(i))));
     paths = navigation;
@@ -425,7 +430,8 @@ async function load(file) {
     $('#stats').textContent = 'Three.js r' + THREE.REVISION + ' · ' + (bytes.byteLength / 1e6).toFixed(1)
       + ' MB · ' + primitives.toLocaleString() + ' 个图元合并为 '
       + campus.children.length.toLocaleString() + ' 个绘制对象';
-    const start = pages ? Number($('#atlas').dataset.start) - 1 : 0;
+    const requested = pages ? Number($('#atlas').dataset.start) : 1;
+    const start = requested === 29 ? 14 : requested - 1;
     // Older cached models have solid walls. Ignore indoor coordinates
     // and return to the corresponding outdoor view when a hall is missing.
     const missingHall = (start === 12 && !theatre) || (start === 13 && !gym);
