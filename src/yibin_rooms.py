@@ -1318,7 +1318,13 @@ def floor_zone(f,side,z,pitch,depth,seed,*,start=-.35,office=False,gap=0.,study=
     length = f.length-2*border
     if length<2.4 or depth<1.32:
         return
-    zones = [(0.,length)] if gap<=0 else [(s*(length+gap)/4,(length-gap)/2) for s in (-1,1)]
+    if isinstance(gap,tuple):
+        # An off-centre passage given as (centre, width).
+        c,cw = gap
+        zones = [((lo+hi)/2,hi-lo) for lo,hi in ((-length/2,c-cw/2),(c+cw/2,length/2))
+                 if hi-lo>2.4]
+    else:
+        zones = [(0.,length)] if gap<=0 else [(s*(length+gap)/4,(length-gap)/2) for s in (-1,1)]
     for middle,section in zones:
         n = max(1,round(section/7.98))
         w = section/n
@@ -1551,7 +1557,7 @@ def lake_band(f,x,width,z,step,rng,course=0,wide=None):
     f.box(a,-.002,mid,.065,.641,clear,'lake_trim')
 
 
-def _lake_base(f,step):
+def _lake_base(f,step,opening=None):
     """Screen the end arcade only. Keep its existing recessed glazing."""
     span = f.length/7
     height = step-.327
@@ -1562,6 +1568,9 @@ def _lake_base(f,step):
         for offset in (-.33,.27):
             pitch = span*.197
             u = x+offset*span
+            if opening and abs(u-opening[0])<opening[1]*.5+pitch*.5:
+                # Leave the through-passage open (issue #4, photo 46).
+                continue
             _lake_panel(f,u,pitch,mid,height,-.045)
             for sign in (-1,1):
                 f.box(u+sign*pitch*.5,-.117,mid,.079,.281,height,'lake_trim')
@@ -1582,7 +1591,7 @@ def _lake_curtain(f,x,width,bottom,height,rng):
         f.box(x,.05,bottom+height*(.5+sign*.5),width+.25,.731,.185,'cdtuf_panel')
 
 
-def lakeside(f,side,z0,step,n,seed,exposed=None):
+def lakeside(f,side,z0,step,n,seed,exposed=None,opening=None,street_span=None):
     """Zhonghong, with one arrangement of openings across all three LODs."""
     _lake_palette(f.b)
     rng = Random(str(seed)+'lake'+str(side))
@@ -1613,19 +1622,26 @@ def lakeside(f,side,z0,step,n,seed,exposed=None):
         continuous = (tower or (middle and side in (0,2)) or
                       (north and side==3 and i<2) or
                       (south and (side==2 or (side==1 and i>0))))
+        pieces = None
         if street and not i:
             # Y22: white reeded wall immediately left of the street glazing.
             # Keep the arcade and its entrance positions below this band.
             clear = length*.314
             solid = length*.214
-            x = right-clear-solid*.5
+            if street_span:
+                # (solid start, solid end = glazing start, glazing end) in u.
+                sa,sb,sc = street_span
+                solid,clear = sb-sa,sc-sb
+            else:
+                sa,sb,sc = right-clear-solid,right-clear,right
+            x = (sa+sb)*.5
             height = z+step-.11
             f.box(x,-.139,.11+height*.5,solid,.388,height,'cdtuf_panel')
             for j in range(8):
                 f.box(x+solid*((j+.5)/8-.5),.061,.11+height*.5,.071,.137,height,'room_panel1')
-            _lake_curtain(f,right-clear*.5,clear,z+.007,step-.014,rng)
-            fascia = [(left,x-solid*.5),(x+solid*.5,right)]
-            right -= clear+solid
+            _lake_curtain(f,(sb+sc)*.5,clear,z+.007,step-.014,rng)
+            fascia = [(left,sa),(sb,right)]
+            pieces = [(lo,hi) for lo,hi in ((left,sa),(sc,right)) if hi-lo>1.]
         elif not continuous:
             closed = min(length*.222,9.46)
             direction = -1 if (i+side)%2==0 else 1
@@ -1645,11 +1661,12 @@ def lakeside(f,side,z0,step,n,seed,exposed=None):
             wide = .307
         elif middle and side==0 and i>0:
             wide = .465
-        lake_band(f,(left+right)*.5,right-left,z,step,rng,course,wide)
+        for lo,hi in pieces or ((left,right),):
+            lake_band(f,(lo+hi)*.5,hi-lo,z,step,rng,course,wide)
     if tower:
         _lake_curtain(f,tower_x,bay,z0,2*step,rng)
     if end:
-        _lake_base(f,z0)
+        _lake_base(f,z0,opening)
     top = z0+n*step
     # The fascia stops at the roof re-entrant corners of the joined wings.
     for lo,hi in (((-length/2,length/2),) if exposed is None else exposed):

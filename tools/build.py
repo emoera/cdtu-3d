@@ -74,6 +74,9 @@ else:
     yibin_outskirts.build(plan,cols[9],lod)
     import yibin_roadside
     yibin_roadside.build(plan,cols[9],lod)
+    import yibin_street_fixtures
+    report('室外消火栓',yibin_street_fixtures.place(plan))
+    report('减速带模块',yibin_street_fixtures.bumps(plan,cols[9],lod))
     if not web:
         import yibin_weather_light as cloud_light
         cloud_light.rootbeds(plan,cols[6],lod)
@@ -102,6 +105,9 @@ for j,part in enumerate(plan['buildings']):
     elif what=='memorial':landmarks.memorial(b,w,d,h,n)
     elif what=='emblem':landmarks.emblem(b,w)
     else:facade.build(b,what,w,d,h,n,seed=100+j,entrance=part['entry'],courtyard=part['court'])
+    if what=='waterside':
+        import yibin_zhonghong
+        yibin_zhonghong.build(b,what,w,d,h,n)
     b.flush()
     if not pidu and what=='activity':
         import yibin_theatre
@@ -142,10 +148,16 @@ def asset(kind,level,seed):
     return cache[key]
 planting_gaps = plan.get('planting_gaps', {})
 skipped = 0
+original_props = len(plan['props'])
+if not pidu:
+    # Zhonghong plaza beds go last, so every earlier row keeps its seed.
+    import yibin_zhonghong
+    plan['props'] += yibin_zhonghong.props(plan)
 for row,(kind,x,y,z,a,s,level,seed) in enumerate(plan['props']):
     if row in cycle_seeds:seed=cycle_seeds[row]
     skipped += planting_gaps.get(row, 0)
     i = row + skipped
+    if not pidu and row<original_props and yibin_zhonghong.clears(plan,x,y):continue
     if not pidu and kind in botany.KINDS:
         if z>4 and kind in botany.TREES:continue
         # Filter after enumeration, preserving every other plant's seed.

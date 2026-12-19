@@ -24,6 +24,27 @@ SHAPE = {
 }
 
 # Spring colour families in display sRGB, converted before shading.
+# Mature lawn and avenue trees carry a lime-washed band on the lower trunk
+# (reference photo of the lawn in front of the library, Dec 2026). The band
+# height is a visual estimate, not a measurement.
+LIMEWASH = ("camphor", "ginkgo")
+LIMEWASH_TOP = 1.0
+
+
+def limewash():
+    name = "YB · 树干刷白"
+    m = bpy.data.materials.get(name)
+    if m is None:
+        m = bpy.data.materials.new(name)
+        m.use_nodes = True
+        m.diffuse_color = (0.79, 0.77, 0.70, 1)
+        p = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+        p.inputs["Base Color"].default_value = (0.79, 0.77, 0.70, 1)
+        p.inputs["Roughness"].default_value = 0.93
+        p.inputs["Specular IOR Level"].default_value = 0.2
+    return m
+
+
 PIGMENT = {
     "camphor": ((44, 81, 52), (107, 134, 53)),
     "ginkgo": ((68, 97, 41), (130, 157, 68)),
@@ -171,6 +192,14 @@ class Grove(_Tree):
                     )
                     self.limb([branch, tip], [0.0038, 0.0014], 3)
                     self.twigs.append((*branch, *tip, warmth + u(-0.09, 0.135)))
+        self.lime = None
+        if mature and kind in LIMEWASH:
+            # Same axis and taper as the bole, a little proud of its bark.
+            top = min(LIMEWASH_TOP, base[2].z - .05)
+            t = (top - base[1].z) / (base[2].z - base[1].z)
+            self.paint([.12, base[1].z, top],
+                       [r * 1.085 for r in (radius * 1.13, widths[1],
+                                            widths[1] + (widths[2] - widths[1]) * t)])
         self.wood = np.array(self.wood, dtype="f")
 
     def leaves(self):
@@ -242,7 +271,31 @@ class Grove(_Tree):
         mesh = super().build(label)
         mesh.materials[1] = lamina()
         mesh["blade_count"] = len(self.twigs) * SHAPE[self.habit][7]
+        if getattr(self, "lime", None):
+            mesh.materials.append(limewash())
+            index = np.zeros(len(mesh.polygons), dtype="i")
+            mesh.polygons.foreach_get("material_index", index)
+            index[slice(*self.lime)] = len(mesh.materials) - 1
+            mesh.polygons.foreach_set("material_index", index)
         return mesh
+
+    def paint(self, heights, radii, sides=12):
+        """Add the lime band after all other wood. Earlier wood vertex IDs,
+        used by crown sampling and stake matching, stay where they were, and
+        the leaves stay at the end of the mesh, where the wind pass reads them."""
+        start, first = len(self.wood), len(self.tris)
+        for z, r in zip(heights, radii):
+            for i in range(sides):
+                a = tau * i / sides
+                self.wood.append((r * cos(a), r * sin(a), z))
+        for j in range(1, len(heights)):
+            for i in range(sides):
+                lo, hi = start + (j - 1) * sides + i, start + (j - 1) * sides + (i + 1) % sides
+                self.tris.extend([(lo, hi, hi + sides), (hi + sides, lo + sides, lo)])
+        top = start + (len(heights) - 1) * sides
+        for k in range(1, sides - 1):
+            self.tris.append((top, top + k, top + k + 1))
+        self.lime = first, len(self.tris)
 
 
 def apply(scene):
