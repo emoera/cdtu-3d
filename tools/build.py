@@ -105,6 +105,9 @@ for j,part in enumerate(plan['buildings']):
     elif what=='memorial':landmarks.memorial(b,w,d,h,n)
     elif what=='emblem':landmarks.emblem(b,w)
     else:facade.build(b,what,w,d,h,n,seed=100+j,entrance=part['entry'],courtyard=part['court'])
+    if what=='waterside':
+        import yibin_zhonghong
+        yibin_zhonghong.build(b,what,w,d,h,n)
     b.flush()
     if not pidu and what=='activity':
         import yibin_theatre
